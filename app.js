@@ -102,6 +102,7 @@ let saveTimer = null;
 let listScrollY = 0;
 let announceSave = false; // mostrar "Nota guardada" al salir del editor
 let tab = 'notas';        // 'notas' | 'favoritas' | 'archivadas' | 'papelera'
+let freshNote = null;     // nota recién creada con el lápiz (muestra las categorías a un toque)
 const SORT_KEY = 'notas.orden';
 const SORTS = { updated: 'Última modificación', created: 'Fecha de creación', alpha: 'Título (A–Z)' };
 let sortBy = (() => { try { const v = localStorage.getItem(SORT_KEY); return SORTS[v] ? v : 'updated'; } catch (e) { return 'updated'; } })();
@@ -134,9 +135,12 @@ const el = {
   voiceBtn: $('voice-btn'),
   menuBtn: $('menu-btn'),
   backBtn: $('back-btn'),
-  pinBtn: $('pin-btn'),
-  shareBtn: $('share-btn'),
-  deleteBtn: $('delete-btn'),
+  moreBtn: $('more-btn'),
+  catQuick: $('cat-quick'),
+  quick: $('quick'),
+  quickText: $('quick-text'),
+  quickSend: $('quick-send'),
+  quickHelp: $('quick-help'),
   doneBtn: $('done-btn'),
   formatBtn: $('format-btn'),
   formatPanel: $('format-panel'),
@@ -262,7 +266,8 @@ function previewOf(note, q) {
     const hit = ls.find((l) => normalize(l).includes(q));
     if (hit) return hit;
   }
-  return ls[0] || 'Sin texto adicional';
+  // Hasta 3 renglones: la tarjeta muestra 2 y corta el resto con "…".
+  return ls.slice(0, 3).join('\n');
 }
 
 function capitalize(s) {
@@ -348,6 +353,8 @@ const ICONS = {
   pin: '<path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/>',
   camera: '<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h3l1.6-2.5h5.8L16.5 7h3A1.5 1.5 0 0 1 21 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/><circle cx="12" cy="13.2" r="3.6"/>',
   checklist: '<rect x="3" y="4" width="6.5" height="6.5" rx="1.6"/><path d="m4.7 7.3 1.2 1.2 2-2.2M13 7.2h8M13 16.8h8"/><rect x="3" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  send: '<path d="M12 19.5V5M5.5 11 12 4.5l6.5 6.5"/>',
   trash: '<path d="M4 6h16M9 6V4h6v2M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
   grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/>',
@@ -566,10 +573,10 @@ el.chips.addEventListener('click', (e) => {
    Lista de notas
    ========================================================= */
 const TAB_TEXT = {
-  notas: { title: 'Notas', sub: 'Organizá tus ideas, proyectos y tareas', one: 'nota', many: 'notas', none: 'Sin notas' },
-  favoritas: { title: 'Favoritas', sub: 'Tus notas fijadas, siempre a mano', one: 'favorita', many: 'favoritas', none: 'Sin favoritas' },
-  archivadas: { title: 'Archivadas', sub: 'Notas que guardaste aparte', one: 'archivada', many: 'archivadas', none: 'Sin archivadas' },
-  papelera: { title: 'Papelera', sub: 'Las notas borradas quedan acá 30 días', one: 'nota borrada', many: 'notas borradas', none: 'Papelera vacía' },
+  notas: { title: 'Notas', sub: 'guardadas en tu iPhone', empty: 'Organizá tus ideas, proyectos y tareas', one: 'nota', many: 'notas', none: 'Sin notas' },
+  favoritas: { title: 'Favoritas', sub: 'siempre a mano', empty: 'Tus notas fijadas, siempre a mano', one: 'favorita', many: 'favoritas', none: 'Sin favoritas' },
+  archivadas: { title: 'Archivadas', sub: 'guardadas aparte', empty: 'Notas que guardaste aparte', one: 'archivada', many: 'archivadas', none: 'Sin archivadas' },
+  papelera: { title: 'Papelera', sub: 'se borran solas a los 30 días', empty: 'Las notas borradas quedan acá 30 días', one: 'nota borrada', many: 'notas borradas', none: 'Papelera vacía' },
 };
 
 function sortKey(n) {
@@ -622,9 +629,10 @@ function render() {
 
   const t = TAB_TEXT[tab];
   const total = tabNotes().length;
-  el.count.textContent = total === 0 ? t.none : total === 1 ? `1 ${t.one}` : `${total} ${t.many}`;
+  el.count.textContent = total === 0 ? '' : total === 1 ? `1 ${t.one}` : `${total} ${t.many}`;
   el.listTitle.textContent = t.title;
-  el.listSubtitle.textContent = t.sub;
+  el.listSubtitle.textContent = total ? t.sub : t.empty;
+  el.quick.hidden = !(tab === 'notas' || tab === 'favoritas') || !!rawQ || !el.searchRow.hidden;
   el.trashBar.hidden = tab !== 'papelera' || total === 0;
   updateBackupHint();
   el.tabbar.querySelectorAll('.tab').forEach((b) => {
@@ -670,12 +678,12 @@ function noteRow(note, rawQ, q) {
 
   const btn = document.createElement('button');
   btn.className = 'note-btn';
-  const ico = document.createElement('span');
-  ico.className = 'note-ico';
   const photoIds = note.photos || [];
+  let ico = null;
   if (photoIds.length) {
-    // La primera foto reemplaza al ícono de documento.
-    ico.classList.add('has-thumb');
+    // La primera foto se ve en la tarjeta.
+    ico = document.createElement('span');
+    ico.className = 'note-ico has-thumb';
     const img = document.createElement('img');
     img.alt = '';
     img.decoding = 'async';
@@ -689,16 +697,43 @@ function noteRow(note, rawQ, q) {
       n.textContent = photoIds.length;
       ico.append(n);
     }
-  } else {
-    ico.innerHTML = icon(note.checklist ? 'checklist' : 'doc');
   }
   const main = document.createElement('span');
   main.className = 'note-main';
   const title = document.createElement('span');
   title.className = 'note-title';
   appendHighlighted(title, titleOf(note), rawQ);
+  main.append(title);
+
+  // Vista previa: hasta dos renglones del texto (o lo que falta de la lista).
+  const prev = document.createElement('span');
+  prev.className = 'note-prev';
+  let stats = null;
+  if (note.checklist) {
+    stats = checklistStats(note);
+    const hit = q && stats.items.find((i) => normalize(i.text).includes(q));
+    const pending = stats.items.filter((i) => !i.done).map((i) => i.text);
+    if (hit) appendHighlighted(prev, hit.text, rawQ);
+    else if (!stats.total) prev.textContent = 'Lista vacía';
+    else if (!pending.length) prev.textContent = '¡Todo hecho! 🎉';
+    else prev.textContent = pending.slice(0, 6).join(' · ');
+    prev.classList.add('is-list');
+  } else {
+    appendHighlighted(prev, previewOf(note, q), rawQ);
+  }
+  if (prev.textContent) main.append(prev);
+
+  // Renglón de abajo: categoría, fecha y avance de la lista.
   const sub = document.createElement('span');
   sub.className = 'note-sub';
+  if (cat && filter === 'all') {
+    const tag = document.createElement('span');
+    tag.className = 'note-badge';
+    tag.style.color = cat.color;
+    tag.style.background = hexToRgba(cat.color, 0.16);
+    tag.append(dot(cat.color), cat.name);
+    sub.append(tag);
+  }
   const date = document.createElement('span');
   date.className = 'note-date';
   date.textContent = shortDate(sortBy === 'created' ? note.created : note.updated);
@@ -706,36 +741,22 @@ function noteRow(note, rawQ, q) {
     const left = trashDaysLeft(note);
     date.textContent = left <= 1 ? 'Se borra mañana' : `Se borra en ${left} días`;
   }
-  const prev = document.createElement('span');
-  let stats = null;
-  if (note.checklist) {
-    stats = checklistStats(note);
-    const hit = q && stats.items.find((i) => normalize(i.text).includes(q));
-    if (hit) appendHighlighted(prev, hit.text, rawQ);
-    else prev.textContent = stats.total ? `${stats.done} de ${stats.total} hechas` : 'Lista vacía';
-  } else {
-    appendHighlighted(prev, previewOf(note, q), rawQ);
-  }
-  sub.append(date, prev);
-  main.append(title, sub);
+  sub.append(date);
   if (stats && stats.total) {
     const bar = document.createElement('span');
     bar.className = 'note-progress' + (stats.done === stats.total ? ' full' : '');
     const fill = document.createElement('i');
     fill.style.width = Math.round((stats.done / stats.total) * 100) + '%';
     bar.append(fill);
-    main.append(bar);
+    const st = document.createElement('span');
+    st.className = 'note-stat';
+    st.textContent = `${stats.done}/${stats.total}`;
+    st.setAttribute("aria-label", `${stats.done} de ${stats.total} hechas`);
+    sub.append(bar, st);
   }
-
-  if (cat && filter === 'all') {
-    const tag = document.createElement('span');
-    tag.className = 'note-badge';
-    tag.style.color = cat.color;
-    tag.style.background = hexToRgba(cat.color, 0.16);
-    tag.append(dot(cat.color), cat.name);
-    main.append(tag);
-  }
-  btn.append(ico, main);
+  main.append(sub);
+  if (ico) btn.append(ico);
+  btn.append(main);
 
   const side = document.createElement('div');
   side.className = 'note-side';
@@ -1003,8 +1024,20 @@ el.noteMenu.addEventListener('click', (e) => {
   const note = menuNote;
   el.noteMenu.hidden = true;
   menuNote = null;
+  const inEditor = editorOpen && note === current;
+  if (inEditor && b.dataset.act === 'delete') { deleteCurrent(); return; }
+  if (inEditor && b.dataset.act === 'archive') {
+    note.archived = !note.archived;
+    goBack();
+    showToast(note.archived ? 'Nota archivada' : 'Nota recuperada', 'Deshacer', async () => {
+      note.archived = !note.archived;
+      await persist(note);
+      render();
+    });
+    return;
+  }
   switch (b.dataset.act) {
-    case 'pin': togglePin(note); break;
+    case 'pin': togglePin(note).then(() => { if (note === current) updateEditorChrome(); }); break;
     case 'move': openPicker(note); break;
     case 'archive': toggleArchive(note); break;
     case 'share': shareNote(note); break;
@@ -1030,11 +1063,14 @@ function autoGrow() {
 
 function updateEditorChrome() {
   if (!current) return;
-  el.editorDate.textContent = longDate(current.updated);
-  el.pinBtn.setAttribute('aria-pressed', String(!!current.pinned));
-  el.pinBtn.setAttribute('aria-label', current.pinned ? 'Desfijar nota' : 'Fijar nota');
+  el.editorDate.textContent = (current.pinned ? '📌 Fijada · ' : '') + longDate(current.updated);
 
   const cat = catById(current.categoryId);
+  // Nota nueva: las categorías a la vista para elegir con un toque.
+  const quick = current === freshNote && categories.length > 0;
+  el.catQuick.hidden = !quick;
+  el.catBtn.hidden = quick;
+  if (quick) renderCatQuick();
   el.catBtn.replaceChildren(cat ? catGlyph(cat) : dot(null), cat ? cat.name : 'Sin categoría');
   const chev = document.createElement('span');
   chev.className = 'chev';
@@ -1042,11 +1078,49 @@ function updateEditorChrome() {
   el.catBtn.append(chev);
 }
 
+/** Fila de categorías para la nota nueva: un toque la elige, otro toque la saca. */
+function renderCatQuick() {
+  const frag = document.createDocumentFragment();
+  for (const c of sortedCategories()) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cq';
+    b.dataset.cat = c.id;
+    const on = current && current.categoryId === c.id;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.style.setProperty('--c', c.color);
+    b.append(catGlyph(c), c.name);
+    frag.append(b);
+  }
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'cq cq-add';
+  add.dataset.cat = '__add';
+  add.textContent = '+ Nueva';
+  frag.append(add);
+  el.catQuick.replaceChildren(frag);
+}
+el.catQuick.addEventListener('click', async (e) => {
+  const b = e.target.closest('.cq');
+  if (!b || !current) return;
+  const note = current;
+  if (b.dataset.cat === '__add') {
+    openCatEditor(null, (cat) => { note.categoryId = cat.id; if (current === note) updateEditorChrome(); if (hasContent(note)) persist(note); });
+    return;
+  }
+  note.categoryId = note.categoryId === b.dataset.cat ? null : b.dataset.cat;
+  updateEditorChrome();
+  keepTyping(); // el teclado sigue donde estabas
+  if (hasContent(note)) await persist(note);
+});
+
 function openEditor(note, focus) {
   if (openRow) closeSwipe(openRow);
   listScrollY = window.scrollY;
   current = note;
   editorOpen = true;
+  el.toast.hidden = true; // el aviso de la lista no sigue arriba de la nota
   el.editor.value = note.text;
   el.noteTitle.value = note.title || '';
   applyEditorMode();
@@ -1090,7 +1164,9 @@ async function closeEditor() {
 
   const note = current;
   current = null;
+  freshNote = null;
   clearTimeout(saveTimer);
+  el.editorView.style.transform = '';
 
   el.editorView.hidden = true;
   el.listView.hidden = false;
@@ -1136,6 +1212,75 @@ el.editor.addEventListener('input', () => {
   updateEditorChrome();
   scheduleSave();
 });
+
+/* ---------- Viñetas que siguen solas ----------
+   Si un renglón empieza con "- ", "• " o "1. ", al tocar Intro el siguiente
+   arranca igual (y con el número que sigue). Intro en una viñeta vacía la saca. */
+el.editor.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing || e.shiftKey) return;
+  const ta = el.editor;
+  const pos = ta.selectionStart;
+  if (pos !== ta.selectionEnd) return;
+  const v = ta.value;
+  const lineStart = v.lastIndexOf('\n', pos - 1) + 1;
+  const line = v.slice(lineStart, pos);
+  const m = line.match(/^(\s*)([-•*]|(\d{1,3})([.)]))\s+(.*)$/);
+  if (!m) return;
+  e.preventDefault();
+  if (!m[5].trim() && v.slice(pos).split('\n')[0].trim() === '') {
+    // viñeta vacía: se termina la lista
+    ta.setSelectionRange(lineStart, pos);
+    ta.setRangeText('', lineStart, pos, 'end');
+  } else {
+    const bullet = m[3] ? `${Number(m[3]) + 1}${m[4]}` : m[2];
+    ta.setRangeText(`\n${m[1]}${bullet} `, pos, pos, 'end');
+  }
+  ta.dispatchEvent(new Event('input'));
+});
+
+/* ---------- Deslizar desde el borde izquierdo para volver ---------- */
+(function edgeSwipe() {
+  let sx = 0; let sy = 0; let dx = 0; let active = false; let decided = false;
+  const view = el.editorView;
+  view.addEventListener('touchstart', (e) => {
+    // En Safari (sin instalar) el iPhone ya tiene su propio gesto para volver.
+    if (!editorOpen || e.touches.length !== 1 || !isStandalone()) return;
+    const t = e.touches[0];
+    if (t.clientX > 24 || !el.viewer.hidden) return;
+    sx = t.clientX; sy = t.clientY; dx = 0; active = true; decided = false;
+  }, { passive: true });
+  view.addEventListener('touchmove', (e) => {
+    if (!active) return;
+    const t = e.touches[0];
+    dx = t.clientX - sx;
+    const dy = t.clientY - sy;
+    if (!decided) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      decided = true;
+      if (dx <= 0 || Math.abs(dy) > dx) { active = false; return; }
+      view.classList.add('swiping');
+    }
+    if (e.cancelable) e.preventDefault();
+    view.style.transform = `translateX(${Math.max(0, dx)}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!active) return;
+    active = false;
+    view.classList.remove('swiping');
+    if (decided && dx > Math.min(110, window.innerWidth * 0.3)) {
+      view.style.transform = `translateX(${window.innerWidth}px)`;
+      setTimeout(saveAndExit, 160);
+    } else {
+      view.style.transform = '';
+    }
+  };
+  view.addEventListener('touchend', end);
+  view.addEventListener('touchcancel', () => {
+    active = false;
+    view.classList.remove('swiping');
+    view.style.transform = '';
+  });
+})();
 
 /* ---------- Título de la nota ---------- */
 el.noteTitle.addEventListener('input', () => {
@@ -1408,24 +1553,22 @@ el.noteTitle.addEventListener('blur', onFieldBlur);
 el.doneBtn.addEventListener('click', saveAndExit);
 el.backBtn.addEventListener('click', goBack);
 
-el.pinBtn.addEventListener('click', async () => {
+// ⋯ del editor: el mismo menú que en la lista (fijar, categoría, archivar, recordar, compartir, eliminar).
+el.moreBtn.addEventListener('click', () => {
   if (!current) return;
-  current.pinned = !current.pinned;
-  updateEditorChrome();
-  if (hasContent(current)) await persist(current);
-  showToast(current && current.pinned ? 'Nota fijada en Favoritas' : 'Nota quitada de Favoritas');
+  if (isTypingField(document.activeElement)) document.activeElement.blur();
+  toggleFormatPanel(false);
+  openNoteMenu(current);
 });
 
-el.shareBtn.addEventListener('click', () => shareNote(current));
-
-el.deleteBtn.addEventListener('click', () => {
+function deleteCurrent() {
   const note = current;
   if (!note) return;
   current = null; // así closeEditor no la vuelve a guardar
   goBack();
   if (hasContent(note)) deleteNote(note);
   else removeNote(note);
-});
+}
 
 /* =========================================================
    Fotos: sacar una foto o elegirla de la galería.
@@ -1853,6 +1996,8 @@ let editorHadFocus = null;
 const rememberField = () => { editorHadFocus = isTypingField(document.activeElement) ? document.activeElement : null; };
 el.formatBtn.addEventListener('touchstart', rememberField, { passive: true });
 el.formatPanel.addEventListener('touchstart', rememberField, { passive: true });
+el.catQuick.addEventListener('touchstart', rememberField, { passive: true });
+el.catQuick.addEventListener('mousedown', rememberField);
 function keepTyping() {
   if (editorHadFocus && document.activeElement !== editorHadFocus) editorHadFocus.focus({ preventScroll: true });
 }
@@ -1948,8 +2093,80 @@ el.newBtn.addEventListener('click', () => {
   const inCat = catById(filter);
   const note = newNote('', inCat ? inCat.id : null);
   if (tab === 'favoritas') note.pinned = true;
+  freshNote = note;
   if (tab === 'archivadas' || tab === 'papelera') { tab = 'notas'; render(); }
   openEditor(note, true);
+});
+
+/* ---------- Nota rápida escrita (el campo de arriba de la lista) ----------
+   Escribís, tocás "Enviar" en el teclado y queda guardada sin abrir nada.
+   Usa el mismo intérprete que el dictado: "categoría negocio: …", "importante: …"
+   y "lista de compras: pan, leche" funcionan igual. */
+function quickHelpText() {
+  const cat = catById(filter);
+  return cat ? `Se guarda en “${cat.name}”. Empezá con “lista:” para hacer casillas.`
+    : 'Elijo la categoría por lo que escribas. Empezá con “lista:” para hacer casillas.';
+}
+function updateQuick() {
+  const has = !!el.quickText.value.trim();
+  el.quickSend.hidden = !has;
+  el.quick.classList.toggle('has-text', has);
+}
+el.quickText.addEventListener('input', updateQuick);
+el.quickText.addEventListener('focus', () => {
+  el.quickHelp.textContent = quickHelpText();
+  el.quickHelp.hidden = false;
+  el.quick.classList.add('focused');
+});
+el.quickText.addEventListener('blur', () => {
+  el.quickHelp.hidden = true;
+  el.quick.classList.remove('focused');
+});
+
+function quickNote(raw) {
+  const inCat = catById(filter);
+  let text = raw.trim();
+  let categoryId = inCat ? inCat.id : null;
+  let pinned = tab === 'favoritas';
+  let guessed = false;
+  try {
+    const seg = Interprete.analyzeOne(text, categories, liveNotes());
+    if (seg.text && seg.text.trim()) text = seg.text.trim();
+    if (seg.pinned) pinned = true;
+    if (seg.command && seg.command.categoryId && catById(seg.command.categoryId)) categoryId = seg.command.categoryId;
+    else if (!inCat && seg.suggestions.length && seg.suggestions[0].confidence !== 'baja') {
+      categoryId = seg.suggestions[0].categoryId;
+      guessed = true;
+    }
+  } catch (err) {
+    console.error(err);
+  }
+  const n = newNote(text, categoryId);
+  n.pinned = pinned;
+  const list = parseDictatedList(text);
+  if (list) {
+    n.title = list.title;
+    n.text = list.items.join('\n');
+    n.checklist = true;
+  }
+  return { note: n, guessed };
+}
+
+el.quick.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const raw = el.quickText.value;
+  if (!raw.trim()) return;
+  const { note, guessed } = quickNote(raw);
+  el.quickText.value = '';
+  updateQuick();
+  await persist(note);
+  render();
+  const li = el.list.querySelector(`.note[data-id="${note.id}"]`);
+  if (li) li.classList.add('just-added');
+  const cat = catById(note.categoryId);
+  const msg = cat ? `Guardada en “${cat.name}”` : 'Nota guardada';
+  if (guessed) showToast(msg, 'Cambiar', () => openPicker(note));
+  else showToast(msg, 'Abrir', () => openEditor(note, false));
 });
 
 /* ---------- Pestañas de abajo ---------- */
@@ -2856,10 +3073,12 @@ el.search.addEventListener('keydown', (e) => {
 el.searchBtn.addEventListener('click', () => {
   if (el.searchRow.hidden) {
     el.searchRow.hidden = false;
+    el.quick.hidden = true;
     el.search.focus(); // dentro del toque: abre el teclado
   } else if (!query.trim()) {
     el.searchRow.hidden = true;
     el.search.blur();
+    render();
   } else {
     el.search.focus();
   }

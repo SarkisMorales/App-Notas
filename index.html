@@ -50,7 +50,7 @@
         <span class="brand-icon" data-icon="compose"></span>
         <div class="brand-text">
           <h1 id="list-title">Notas</h1>
-          <p class="subtitle" id="list-subtitle">Organizá tus ideas, proyectos y tareas</p>
+          <p class="subtitle"><span id="count" class="count"></span><span id="list-subtitle">Organizá tus ideas, proyectos y tareas</span></p>
         </div>
         <div class="head-actions">
           <button class="round-btn" id="search-btn" aria-label="Buscar" data-icon="search"></button>
@@ -68,6 +68,15 @@
     </div>
 
     <nav id="chips" class="chips" aria-label="Categorías"></nav>
+
+    <form id="quick" class="quick" autocomplete="off">
+      <label class="quick-field">
+        <span class="quick-ico" data-icon="plus"></span>
+        <input id="quick-text" type="text" placeholder="Anotá algo rápido…" enterkeyhint="send" autocapitalize="sentences" spellcheck="true" aria-label="Escribir una nota rápida">
+        <button type="submit" id="quick-send" class="quick-send" aria-label="Guardar la nota" data-icon="send" hidden></button>
+      </label>
+      <p id="quick-help" class="quick-help" hidden></p>
+    </form>
 
     <div id="install-hint" class="install-hint" hidden>
       <p>Para instalarla, tocá <strong>Compartir</strong>
@@ -95,10 +104,7 @@
     <footer class="dock">
       <div class="actionbar">
         <button class="fab fab-mic" id="voice-btn" aria-label="Nota rápida por voz" data-icon="mic"></button>
-        <div class="count-box">
-          <span id="count" class="count"></span>
-          <span class="saved"><span class="saved-ico" data-icon="check"></span>Guardado en el iPhone</span>
-        </div>
+        <span class="dock-gap" aria-hidden="true"></span>
         <button class="fab fab-new" id="new-btn" aria-label="Nueva nota" data-icon="compose"></button>
       </div>
       <nav class="tabbar" id="tabbar" aria-label="Secciones">
@@ -120,15 +126,7 @@
         <button class="icon-btn accent aa-btn" id="format-btn" aria-label="Ajustes de letra" aria-expanded="false">Aa</button>
         <button class="icon-btn accent" id="photo-btn" aria-label="Agregar foto" data-icon="camera"></button>
         <button class="icon-btn accent" id="check-btn" aria-label="Convertir en lista con casillas" aria-pressed="false" data-icon="checklist"></button>
-        <button class="icon-btn accent" id="pin-btn" aria-label="Fijar nota" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pin-shape" d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-        </button>
-        <button class="icon-btn accent" id="share-btn" aria-label="Compartir nota">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6v11h12V10h-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-        </button>
-        <button class="icon-btn accent" id="delete-btn" aria-label="Eliminar nota">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V4h6v2M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14M10 10v7M14 10v7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+        <button class="icon-btn accent" id="more-btn" aria-label="Más opciones de la nota" data-icon="more"></button>
         <button class="text-btn accent strong" id="done-btn" hidden>OK</button>
       </div>
     </header>
@@ -174,6 +172,7 @@
     <p id="editor-date" class="editor-date"></p>
     <div class="editor-cat-row">
       <button id="cat-btn" class="cat-chip" aria-label="Cambiar categoría"></button>
+      <div id="cat-quick" class="cat-quick" role="group" aria-label="Elegí la categoría" hidden></div>
     </div>
     <textarea id="note-title" class="note-title-field" rows="1" placeholder="Título" spellcheck="true" autocapitalize="sentences" enterkeyhint="next" maxlength="200" aria-label="Título de la nota"></textarea>
     <div id="checklist" class="checklist" hidden>

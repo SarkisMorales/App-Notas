@@ -8,6 +8,22 @@ No hace falta pagar la cuenta de desarrollador de Apple (99 USD/año) ni pasar p
 
 ## Qué hace
 
+**Etapa 9 — Más linda y más rápida para anotar**
+
+- **Nota rápida escrita** arriba de la lista: escribís, tocás *Enviar* en el teclado y queda guardada sin abrir nada
+  (el teclado sigue abierto para anotar otra). Elige la categoría sola por lo que escribís, igual que el dictado:
+  entiende *"categoría negocio: …"*, *"importante: …"* y *"lista de compras: pan, leche"* (la arma en casillas).
+  Si elegiste un chip de categoría arriba, la guarda ahí.
+- **Nota nueva**: las categorías aparecen como botones debajo de la fecha; un toque la elige, sin abrir menús.
+- **Viñetas automáticas**: si un renglón empieza con `- `, `• ` o `1. `, Intro sigue la lista (con el número que sigue).
+  Intro en una viñeta vacía la termina.
+- **Deslizar desde el borde izquierdo** de la nota para volver a la lista (en la app instalada).
+- El editor tiene menos botones: **Aa, foto, casillas y ⋯**. El ⋯ abre el mismo menú que en la lista
+  (fijar, cambiar categoría, archivar, recordatorio, compartir, eliminar).
+- **Tarjetas nuevas**: título, dos renglones del texto (o lo que falta comprar en las listas), y abajo la categoría,
+  la hora y el avance de la lista. Los títulos de grupo (HOY, AYER…) son más discretos.
+- Arriba dice cuántas notas tenés ("5 notas · guardadas en tu iPhone") y la barra de abajo ya no tapa las notas con texto.
+
 **Etapa 8 — Casillas, papelera, copia y recordatorios**
 
 - Botón **☑** arriba en el editor: **toda la nota se convierte en casillas** (cada renglón es una).

@@ -1462,3 +1462,188 @@ body.editing .toast { bottom: calc(24px + var(--safe-bottom)); }
 /* Buscador: que "Cancelar" no se salga de la pantalla */
 .search { min-width: 0; }
 .search-row > .text-btn { flex: none; }
+
+/* =====================================================================
+   Etapa 9 — Diseño más prolijo y notas más fáciles de cargar
+   ===================================================================== */
+
+/* Onda de fondo: más suave y solo abajo, detrás de la barra */
+.bg-art svg { height: 34vh; opacity: 0.55; }
+
+/* Encabezado: "5 notas · guardadas en tu iPhone" */
+.subtitle .count { font-size: inherit; font-weight: 600; color: #c9ccd4; }
+.subtitle .count:not(:empty)::after { content: " · "; font-weight: 400; color: var(--muted); }
+
+/* Barra de abajo: sin texto encima de las notas */
+.dock {
+  padding-top: 40px;
+  background: linear-gradient(to bottom, rgba(7, 8, 12, 0), rgba(7, 8, 12, 0.8) 38%, rgba(7, 8, 12, 0.97) 72%);
+}
+.actionbar { grid-template-columns: 70px 1fr 70px; padding-bottom: 10px; }
+.dock-gap { display: block; }
+
+/* ---------- Nota rápida escrita ---------- */
+.quick {
+  position: relative;
+  z-index: 1;
+  margin: 14px calc(var(--pad) + var(--safe-right)) 0 calc(var(--pad) + var(--safe-left));
+}
+.quick-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 6px 0 14px;
+  border-radius: 17px;
+  background: linear-gradient(180deg, #181a21, #121419);
+  border: 1px solid var(--line);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.quick.focused .quick-field {
+  border-color: rgba(255, 200, 0, 0.55);
+  box-shadow: 0 0 0 3px rgba(255, 200, 0, 0.12);
+}
+.quick-ico {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+  border-radius: 50%;
+  background: rgba(255, 200, 0, 0.16);
+  color: var(--accent);
+}
+.quick-ico svg * { stroke-width: 2.6; }
+.quick-field input {
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  caret-color: var(--accent);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.quick-field input::placeholder { color: var(--muted); }
+.quick-send {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #111;
+  animation: pop-in 0.15s ease;
+}
+.quick-send svg * { stroke-width: 2.6; }
+.quick-send:active { transform: scale(0.9); }
+.quick-help {
+  margin: 7px 4px 0;
+  font-size: 13px;
+  color: var(--muted);
+  animation: fade 0.2s ease;
+}
+
+/* ---------- Tarjetas de notas ---------- */
+.group { margin-top: 22px; }
+.group h2 {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #9a9daa;
+  margin: 0 4px 9px;
+}
+.note { margin-bottom: 10px; }
+.note-row { align-items: stretch; min-height: 0; }
+.note-btn { align-items: flex-start; gap: 13px; padding: 14px 4px 13px 17px; }
+.note-title { font-size: 17px; line-height: 1.25; letter-spacing: -0.005em; }
+.note-prev {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-width: 100%;
+  margin-top: 3px;
+  font-size: 15px;
+  line-height: 1.35;
+  color: #a7aab4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.note-prev.is-list { white-space: normal; }
+.note-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 9px;
+  font-size: 13px;
+  white-space: normal;
+}
+.note-date { color: var(--muted); margin: 0; font-weight: 500; }
+.note-badge { margin: 0; padding: 2px 9px 2px 7px; font-size: 12.5px; }
+.note-progress { display: inline-block; width: 54px; height: 5px; margin: 0; flex: none; }
+.note-stat { color: var(--muted); }
+.note-side { align-items: flex-start; padding-top: 6px; }
+.note-pin { margin-top: 11px; }
+.note-ico { width: 54px; height: 54px; margin-top: 1px; border-radius: 12px; }
+.note-ico.has-thumb img { border-radius: 12px; }
+.note.just-added .note-row { animation: just-added 1.4s ease; }
+@keyframes just-added {
+  0% { transform: translateY(-8px); opacity: 0; box-shadow: inset 3px 0 0 var(--cat), 0 0 0 2px rgba(255, 200, 0, 0.7); }
+  25% { transform: none; opacity: 1; }
+  100% { box-shadow: inset 3px 0 0 var(--cat), 0 0 0 2px rgba(255, 200, 0, 0); }
+}
+
+/* ---------- Editor ---------- */
+.editor-date { font-size: 13px; }
+#more-btn { padding: 9px; }
+
+/* Categorías a un toque en la nota nueva */
+.cat-quick {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px calc(var(--pad) + 4px + var(--safe-right)) 4px calc(var(--pad) + 4px + var(--safe-left));
+  scrollbar-width: none;
+}
+.cat-quick::-webkit-scrollbar { display: none; }
+.editor-cat-row:has(.cat-quick:not([hidden])) { justify-content: flex-start; }
+.cq {
+  --c: var(--muted);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px 0 10px;
+  border-radius: 17px;
+  background: var(--fill);
+  border: 1px solid transparent;
+  color: #d6d8de;
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.cq .cat-glyph { width: 18px; height: 18px; color: var(--c); }
+.cq.on {
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+  border-color: var(--c);
+  color: #fff;
+}
+.cq-add { color: var(--accent); padding: 0 13px; border: 1px dashed rgba(255, 200, 0, 0.5); background: transparent; }
+.cq:active { opacity: 0.6; }
+
+/* Deslizar para volver */
+#editor-view { transition: transform 0.18s ease; }
+#editor-view.swiping { transition: none; box-shadow: -12px 0 30px rgba(0, 0, 0, 0.6); }
+
+@media (max-width: 360px) {
+  .note-btn { padding-left: 14px; }
+  .note-ico { width: 46px; height: 46px; }
+}
