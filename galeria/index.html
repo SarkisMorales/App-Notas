@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Importantes">
+  <meta name="theme-color" content="#06070b">
+  <meta name="color-scheme" content="dark">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <title>Importantes</title>
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <!-- ================= INICIO ================= -->
+  <section id="home" class="view">
+    <header class="head">
+      <div class="brand">
+        <span class="brand-icon" data-icon="camera"></span>
+        <div class="brand-text">
+          <h1>Importantes</h1>
+          <p class="subtitle" id="home-sub">Solo lo que importa, separado de tu galería</p>
+        </div>
+      </div>
+      <div class="head-actions">
+        <button class="round-btn" id="search-btn" aria-label="Buscar" data-icon="search"></button>
+        <button class="round-btn" id="menu-btn" aria-label="Más opciones" data-icon="more"></button>
+      </div>
+    </header>
+
+    <div class="search-wrap" id="search-wrap" hidden>
+      <span class="search-ico" data-icon="search"></span>
+      <input id="search" type="search" placeholder="Buscar por nota o categoría" autocomplete="off" enterkeyhint="search">
+      <button class="text-btn" id="search-cancel">Cancelar</button>
+    </div>
+
+    <div id="home-main">
+      <div class="empty" id="home-empty" hidden>
+        <div class="empty-art" data-icon="camera"></div>
+        <h3>Sacá tu primera foto importante</h3>
+        <p>Tocá el botón de la cámara. Cuando termines, te pregunto a qué categoría va y qué tan importante es.</p>
+      </div>
+      <button class="inbox" id="inbox" hidden>
+        <span class="inbox-badge" id="inbox-count">0</span>
+        <span class="inbox-text"><strong>Sin clasificar</strong><small>Tocá para decidir a dónde va cada una</small></span>
+        <span class="chev" data-icon="chevron"></span>
+      </button>
+
+      <section class="block" id="top-block" hidden>
+        <div class="block-head">
+          <h2><span class="lvl-dot l3"></span>Muy importantes</h2>
+          <button class="link-btn" id="top-all">Ver todas</button>
+        </div>
+        <div class="strip" id="top-strip"></div>
+      </section>
+
+      <section class="block">
+        <div class="block-head">
+          <h2>Categorías</h2>
+          <button class="link-btn" id="all-btn">Ver todo</button>
+        </div>
+        <div class="cat-grid" id="cat-grid"></div>
+      </section>
+
+    </div>
+
+    <div id="search-results" hidden>
+      <p class="results-count" id="results-count"></p>
+      <div class="grid" id="results-grid"></div>
+    </div>
+  </section>
+
+  <!-- ================= ÁLBUM (una categoría) ================= -->
+  <section id="album" class="view" hidden>
+    <header class="album-bar">
+      <button class="back-btn" id="album-back" aria-label="Volver"><span data-icon="back"></span><span>Inicio</span></button>
+      <div class="album-actions">
+        <button class="pill-btn" id="select-btn">Elegir</button>
+        <button class="round-btn small" id="album-menu" aria-label="Opciones de la categoría" data-icon="more"></button>
+      </div>
+    </header>
+    <div class="album-title">
+      <span class="album-glyph" id="album-glyph"></span>
+      <div>
+        <h1 id="album-name">Categoría</h1>
+        <p class="subtitle" id="album-sub"></p>
+      </div>
+    </div>
+    <div class="filters" id="filters">
+      <button data-f="0" class="on">Todas</button>
+      <button data-f="3"><span class="lvl-dot l3"></span>Muy importantes</button>
+      <button data-f="2"><span class="lvl-dot l2"></span>Importantes</button>
+      <button data-f="1"><span class="lvl-dot l1"></span>Normales</button>
+    </div>
+    <div id="album-body"></div>
+    <div class="empty" id="album-empty" hidden>
+      <div class="empty-art" data-icon="image"></div>
+      <h3 id="album-empty-title">Todavía no hay nada acá</h3>
+      <p id="album-empty-text">Sacá una foto y elegí esta categoría.</p>
+    </div>
+  </section>
+
+  <!-- ================= Barra de abajo ================= -->
+  <nav class="dock" id="dock">
+    <button class="dock-side" id="import-btn" aria-label="Traer de la galería del iPhone">
+      <span data-icon="import"></span><small>Importar</small>
+    </button>
+    <button class="shutter" id="camera-btn" aria-label="Sacar foto">
+      <span data-icon="camera"></span>
+    </button>
+    <button class="dock-side" id="video-btn" aria-label="Grabar video">
+      <span data-icon="video"></span><small>Video</small>
+    </button>
+  </nav>
+
+  <!-- Barra de selección (reemplaza al dock) -->
+  <nav class="selbar" id="selbar" hidden>
+    <span class="sel-count" id="sel-count">0 elegidas</span>
+    <div class="sel-actions">
+      <button id="sel-move"><span data-icon="folder"></span><small>Mover</small></button>
+      <button id="sel-level"><span data-icon="flag"></span><small>Importancia</small></button>
+      <button id="sel-share"><span data-icon="share"></span><small>Compartir</small></button>
+      <button id="sel-delete" class="danger"><span data-icon="trash"></span><small>Eliminar</small></button>
+      <button id="sel-restore" hidden><span data-icon="restore"></span><small>Recuperar</small></button>
+    </div>
+  </nav>
+
+  <input type="file" id="in-camera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="in-video" accept="video/*" capture="environment" hidden>
+  <input type="file" id="in-import" accept="image/*,video/*" multiple hidden>
+  <input type="file" id="in-backup" accept=".zip,application/zip" hidden>
+
+  <!-- ================= ¿A dónde la mandás? ================= -->
+  <div class="sheet" id="assign" hidden>
+    <div class="sheet-backdrop"></div>
+    <div class="sheet-panel assign-panel">
+      <div class="grabber"></div>
+      <div class="assign-preview" id="assign-preview"></div>
+      <div class="assign-head">
+        <h2 id="assign-title">¿A dónde la mandás?</h2>
+        <span class="assign-step" id="assign-step"></span>
+      </div>
+
+      <p class="label">¿Qué tan importante es?</p>
+      <div class="levels" id="assign-levels">
+        <button data-l="3"><span class="lvl-dot l3"></span>Muy importante</button>
+        <button data-l="2" class="on"><span class="lvl-dot l2"></span>Importante</button>
+        <button data-l="1"><span class="lvl-dot l1"></span>Normal</button>
+      </div>
+
+      <input class="note-input" id="assign-note" type="text" placeholder="Nota (opcional): ej. vence el 12/3" autocomplete="off" enterkeyhint="done">
+
+      <p class="label">Tocá la categoría y listo</p>
+      <div class="assign-cats" id="assign-cats"></div>
+
+      <div class="assign-foot">
+        <button class="foot-btn danger" id="assign-discard">Descartar</button>
+        <button class="foot-btn" id="assign-later">Después</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Visor ================= -->
+  <div class="viewer" id="viewer" hidden>
+    <div class="pv-track" id="pv-track"></div>
+    <div class="pv-top">
+      <button class="pv-round" id="pv-close" aria-label="Cerrar" data-icon="close"></button>
+      <span class="pv-count" id="pv-count"></span>
+      <span class="pv-spacer"></span>
+    </div>
+    <div class="pv-bottom">
+      <div class="pv-info">
+        <div class="pv-tags">
+          <button class="pv-chip" id="pv-cat"></button>
+          <button class="pv-chip" id="pv-level"></button>
+        </div>
+        <button class="pv-note" id="pv-note"></button>
+        <span class="pv-date" id="pv-date"></span>
+      </div>
+      <div class="pv-actions">
+        <button id="pv-share"><span data-icon="share"></span><small>Compartir</small></button>
+        <button id="pv-move"><span data-icon="folder"></span><small>Mover</small></button>
+        <button id="pv-edit"><span data-icon="pencil"></span><small>Nota</small></button>
+        <button id="pv-delete" class="danger"><span data-icon="trash"></span><small>Eliminar</small></button>
+        <button id="pv-restore" hidden><span data-icon="restore"></span><small>Recuperar</small></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Menú genérico ================= -->
+  <div class="sheet" id="menu" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel">
+      <p class="sheet-title" id="menu-title"></p>
+      <div class="sheet-group" id="menu-list"></div>
+      <div class="sheet-group"><button data-close class="strong">Cancelar</button></div>
+    </div>
+  </div>
+
+  <!-- ================= Editar nota ================= -->
+  <div class="sheet" id="note-sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel form-panel">
+      <div class="form-head">
+        <button class="text-btn" data-close>Cancelar</button>
+        <strong>Nota</strong>
+        <button class="text-btn strong accent" id="note-save">Guardar</button>
+      </div>
+      <textarea id="note-text" rows="4" placeholder="Ej.: DNI de Juan, vence en 2031"></textarea>
+    </div>
+  </div>
+
+  <!-- ================= Categoría (nueva / editar) ================= -->
+  <div class="sheet" id="cat-sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel form-panel">
+      <div class="form-head">
+        <button class="text-btn" data-close>Cancelar</button>
+        <strong id="cat-sheet-title">Nueva categoría</strong>
+        <button class="text-btn strong accent" id="cat-save">Guardar</button>
+      </div>
+      <input class="note-input" id="cat-name" type="text" placeholder="Nombre (ej. Facultad)" maxlength="30" autocomplete="off" enterkeyhint="done">
+      <p class="label">Color</p>
+      <div class="swatches" id="cat-colors"></div>
+      <p class="label">Ícono</p>
+      <div class="icon-pick" id="cat-icons"></div>
+    </div>
+  </div>
+
+  <!-- ================= Categorías (administrar) ================= -->
+  <div class="sheet" id="manage" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel form-panel">
+      <div class="form-head">
+        <span></span>
+        <strong>Categorías</strong>
+        <button class="text-btn strong accent" data-close>Listo</button>
+      </div>
+      <p class="hint">Usá las flechas para cambiar el orden. Si borrás una categoría, sus fotos pasan a <em>Sin clasificar</em>.</p>
+      <div class="manage-list" id="manage-list"></div>
+      <button class="add-row" id="manage-add"><span data-icon="plus"></span>Nueva categoría</button>
+    </div>
+  </div>
+
+  <!-- ================= Cargando ================= -->
+  <div class="busy" id="busy" hidden>
+    <div class="busy-box"><div class="spinner"></div><p id="busy-text">Guardando…</p></div>
+  </div>
+
+  <div class="toast" id="toast" hidden><span id="toast-text"></span><button class="text-btn" id="toast-action" hidden></button></div>
+
+  <script src="zip.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

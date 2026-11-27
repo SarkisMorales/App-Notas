@@ -6,6 +6,9 @@ Es una *web app instalable* (PWA): se instala desde Safari en la pantalla de ini
 abre a pantalla completa como cualquier app y **funciona sin internet**.
 No hace falta pagar la cuenta de desarrollador de Apple (99 USD/año) ni pasar por la App Store.
 
+> **App hermana: Importantes** (carpeta [`galeria/`](galeria/README.md)) — cámara y galería solo para fotos y videos
+> importantes, separados por categoría e importancia. Se instala aparte en `https://<tu-usuario>.github.io/App-Notas/galeria/`.
+
 ## Qué hace
 
 **Etapa 9 — Más linda y más rápida para anotar**

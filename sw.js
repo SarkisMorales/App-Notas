@@ -1,6 +1,6 @@
 /* Service worker: guarda la app en el iPhone para que funcione sin internet.
    Cambiá CACHE_VERSION cada vez que publiques cambios importantes. */
-const CACHE_VERSION = 'notas-v13';
+const CACHE_VERSION = 'notas-v14';
 const ASSETS = [
   './',
   './index.html',
@@ -22,7 +22,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('notas-') && k !== CACHE_VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -32,6 +32,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // La app "Importantes" (carpeta galeria/) tiene su propio service worker: no la tocamos.
+  if (/\/galeria(\/|$)/.test(new URL(req.url).pathname)) return;
 
   // Solo la app en sí (la raíz o index.html) se responde con index.html;
   // otras páginas (como recordatorio.html) se guardan con su propio nombre.
