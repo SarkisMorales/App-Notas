@@ -21,25 +21,46 @@
 </head>
 <body>
 <!--INICIO-->
+<div class="nebulosa" aria-hidden="true"><i></i><i></i></div>
 <canvas id="cielo" aria-hidden="true"></canvas>
+<div class="grano" id="grano" aria-hidden="true"></div>
 <canvas id="escala-cv" hidden aria-label="Zoom de escala: deslizá hacia arriba para ir a lo grande y hacia abajo para lo pequeño"></canvas>
 
-<div class="app">
+<!-- Pantalla de arranque -->
+<div class="splash" id="splash" aria-hidden="true">
+  <svg class="sp-logo" viewBox="0 0 240 240">
+    <defs>
+      <radialGradient id="sp-luz" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#fff3dc"/><stop offset="0.3" stop-color="#ffd28a" stop-opacity="0.6"/><stop offset="1" stop-color="#ffd28a" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <circle class="sp-aro a1" cx="120" cy="120" r="104" pathLength="100"/>
+    <circle class="sp-aro a2" cx="120" cy="120" r="62" pathLength="100"/>
+    <circle class="sp-aro a3" cx="120" cy="120" r="32" pathLength="100"/>
+    <circle class="sp-halo" cx="120" cy="120" r="30" fill="url(#sp-luz)"/>
+    <circle class="sp-nucleo" cx="120" cy="120" r="5.5"/>
+  </svg>
+  <p class="sp-marca" id="sp-marca">Escala</p>
+  <p class="sp-lema">Un dato real · Para vos · Para hoy</p>
+</div>
+
+<div class="app" id="app">
   <main>
     <!-- HOY -->
     <section id="v-hoy" class="vista" aria-label="Hoy">
       <header class="hoy-top">
         <div class="marca">
-          <div>
-            <h1>Escala</h1>
+          <div class="marca-txt">
+            <h1><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" stroke="#a790ff"/><circle cx="12" cy="12" r="6" stroke="#ffb44d"/><circle cx="12" cy="12" r="2.6" stroke="#5cc4ff"/><circle cx="12" cy="12" r=".9" fill="#fff3dc" stroke="none"/></svg>Escala</h1>
             <p class="fecha" id="fecha"></p>
           </div>
           <button class="btn-persp" id="abrir-persp" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-24 12 12)"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="currentColor" fill-opacity=".25"/><g transform="rotate(-24 12 12)"><ellipse cx="12" cy="12" rx="10" ry="4.2" stroke-opacity=".6"/><circle class="planeta" r="1.7" fill="currentColor" stroke="none"><animateMotion dur="6s" repeatCount="indefinite" path="M22 12a10 4.2 0 1 1-20 0a10 4.2 0 1 1 20 0"/></circle></g></svg>
             Perspectiva
           </button>
         </div>
         <div class="filtros" id="filtros" role="toolbar" aria-label="Categorías"></div>
+        <div class="progreso" aria-hidden="true"><i id="progreso"></i></div>
       </header>
       <div class="feed" id="feed" tabindex="0" aria-label="Tarjetas"></div>
     </section>
@@ -48,21 +69,29 @@
     <section id="v-escala" class="vista" hidden aria-label="Escala del universo">
       <div class="esc-top">
         <span class="lbl">Escala del universo</span>
-        <p class="esc-exp" id="esc-exp">10⁰<small>m</small></p>
-        <p class="esc-med" id="esc-med">1,7 m</p>
+        <p class="esc-exp" id="esc-exp">10<sup>0</sup><small>m</small></p>
+        <p class="esc-med" id="esc-med">≈ 1,7 m</p>
       </div>
       <div class="esc-bottom">
-        <div class="esc-info" aria-live="polite">
+        <div class="esc-info" id="esc-info" aria-live="polite">
+          <span class="esc-grupo" id="esc-grupo">Escala humana</span>
           <h2 id="esc-n">Vos</h2>
           <p id="esc-t"></p>
         </div>
         <input type="range" id="esc-rango" aria-label="Cambiar de escala">
         <div class="esc-objs" id="esc-objs" role="toolbar" aria-label="Ir a un objeto"></div>
         <div class="esc-acc">
-          <button class="accion" id="esc-tour" type="button">Recorrer todo</button>
-          <button class="accion" id="esc-vos" type="button">Volver a vos</button>
+          <button class="accion" id="esc-tour" type="button" aria-pressed="false">
+            <svg class="i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.6v12.8c0 .8.9 1.3 1.6.9l10-6.4c.6-.4.6-1.3 0-1.7l-10-6.4C8.9 4.3 8 4.8 8 5.6z"/></svg>
+            <svg class="i-pausa" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>
+            <span>Recorrer todo</span>
+          </button>
+          <button class="accion" id="esc-vos" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3"/></svg>
+            <span>Volver a vos</span>
+          </button>
         </div>
-        <p class="esc-pista">Deslizá hacia arriba para ir a lo grande, hacia abajo para lo pequeño. También podés pellizcar.</p>
+        <p class="esc-pista" id="esc-pista">Deslizá hacia arriba para ir a lo grande, hacia abajo para lo pequeño. También podés pellizcar.</p>
       </div>
     </section>
 
@@ -77,7 +106,11 @@
         <div class="campos">
           <div class="campo">
             <label class="lbl" for="nac">Naciste el</label>
-            <input type="date" id="nac" name="nac">
+            <div class="fecha-campo" id="fecha-campo">
+              <input type="date" id="nac" name="nac">
+              <span class="fecha-ph" aria-hidden="true">Elegí tu fecha</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+            </div>
           </div>
           <div class="campo">
             <label class="lbl" for="anios">Hasta los <output id="anios-out" for="anios">80</output></label>
@@ -87,8 +120,9 @@
         <p class="ejemplo" id="sem-ejemplo">Ejemplo: alguien de 30 años. Poné tu fecha de nacimiento para ver la tuya. Queda guardada solo en tu iPhone.</p>
         <div class="stats" id="sem-stats"></div>
         <p class="sem-extra" id="sem-extra"></p>
-        <div class="grilla">
+        <div class="grilla" id="grilla">
           <canvas id="sem-cv" aria-label="Grilla de semanas de tu vida"></canvas>
+          <span class="pulso" id="sem-pulso" aria-hidden="true"></span>
           <p class="leyenda">
             <span><i style="--k:#eef1fb"></i>Vividas</span>
             <span><i style="--k:#ffd28a"></i>Esta semana</span>
@@ -106,12 +140,21 @@
           <span class="lbl" id="diario-fecha">Pregunta de hoy</span>
           <h2 class="pregunta" id="pregunta"></h2>
         </header>
-        <textarea id="respuesta" name="respuesta" rows="5" placeholder="Tres líneas alcanzan." aria-label="Tu respuesta"></textarea>
-        <div class="fila">
-          <button class="primario" id="guardar-resp" type="button">Guardar respuesta</button>
-          <button class="secundario" id="otra-preg" type="button">Otra pregunta</button>
+        <div class="escribir">
+          <textarea id="respuesta" name="respuesta" rows="5" placeholder="Tres líneas alcanzan." aria-label="Tu respuesta"></textarea>
+          <span class="borrador" id="borrador" aria-live="polite"></span>
         </div>
-        <p class="racha" id="racha"></p>
+        <div class="fila">
+          <button class="primario" id="guardar-resp" type="button"><span>Guardar respuesta</span></button>
+          <button class="secundario" id="otra-preg" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5A8 8 0 1 0 17.7 17"/><path d="M20.5 5.5v6h-6"/></svg>
+            Otra pregunta
+          </button>
+        </div>
+        <div class="racha-caja">
+          <div class="semana-racha" id="semana-racha" aria-hidden="true"></div>
+          <p class="racha" id="racha"></p>
+        </div>
         <div class="entradas" id="entradas"></div>
       </div>
     </section>
@@ -122,8 +165,8 @@
         <header>
           <span class="lbl">Tu colección</span>
           <h2>Guardados</h2>
-          <p class="intro-txt" id="guard-resumen"></p>
         </header>
+        <div class="stats" id="guard-stats"></div>
         <div class="guard-lista" id="guard-lista"></div>
         <aside class="nota-casa" id="instalar" hidden>
           <h3>Instalala en tu iPhone</h3>
@@ -142,59 +185,70 @@
   </main>
 </div>
 
-<nav class="tabs" aria-label="Secciones">
+<nav class="tabs" id="tabs" aria-label="Secciones">
+  <span class="tab-ind" aria-hidden="true"></span>
   <button class="tab" data-v="hoy" type="button">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.6 2.6M16.1 16.1l2.6 2.6M5.3 18.7l2.6-2.6M16.1 7.9l2.6-2.6"/><circle cx="12" cy="12" r="2.2"/></svg>
-    Hoy
+    <span>Hoy</span>
   </button>
   <button class="tab" data-v="escala" type="button">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><circle cx="12" cy="12" r="5.2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>
-    Escala
+    <span>Escala</span>
   </button>
   <button class="tab" data-v="semanas" type="button">
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3.5" width="4.2" height="4.2" rx=".8"/><rect x="9.9" y="3.5" width="4.2" height="4.2" rx=".8"/><rect x="16.3" y="3.5" width="4.2" height="4.2" rx=".8"/><rect x="3.5" y="9.9" width="4.2" height="4.2" rx=".8"/><rect x="9.9" y="9.9" width="4.2" height="4.2" rx=".8"/><rect x="16.3" y="9.9" width="4.2" height="4.2" rx=".8" opacity=".35"/><rect x="3.5" y="16.3" width="4.2" height="4.2" rx=".8" opacity=".35"/><rect x="9.9" y="16.3" width="4.2" height="4.2" rx=".8" opacity=".35"/><rect x="16.3" y="16.3" width="4.2" height="4.2" rx=".8" opacity=".35"/></svg>
-    Semanas
+    <span>Semanas</span>
   </button>
   <button class="tab" data-v="diario" type="button">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4.2L19.4 8.8a2.3 2.3 0 0 0-3.2-3.2L5 16.8V20z"/><path d="M14.5 7.3l3.2 3.2"/></svg>
-    Diario
+    <span>Diario</span>
   </button>
   <button class="tab" data-v="guardados" type="button">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>
-    Guardados
+    <span>Guardados</span>
   </button>
 </nav>
 
 <!-- PERSPECTIVA -->
 <div class="persp" id="persp" hidden role="dialog" aria-modal="true" aria-label="Perspectiva">
   <div class="persp-cab">
-    <span class="lbl" id="persp-prog">Paso 1 de 4</span>
+    <div class="persp-prog" id="persp-prog" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" aria-label="Paso 1 de 4"><i></i><i></i><i></i><i></i></div>
     <button class="hoja-cerrar" id="persp-cerrar" type="button">Cerrar</button>
   </div>
   <section class="paso" data-paso="0">
-    <h2>Respirá conmigo</h2>
-    <div class="respira" aria-hidden="true"><div class="circ"></div><p class="resp-txt">Inhalá</p></div>
-    <p class="chico" id="resp-cuenta">Respiración 1 de 3</p>
-    <p>Inhalá 4 segundos, sostené 4, exhalá 6. Soltar el aire más lento ayuda a bajar las revoluciones.</p>
-    <button class="primario" type="button" data-ir="1" id="resp-sig">Saltar</button>
+    <h2 class="r" style="--t:0ms">Respirá conmigo</h2>
+    <div class="respira r" style="--t:120ms" aria-hidden="true">
+      <div class="halo"></div>
+      <div class="circ"></div>
+      <svg class="anillo" viewBox="0 0 200 200"><circle class="pista" cx="100" cy="100" r="97"/><circle class="arco" cx="100" cy="100" r="97" pathLength="100"/></svg>
+      <div class="resp-in"><p class="resp-txt">Inhalá</p><p class="resp-seg" id="resp-seg">4</p></div>
+    </div>
+    <p class="chico r" style="--t:220ms" id="resp-cuenta">Respiración 1 de 3</p>
+    <p class="r" style="--t:300ms">Inhalá 4 segundos, sostené 4, exhalá 6. Soltar el aire más lento ayuda a bajar las revoluciones.</p>
+    <button class="primario r" style="--t:380ms" type="button" data-ir="1" id="resp-sig">Saltar</button>
   </section>
   <section class="paso" data-paso="1" hidden>
-    <div class="rayo" aria-hidden="true"><i></i></div>
-    <h2>Ahora mismo estás en ese punto</h2>
-    <p>Viajás a más de 100.000 km/h alrededor de una estrella, sobre una roca que, vista desde la Voyager, mide menos de un píxel. Lo que te preocupa es real, y también es chico. Las dos cosas a la vez.</p>
-    <button class="primario" type="button" data-ir="2">Seguir</button>
+    <figure class="rayo r" style="--t:0ms" aria-hidden="true">
+      <span class="haz h1"></span><span class="haz h2"></span><span class="haz h3"></span>
+      <i class="punto"></i>
+      <figcaption>Voyager 1 · 14 feb 1990 · a 6.000 millones de km</figcaption>
+    </figure>
+    <h2 class="r" style="--t:160ms">Ahora mismo estás en ese punto</h2>
+    <p class="r" style="--t:260ms">Viajás a más de 100.000 km/h alrededor de una estrella, sobre una roca que, vista desde la Voyager, mide menos de un píxel. Lo que te preocupa es real, y también es chico. Las dos cosas a la vez.</p>
+    <button class="primario r" style="--t:360ms" type="button" data-ir="2">Seguir</button>
   </section>
   <section class="paso" data-paso="2" hidden>
-    <span class="lbl">Epicteto · Enquiridión, 1</span>
-    <h2>¿Qué parte de esto depende de vos?</h2>
-    <p>Lo que pasa afuera no siempre. Tu próxima acción, siempre.</p>
-    <textarea id="persp-txt" name="persp-txt" rows="3" placeholder="Escribí una sola cosa que sí depende de vos." aria-label="Una cosa que depende de vos"></textarea>
-    <button class="primario" type="button" data-ir="3">Listo</button>
+    <span class="lbl r" style="--t:0ms">Epicteto · Enquiridión, 1</span>
+    <h2 class="r" style="--t:90ms">¿Qué parte de esto depende de vos?</h2>
+    <p class="r" style="--t:180ms">Lo que pasa afuera no siempre. Tu próxima acción, siempre.</p>
+    <textarea class="r" style="--t:260ms" id="persp-txt" name="persp-txt" rows="3" placeholder="Escribí una sola cosa que sí depende de vos." aria-label="Una cosa que depende de vos"></textarea>
+    <button class="primario r" style="--t:340ms" type="button" data-ir="3">Listo</button>
   </section>
   <section class="paso" data-paso="3" hidden>
-    <blockquote>«Esto también va a pasar.»<cite>Proverbio persa</cite></blockquote>
-    <p id="persp-final">Hacé lo que depende de vos. Lo demás, soltalo un rato.</p>
-    <div class="fila" style="justify-content:center">
+    <div class="amanecer" aria-hidden="true"></div>
+    <blockquote class="r" style="--t:0ms">«Esto también va a pasar.»<cite>Proverbio persa</cite></blockquote>
+    <p class="r" style="--t:200ms" id="persp-final">Hacé lo que depende de vos. Lo demás, soltalo un rato.</p>
+    <div class="fila r" style="--t:320ms;justify-content:center">
       <button class="primario" type="button" id="persp-fin">Volver</button>
       <button class="secundario" type="button" data-ir="0">Respirar de nuevo</button>
     </div>
@@ -209,7 +263,8 @@
   </div>
 </div>
 
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="chispas" id="chispas" aria-hidden="true"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span class="t-ico" id="toast-ico" aria-hidden="true"></span><span id="toast-txt"></span></div>
 <!--FIN-->
 <script src="contenido.js"></script>
 <script src="app.js"></script>

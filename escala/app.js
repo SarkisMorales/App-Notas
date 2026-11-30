@@ -11,13 +11,19 @@
   const menosMov = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const enMarco = (() => { try { return window.top !== window.self; } catch (e) { return true; } })();
+  const reflow = (el) => void el.offsetWidth;
+  const reanimar = (el, clase) => { if (!el) return; el.classList.remove(clase); reflow(el); el.classList.add(clase); };
+  const GLOW = '#ffd28a';
 
   /* ---------- Guardado local (solo en este dispositivo) ---------- */
   const CLAVE = 'escala.v1';
   const estado = Object.assign(
-    { guardadas: [], hechas: {}, diario: [], nacimiento: '', anios: 80, vioIntro: false, pregunta: null },
+    { guardadas: [], hechas: {}, diario: [], nacimiento: '', anios: 80, vioIntro: false, pregunta: null, borrador: null, escPista: false },
     leer()
   );
+  if (!Array.isArray(estado.guardadas)) estado.guardadas = [];
+  if (!Array.isArray(estado.diario)) estado.diario = [];
+  if (!estado.hechas || typeof estado.hechas !== 'object') estado.hechas = {};
   let filtro = 'todo';
   function leer() {
     try {
@@ -46,6 +52,7 @@
   const supHTML = (txt) => esc(txt).replace(/[⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (run) => '<sup>' + run.replace(/./g, (ch) => '−0123456789'[SUP.indexOf(ch)]) + '</sup>');
   const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
   const hexA = (h, a) => { const [r, g, b] = hexRgb(h); return `rgba(${r},${g},${b},${a})`; };
+  const easeOut3 = (k) => 1 - Math.pow(1 - k, 3);
 
   /* ---------- Azar con semilla (el orden cambia cada día) ---------- */
   function semilla(str) {
@@ -77,7 +84,9 @@
     compartir: svg('<path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M6 11v7.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V11"/>'),
     libro: svg('<path d="M3.5 5.5c2.8-1.3 5.6-1.3 8.5.5v13.5c-2.9-1.8-5.7-1.8-8.5-.5z"/><path d="M20.5 5.5c-2.8-1.3-5.6-1.3-8.5.5v13.5c2.9-1.8 5.7-1.8 8.5-.5z"/>'),
     flecha: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'),
-    copiar: svg('<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>')
+    copiar: svg('<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>'),
+    info: svg('<circle cx="12" cy="12" r="1" fill="currentColor"/><path d="M12 16v-4"/>', 'stroke-width="2.4"'),
+    borrar: svg('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>', 'stroke-width="2.2"')
   };
 
   function espectro(cat) {
@@ -89,93 +98,221 @@
   const lineaTxt = (cat) => { const k = CATS[cat]; return k.nm ? `${k.linea} · ${String(k.nm).replace('.', ',')} nm` : 'Espectro continuo'; };
   const esCita = (t) => t.c === 'filosofia' || t.c === 'verificado';
 
-  /* ---------- Aviso breve ---------- */
-  let tAviso;
-  function aviso(msg) {
-    const el = $('#toast');
-    el.textContent = msg;
-    el.classList.add('ver');
-    clearTimeout(tAviso);
-    tAviso = setTimeout(() => el.classList.remove('ver'), 2200);
+  /* ---------- Color de acento: el de lo que estás mirando ---------- */
+  let acentoActual = GLOW;
+  function acento(hex) {
+    if (!hex || hex === acentoActual) return;
+    acentoActual = hex;
+    document.body.style.setProperty('--acento', hex);
   }
 
+  /* ---------- Vibración corta (en iPhone usa el truco del interruptor de iOS 18) ---------- */
+  const vibrar = (() => {
+    let lab = null;
+    return () => {
+      try {
+        if (navigator.vibrate) { navigator.vibrate(10); return; }
+        if (!lab) {
+          lab = document.createElement('label');
+          lab.setAttribute('aria-hidden', 'true');
+          lab.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden';
+          const inp = document.createElement('input');
+          inp.type = 'checkbox'; inp.setAttribute('switch', ''); inp.tabIndex = -1;
+          lab.appendChild(inp);
+          document.body.appendChild(lab);
+        }
+        lab.click();
+      } catch (e) { /* sin vibración */ }
+    };
+  })();
+
+  /* ---------- Aviso breve (cae desde arriba) ---------- */
+  let tAviso;
+  function aviso(msg, tipo = 'ok') {
+    const el = $('#toast');
+    $('#toast-txt').textContent = msg;
+    $('#toast-ico').innerHTML = tipo === 'guardar' ? ICON.guardar : tipo === 'borrar' ? ICON.borrar : tipo === 'info' ? ICON.info : ICON.check;
+    el.classList.remove('ver'); reflow(el); el.classList.add('ver');
+    clearTimeout(tAviso);
+    tAviso = setTimeout(() => el.classList.remove('ver'), 2300);
+  }
+
+  /* ---------- Fondo detrás de un modal: no se puede tocar ni enfocar ---------- */
+  function fondoInerte(on) {
+    ['#app', '#tabs'].forEach((s) => { const el = $(s); if (!el) return; el.inert = on; if (on) el.setAttribute('aria-hidden', 'true'); else el.removeAttribute('aria-hidden'); });
+  }
+
+  /* ---------- Grano de película (evita las franjas en los degradés) ---------- */
+  (function grano() {
+    try {
+      const n = 180, c = document.createElement('canvas');
+      c.width = c.height = n;
+      const g = c.getContext('2d');
+      const im = g.createImageData(n, n);
+      const r = azar(7);
+      for (let i = 0; i < im.data.length; i += 4) {
+        const v = r() < 0.5 ? 0 : 255;
+        im.data[i] = im.data[i + 1] = im.data[i + 2] = v;
+        im.data[i + 3] = Math.floor(r() * 255);
+      }
+      g.putImageData(im, 0, 0);
+      $('#grano').style.backgroundImage = `url(${c.toDataURL('image/png')})`;
+    } catch (e) { /* sin grano */ }
+  })();
+
   /* =====================================================================
-     CIELO: estrellas de fondo que titilan, se mueven con el scroll
-     y toman el color de la categoría de la tarjeta que estás viendo.
+     CIELO: estrellas que titilan, se mueven con el scroll y de vez en
+     cuando cruza una estrella fugaz. La nebulosa de color es CSS.
      ===================================================================== */
   const Cielo = (() => {
     const cv = $('#cielo');
     const x = cv.getContext('2d');
     let W = 0, H = 0, dpr = 1, estrellas = [];
-    let col = hexRgb('#ffd28a'), obj = col.slice();
-    let desp = 0, despObj = 0, brillo = 1, brilloObj = 1;
-    let corriendo = false, ultimo = 0;
+    let desp = 0, despObj = 0, brillo = 1, brilloObj = 1, flash = 0;
+    let corriendo = false, ultimo = 0, fugaz = null, proxFugaz = performance.now() + 6000, fugaces = true;
+    const TINTES = ['#eef1fb', '#cfe0ff', '#ffe6c7'];
+
+    const sprite = (() => {
+      const s = document.createElement('canvas');
+      s.width = s.height = 64;
+      const g = s.getContext('2d');
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.18, 'rgba(255,246,230,0.35)'); gr.addColorStop(1, 'rgba(255,240,220,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      return s;
+    })();
 
     function medir() {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       W = window.innerWidth; H = window.innerHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      const r = azar(42);
-      const n = Math.min(280, Math.round((W * H) / 2200));
-      estrellas = Array.from({ length: n }, () => ({
-        x: r() * W, y: r() * H, z: 0.15 + r() * 0.85,
-        rad: r() < 0.07 ? 1.1 + r() * 0.9 : 0.35 + r() * 0.75,
-        tw: 0.4 + r() * 1.8, ph: r() * Math.PI * 2
-      }));
+      if (!estrellas.length) {
+        // Posiciones relativas (0 a 1): si cambia el alto (barra de Safari) no saltan
+        const r = azar(42);
+        const n = Math.max(90, Math.min(260, Math.round((W * H) / 2300)));
+        estrellas = Array.from({ length: n }, () => {
+          const t = r();
+          return {
+            x: r(), y: r(), z: 0.15 + r() * 0.85,
+            rad: r() < 0.08 ? 1.1 + r() * 0.9 : 0.35 + r() * 0.75,
+            tw: 0.4 + r() * 1.8, ph: r() * Math.PI * 2,
+            tinte: t < 0.72 ? 0 : t < 0.86 ? 1 : 2
+          };
+        });
+      }
       dibujar(performance.now());
     }
+
     function dibujar(ahora) {
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
-      x.fillStyle = '#05070f';
-      x.fillRect(0, 0, W, H);
-      const [r, g, b] = col.map(Math.round);
-      const M = Math.max(W, H);
-      let gr = x.createRadialGradient(W * 0.84, H * 0.1, 0, W * 0.84, H * 0.1, M * 0.8);
-      gr.addColorStop(0, `rgba(${r},${g},${b},${0.2 * brillo})`);
-      gr.addColorStop(0.45, `rgba(${r},${g},${b},${0.06 * brillo})`);
-      gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
-      x.fillStyle = gr; x.fillRect(0, 0, W, H);
-      gr = x.createRadialGradient(W * 0.06, H * 0.95, 0, W * 0.06, H * 0.95, M * 0.65);
-      gr.addColorStop(0, `rgba(${r},${g},${b},${0.08 * brillo})`);
-      gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
-      x.fillStyle = gr; x.fillRect(0, 0, W, H);
+      x.clearRect(0, 0, W, H);
       const s = ahora / 1000;
-      x.fillStyle = '#eef1fb';
-      for (const e of estrellas) {
-        let y = (e.y - desp * e.z * 0.18) % H;
-        if (y < 0) y += H;
-        const tw = menosMov ? 1 : 0.72 + 0.28 * Math.sin(s * e.tw + e.ph);
-        x.globalAlpha = (0.25 + 0.75 * e.z) * tw * (0.5 + 0.5 * brillo);
-        x.beginPath(); x.arc(e.x, y, e.rad, 0, 6.2832); x.fill();
+      const base = 0.5 + 0.5 * brillo;
+      for (let tinte = 0; tinte < 3; tinte++) {
+        x.fillStyle = TINTES[tinte];
+        for (const e of estrellas) {
+          if (e.tinte !== tinte) continue;
+          let y = (e.y * H - desp * e.z * 0.18) % H;
+          if (y < 0) y += H;
+          const px = e.x * W;
+          const tw = menosMov ? 1 : 0.7 + 0.3 * Math.sin(s * e.tw + e.ph);
+          const a = Math.min(1, (0.25 + 0.75 * e.z) * tw * base + flash * e.z * 0.6);
+          if (e.rad > 1.05) {
+            const g = e.rad * 5.5 * (1 + flash * 0.6);
+            x.globalAlpha = a * 0.5;
+            x.drawImage(sprite, px - g, y - g, g * 2, g * 2);
+          }
+          x.globalAlpha = a;
+          x.beginPath(); x.arc(px, y, e.rad, 0, 6.2832); x.fill();
+        }
+      }
+      if (fugaz) {
+        const k = Math.min(1, (ahora - fugaz.t0) / fugaz.dur);
+        const avance = easeOut3(k);
+        const hx = fugaz.x + fugaz.dx * fugaz.dist * avance, hy = fugaz.y + fugaz.dy * fugaz.dist * avance;
+        const largo = fugaz.largo * (0.4 + 0.6 * Math.sin(Math.PI * Math.min(1, k * 1.4)));
+        const tx = hx - fugaz.dx * largo, ty = hy - fugaz.dy * largo;
+        const alfa = Math.sin(Math.PI * k);
+        const gr = x.createLinearGradient(tx, ty, hx, hy);
+        gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, `rgba(255,244,226,${0.85 * alfa})`);
+        x.globalAlpha = 1;
+        x.strokeStyle = gr; x.lineWidth = 1.4; x.lineCap = 'round';
+        x.beginPath(); x.moveTo(tx, ty); x.lineTo(hx, hy); x.stroke();
+        x.globalAlpha = alfa * 0.8;
+        x.drawImage(sprite, hx - 7, hy - 7, 14, 14);
+        if (k >= 1) fugaz = null;
       }
       x.globalAlpha = 1;
     }
+
+    function lanzarFugaz(ahora) {
+      const ang = (200 + Math.random() * 25) * Math.PI / 180;
+      fugaz = {
+        t0: ahora, dur: 850 + Math.random() * 400,
+        x: W * (0.35 + Math.random() * 0.65), y: H * (0.04 + Math.random() * 0.32),
+        dx: Math.cos(ang), dy: Math.abs(Math.sin(ang)), // hacia la izquierda y hacia abajo
+        dist: 180 + Math.random() * 160, largo: 90 + Math.random() * 70
+      };
+    }
+
     function bucle(ahora) {
       if (document.hidden) { corriendo = false; return; }
       requestAnimationFrame(bucle);
-      if (ahora - ultimo < 32) return; // ~30 cuadros por segundo alcanza
+      const moviendo = Math.abs(despObj - desp) > 0.3 || Math.abs(brilloObj - brillo) > 0.01 || flash > 0.01 || fugaz;
+      // Quieto, alcanza con ~24 cuadros por segundo para el titileo. En movimiento, todos.
+      if (!moviendo && ahora - ultimo < 42) return;
       ultimo = ahora;
-      for (let i = 0; i < 3; i++) col[i] += (obj[i] - col[i]) * 0.08;
-      desp += (despObj - desp) * 0.25;
-      brillo += (brilloObj - brillo) * 0.1;
+      desp += (despObj - desp) * 0.3;
+      brillo += (brilloObj - brillo) * 0.08;
+      flash *= 0.93;
+      if (fugaces && !fugaz && ahora > proxFugaz) { lanzarFugaz(ahora); proxFugaz = ahora + 9000 + Math.random() * 12000; }
       dibujar(ahora);
     }
     function arrancar() {
-      if (menosMov) { col = obj.slice(); desp = despObj; brillo = brilloObj; dibujar(performance.now()); return; }
+      if (menosMov) { desp = despObj; brillo = brilloObj; flash = 0; dibujar(performance.now()); return; }
       if (!corriendo) { corriendo = true; requestAnimationFrame(bucle); }
     }
     window.addEventListener('resize', medir);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) arrancar(); });
     medir(); arrancar();
     return {
-      color(hex) { obj = hexRgb(hex); arrancar(); },
       desplazar(px) { despObj = px; if (menosMov) arrancar(); },
-      brillo(v) { brilloObj = v; arrancar(); }
+      brillo(v) { brilloObj = v; arrancar(); },
+      fugaces(v) { fugaces = v; },
+      pulso() { flash = 1; arrancar(); }
     };
   })();
 
   /* =====================================================================
-     HOJA inferior (Profundizar, Compartir)
+     CHISPAS: festejo chiquito al marcar «Lo hice»
+     ===================================================================== */
+  function chispas(el, col) {
+    if (menosMov || !el || !Element.prototype.animate) return;
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const capa = $('#chispas');
+    const N = 20;
+    for (let i = 0; i < N; i++) {
+      const s = document.createElement('i');
+      s.className = 'chispa' + (i % 3 === 0 ? ' estrella' : '');
+      s.style.setProperty('--c', i % 5 === 0 ? '#ffffff' : col);
+      capa.appendChild(s);
+      const ang = (i / N) * Math.PI * 2 + Math.random() * 0.5;
+      const dist = 38 + Math.random() * 76;
+      const dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist - 16;
+      const rot = (Math.random() - 0.5) * 420;
+      const anim = s.animate([
+        { transform: `translate(${cx}px, ${cy}px) scale(0.3) rotate(0deg)`, opacity: 1 },
+        { transform: `translate(${cx + dx * 0.8}px, ${cy + dy * 0.8}px) scale(1) rotate(${rot * 0.6}deg)`, opacity: 1, offset: 0.5 },
+        { transform: `translate(${cx + dx}px, ${cy + dy + 34}px) scale(0.15) rotate(${rot}deg)`, opacity: 0 }
+      ], { duration: 750 + Math.random() * 550, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'forwards' });
+      anim.onfinish = () => s.remove();
+    }
+  }
+
+  /* =====================================================================
+     HOJA inferior (Profundizar, Compartir). Se cierra tocando afuera,
+     con el botón o arrastrándola hacia abajo.
      ===================================================================== */
   const Hoja = (() => {
     const fondo = $('#hoja-fondo');
@@ -183,34 +320,80 @@
     const panel = $('.hoja', fondo);
     const btnCerrar = $('.hoja-cerrar', fondo);
     let foco = null, alCerrar = null, tCierre = 0;
+
     function abrir(html, cuandoCierre) {
       clearTimeout(tCierre);
-      foco = document.activeElement;
+      if (fondo.hidden) foco = document.activeElement;
+      else if (alCerrar) { const fn = alCerrar; alCerrar = null; fn(); }
       alCerrar = cuandoCierre || null;
       cont.innerHTML = html;
+      panel.style.removeProperty('--arrastre');
+      fondo.style.backgroundColor = '';
       fondo.hidden = false;
       panel.scrollTop = 0;
-      requestAnimationFrame(() => fondo.classList.add('abierto'));
+      reflow(fondo);
+      fondo.classList.add('abierto');
+      document.body.classList.add('con-hoja');
+      fondoInerte(true);
       btnCerrar.focus({ preventScroll: true });
     }
     function cerrar() {
-      if (fondo.hidden) return;
+      if (fondo.hidden || !fondo.classList.contains('abierto')) return;
       fondo.classList.remove('abierto');
+      fondo.style.backgroundColor = '';
+      document.body.classList.remove('con-hoja');
+      fondoInerte(false);
       const fn = alCerrar; alCerrar = null;
-      tCierre = setTimeout(() => { fondo.hidden = true; cont.innerHTML = ''; if (fn) fn(); }, menosMov ? 0 : 260);
-      if (foco && foco.focus) foco.focus({ preventScroll: true });
+      tCierre = setTimeout(() => { fondo.hidden = true; cont.innerHTML = ''; panel.style.removeProperty('--arrastre'); if (fn) fn(); }, menosMov ? 0 : 520);
+      if (foco && foco.isConnected && foco.focus) foco.focus({ preventScroll: true });
     }
+
+    // Arrastrar para cerrar
+    let y0 = null, dy = 0, yAnt = 0, tAnt = 0, vel = 0, arrastrando = false;
+    panel.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) { y0 = null; return; }
+      if (!e.target.closest('.hoja-cab') && panel.scrollTop > 0) { y0 = null; return; }
+      y0 = yAnt = e.touches[0].clientY; tAnt = performance.now(); dy = 0; vel = 0; arrastrando = false;
+    }, { passive: true });
+    panel.addEventListener('touchmove', (e) => {
+      if (y0 === null) return;
+      const y = e.touches[0].clientY;
+      const d = y - y0;
+      if (!arrastrando) {
+        if (d > 6 && panel.scrollTop <= 0) { arrastrando = true; panel.classList.add('arrastrando'); }
+        else if (d < -6) { y0 = null; return; }
+        else return;
+      }
+      e.preventDefault();
+      const ahora = performance.now();
+      vel = 0.7 * vel + 0.3 * ((y - yAnt) / Math.max(1, ahora - tAnt));
+      yAnt = y; tAnt = ahora;
+      dy = Math.max(0, d - 6);
+      panel.style.setProperty('--arrastre', dy + 'px');
+      fondo.style.backgroundColor = `rgba(2,3,8,${(0.5 * (1 - Math.min(1, dy / (panel.offsetHeight || 1)))).toFixed(3)})`;
+    }, { passive: false });
+    const soltar = () => {
+      if (y0 === null) return;
+      y0 = null;
+      if (!arrastrando) return;
+      arrastrando = false;
+      panel.classList.remove('arrastrando');
+      if (dy > Math.min(150, panel.offsetHeight * 0.28) || vel > 0.5) cerrar();
+      else { panel.style.setProperty('--arrastre', '0px'); fondo.style.backgroundColor = ''; }
+    };
+    panel.addEventListener('touchend', soltar);
+    panel.addEventListener('touchcancel', soltar);
+
     fondo.addEventListener('click', (e) => { if (e.target === fondo) cerrar(); });
     btnCerrar.addEventListener('click', cerrar);
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrar(); });
-    return { abrir, cerrar, cont, abierta: () => !fondo.hidden };
+    return { abrir, cerrar, cont, abierta: () => !fondo.hidden && fondo.classList.contains('abierto') };
   })();
 
   /* =====================================================================
      HOY: el feed de tarjetas
      ===================================================================== */
   const feed = $('#feed');
-  let obs = null;
+  let obs = null, tarjetaActiva = null;
 
   function ordenDelDia() {
     const r = azar(semilla('escala-' + hoyISO()));
@@ -231,19 +414,26 @@
     return out;
   }
 
+  // Cada palabra del título aparece un poquito después que la anterior
+  const PASO_PAL = 30, INICIO_PAL = 130;
+  function palabras(txt) {
+    return esc(txt).split(/\s+/).filter(Boolean)
+      .map((w, i) => `<span class="w" style="--t:${INICIO_PAL + Math.min(i, 18) * PASO_PAL}ms">${w}</span>`).join(' ');
+  }
+
   function introHTML() {
     const k = CATS;
     return `
-    <article class="card intro" style="--c:#ffd28a" aria-label="Bienvenida">
+    <article class="card intro" style="--c:${GLOW}" aria-label="Bienvenida">
       <div class="card-in">
-        <h2>Escala</h2>
+        <h2 class="r" style="--t:0ms">Escala</h2>
         <ol>
-          <li style="--c:${k.ciencia.col}"><i></i>Un dato real.</li>
-          <li style="--c:${k.filosofia.col}"><i></i>Lo que significa para vos.</li>
-          <li style="--c:${k.avances.col}"><i></i>Algo para hacer hoy.</li>
+          <li class="r" style="--t:160ms;--c:${k.ciencia.col}"><i></i>Un dato real.</li>
+          <li class="r" style="--t:260ms;--c:${k.filosofia.col}"><i></i>Lo que significa para vos.</li>
+          <li class="r" style="--t:360ms;--c:${k.avances.col}"><i></i>Algo para hacer hoy.</li>
         </ol>
-        <p class="nota">Cada dato tiene su fuente. Si una frase famosa es falsa, te lo decimos.</p>
-        <span class="desliza">${ICON.flecha}Deslizá hacia arriba</span>
+        <p class="nota r" style="--t:480ms">Cada dato tiene su fuente. Si una frase famosa es falsa, te lo decimos.</p>
+        <span class="desliza r" style="--t:600ms">${ICON.flecha}Deslizá hacia arriba</span>
       </div>
     </article>`;
   }
@@ -252,24 +442,28 @@
     const k = CATS[t.c];
     const guardada = estado.guardadas.includes(t.id);
     const hecha = estado.hechas[t.id] === hoyISO();
+    const cita = esCita(t);
+    const tt = cita ? `«${t.t}»` : t.t;
+    const n = tt.split(/\s+/).filter(Boolean).length;
+    const b = INICIO_PAL + Math.min(n, 18) * PASO_PAL + 60; // después del título
     return `
-    <article class="card${esCita(t) ? ' cita' : ''}" data-id="${t.id}" style="--c:${k.col}" aria-label="${esc(k.n)}">
+    <article class="card${cita ? ' cita' : ''}" data-id="${t.id}" data-i="${i}" style="--c:${k.col}" aria-label="${esc(k.n)}, ${i + 1} de ${total}">
       <div class="card-in">
-        <div class="meta">${espectro(t.c)}<span class="cat">${k.n}</span><span class="linea">${lineaTxt(t.c)}</span><span class="idx">${i + 1}/${total}</span></div>
-        ${primera ? '<p class="del-dia">Tarjeta de hoy</p>' : ''}
-        ${t.c === 'verificado' ? `<p class="sello ${t.ver ? 'si' : 'no'}">${t.ver ? 'Sí lo dijo' : 'No lo dijo'}</p>` : ''}
-        <h2 class="titulo">${esc(t.t)}</h2>
-        ${t.a ? `<p class="autor">${esc(t.a)}</p>` : ''}
-        <p class="dato">${esc(t.f)}</p>
-        <div class="vos"><span class="lbl">Para vos</span><p>${esc(t.v)}</p></div>
-        <div class="hoy-box">
-          <div><span class="lbl">Hoy</span><p>${esc(t.h)}</p></div>
+        <div class="meta r" style="--t:0ms">${espectro(t.c)}<span class="cat">${k.n}</span><span class="linea">${lineaTxt(t.c)}</span><span class="idx">${i + 1}/${total}</span></div>
+        ${primera ? '<p class="del-dia r" style="--t:70ms">Tarjeta de hoy</p>' : ''}
+        ${t.c === 'verificado' ? `<p class="sello ${t.ver ? 'si' : 'no'}" style="--t:${b + 120}ms">${t.ver ? 'Sí lo dijo' : 'No lo dijo'}</p>` : ''}
+        <h2 class="titulo">${palabras(tt)}</h2>
+        ${t.a ? `<p class="autor r" style="--t:${b}ms">${esc(t.a)}</p>` : ''}
+        <p class="dato r" style="--t:${b + 70}ms">${esc(t.f)}</p>
+        <div class="vos r" style="--t:${b + 150}ms"><span class="lbl">Para vos</span><p>${esc(t.v)}</p></div>
+        <div class="hoy-box r${hecha ? ' hecha' : ''}" style="--t:${b + 230}ms">
+          <div><span class="lbl">Hoy <span class="ya">· hecho</span></span><p>${esc(t.h)}</p></div>
           <button class="check" type="button" data-acc="hecho" aria-pressed="${hecha}" aria-label="Lo hice">${ICON.check}</button>
         </div>
       </div>
       <footer class="acciones">
-        <p class="fuente">Fuente: ${esc(t.s)}</p>
-        <div class="botones">
+        <p class="fuente r" style="--t:${b + 300}ms">Fuente: ${esc(t.s)}</p>
+        <div class="botones r" style="--t:${b + 340}ms">
           <button class="accion" type="button" data-acc="guardar" aria-pressed="${guardada}">${ICON.guardar}<span>${guardada ? 'Guardada' : 'Guardar'}</span></button>
           <button class="accion" type="button" data-acc="compartir">${ICON.compartir}<span>Compartir</span></button>
           <button class="accion" type="button" data-acc="mas">${ICON.libro}<span>Profundizar</span></button>
@@ -279,10 +473,35 @@
   }
 
   function renderFiltros() {
-    const items = [['todo', 'Todo', '#ffd28a']].concat(Object.entries(CATS).map(([key, v]) => [key, v.n, v.col]));
+    const items = [['todo', 'Todo', GLOW]].concat(Object.entries(CATS).map(([key, v]) => [key, v.n, v.col]));
     $('#filtros').innerHTML = items
       .map(([key, n, col]) => `<button class="chip" type="button" data-f="${key}" style="--c:${col}" aria-pressed="${filtro === key}">${key === 'todo' ? '' : '<span class="pto" aria-hidden="true"></span>'}${n}</button>`)
       .join('');
+  }
+
+  // Si el texto no entra en la pantalla, la tarjeta se compacta (c1 → c2 → c3)
+  function sobra(card) {
+    const ci = card.firstElementChild;
+    if (!ci || !ci.clientHeight) return false;
+    const gap = parseFloat(getComputedStyle(ci).rowGap) || 0;
+    let h = 0, n = 0;
+    for (const el of ci.children) { if (!el.offsetHeight) continue; h += el.offsetHeight; n++; }
+    return h + gap * Math.max(0, n - 1) > ci.clientHeight + 1;
+  }
+  // El alto real del encabezado (cambia con el ancho y la fuente) define dónde empieza cada tarjeta
+  const hoyTop = $('.hoy-top');
+  function medirEncabezado() {
+    if (hoyTop.offsetHeight) feed.style.setProperty('--hdr', (hoyTop.offsetHeight + 14) + 'px');
+  }
+  function ajustarTodas() {
+    medirEncabezado();
+    let pend = $$('.card', feed);
+    pend.forEach((c) => c.classList.remove('c1', 'c2', 'c3', 'c4'));
+    for (const cls of ['c1', 'c2', 'c3', 'c4']) {
+      pend = pend.filter(sobra);          // primero se mide todo…
+      pend.forEach((c) => c.classList.add(cls)); // …después se cambia (un solo recálculo por ronda)
+      if (!pend.length) break;
+    }
   }
 
   function renderFeed() {
@@ -291,25 +510,57 @@
     const conIntro = !estado.vioIntro && filtro === 'todo';
     feed.innerHTML = (conIntro ? introHTML() : '') + lista.map((t, i) => tarjetaHTML(t, i, lista.length, i === 0 && filtro === 'todo')).join('');
     feed.scrollTop = 0;
+    tarjetaActiva = null;
     Cielo.desplazar(0);
+    if (feed.clientHeight) ajustarTodas(); else ajustePendiente = true;
     if (obs) obs.disconnect();
     if ('IntersectionObserver' in window) {
       obs = new IntersectionObserver((entradas) => {
-        for (const e of entradas) if (e.isIntersecting) activarTarjeta(e.target);
-      }, { root: feed, threshold: 0.6 });
+        for (const e of entradas) {
+          const c = e.target;
+          if (e.intersectionRatio >= 0.3) c.classList.add('activa');
+          else if (!e.isIntersecting) c.classList.remove('activa');
+          if (e.intersectionRatio >= 0.6) activarTarjeta(c);
+        }
+      }, { root: feed, threshold: [0, 0.3, 0.6] });
       $$('.card', feed).forEach((c) => obs.observe(c));
+    } else {
+      $$('.card', feed).forEach((c) => c.classList.add('activa'));
     }
     activarTarjeta(feed.firstElementChild);
+    paralaje();
   }
 
   function activarTarjeta(card) {
-    if (!card) return;
+    if (!card || card === tarjetaActiva) return;
+    tarjetaActiva = card;
     const t = POR_ID[card.dataset.id];
-    Cielo.color(t ? CATS[t.c].col : '#ffd28a');
+    if (vistaActual === 'hoy' || vistaActual === null) acento(t ? CATS[t.c].col : GLOW);
+    const total = $$('.card[data-id]', feed).length || 1;
+    const i = t ? Number(card.dataset.i) + 1 : 0;
+    $('#progreso').style.transform = `scaleX(${(i / total).toFixed(4)})`;
     if (t && !estado.vioIntro) { estado.vioIntro = true; guardar(); }
   }
 
-  function alternarGuardada(id) {
+  // Profundidad: el contenido se mueve un poco más lento que la tarjeta
+  let rafScroll = 0;
+  function paralaje() {
+    rafScroll = 0;
+    const H = feed.clientHeight || 1, st = feed.scrollTop;
+    Cielo.desplazar(st);
+    if (menosMov) return;
+    const i0 = Math.floor(st / H);
+    for (let k = i0 - 1; k <= i0 + 2; k++) {
+      const c = feed.children[k];
+      if (!c) continue;
+      const p = Math.max(-1, Math.min(1, (c.offsetTop - st) / H));
+      c.style.setProperty('--p', p.toFixed(4));
+      c.style.setProperty('--ap', Math.abs(p).toFixed(4));
+    }
+  }
+  feed.addEventListener('scroll', () => { if (!rafScroll) rafScroll = requestAnimationFrame(paralaje); }, { passive: true });
+
+  function alternarGuardada(id, boton) {
     const i = estado.guardadas.indexOf(id);
     if (i >= 0) estado.guardadas.splice(i, 1); else estado.guardadas.unshift(id);
     guardar();
@@ -318,18 +569,23 @@
       b.setAttribute('aria-pressed', on);
       const s = $('span', b); if (s) s.textContent = on ? 'Guardada' : 'Guardar';
     });
-    aviso(on ? 'Guardada en tu colección' : 'Quitada de guardados');
+    if (on) { reanimar(boton, 'pop'); vibrar(); }
+    aviso(on ? 'Guardada en tu colección' : 'Quitada de guardados', on ? 'guardar' : 'info');
     if (vistaActual === 'guardados') Guardados.render();
   }
 
-  function alternarHecho(id) {
+  function alternarHecho(id, boton) {
     const on = estado.hechas[id] !== hoyISO();
     if (on) estado.hechas[id] = hoyISO(); else delete estado.hechas[id];
     guardar();
     $$(`[data-id="${id}"] [data-acc="hecho"]`).forEach((b) => b.setAttribute('aria-pressed', on));
+    $$(`[data-id="${id}"] .hoy-box`).forEach((b) => b.classList.toggle('hecha', on));
     if (on) {
+      reanimar(boton, 'pop');
+      chispas(boton, CATS[POR_ID[id].c].col);
+      Cielo.pulso();
+      vibrar();
       aviso('Hecho. Eso cuenta.');
-      try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { /* nada */ }
     }
   }
 
@@ -346,8 +602,8 @@
       <p class="det-f">${esc(t.f)}</p>
       <div class="bloque"><span class="lbl">Profundizar</span><p class="det-d">${esc(t.d)}</p></div>
       <div class="vos"><span class="lbl">Para vos</span><p>${esc(t.v)}</p></div>
-      <div class="hoy-box">
-        <div><span class="lbl">Hoy</span><p>${esc(t.h)}</p></div>
+      <div class="hoy-box${hecha ? ' hecha' : ''}">
+        <div><span class="lbl">Hoy <span class="ya">· hecho</span></span><p>${esc(t.h)}</p></div>
         <button class="check" type="button" data-acc="hecho" aria-pressed="${hecha}" aria-label="Lo hice">${ICON.check}</button>
       </div>
       <p class="fuente">Fuente: ${esc(t.s)}</p>
@@ -367,21 +623,26 @@
     if (acc === 'share-nativo') return Compartir.nativo();
     if (acc === 'copiar') return Compartir.copiar(b);
     if (!t) return;
-    if (acc === 'guardar') alternarGuardada(t.id);
-    else if (acc === 'hecho') alternarHecho(t.id);
+    if (acc === 'guardar') alternarGuardada(t.id, b);
+    else if (acc === 'hecho') alternarHecho(t.id, b);
     else if (acc === 'compartir') Compartir.abrir(t);
     else if (acc === 'mas') Hoja.abrir(detalleHTML(t));
   }
   feed.addEventListener('click', manejarAccion);
   Hoja.cont.addEventListener('click', manejarAccion);
-  feed.addEventListener('scroll', () => Cielo.desplazar(feed.scrollTop), { passive: true });
 
+  let tFiltro = 0;
   $('#filtros').addEventListener('click', (e) => {
     const b = e.target.closest('[data-f]');
     if (!b) return;
+    try { b.scrollIntoView({ behavior: menosMov ? 'auto' : 'smooth', block: 'nearest', inline: 'center' }); } catch (err) { /* nada */ }
+    if (b.dataset.f === filtro) { feed.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' }); return; }
     filtro = b.dataset.f;
     $$('#filtros .chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.f === filtro));
-    renderFeed();
+    clearTimeout(tFiltro);
+    if (menosMov) { renderFeed(); return; }
+    feed.classList.add('cambiando');
+    tFiltro = setTimeout(() => { renderFeed(); requestAnimationFrame(() => feed.classList.remove('cambiando')); }, 200);
   });
 
   /* =====================================================================
@@ -409,6 +670,7 @@
           Promise.all([
             document.fonts.load('500 80px "Newsreader"'),
             document.fonts.load('italic 400 80px "Newsreader"'),
+            document.fonts.load('italic 500 66px "Newsreader"'),
             document.fonts.load('500 44px "Figtree"'),
             document.fonts.load('500 28px "IBM Plex Mono"')
           ]),
@@ -511,15 +773,21 @@
       y += 8;
       for (const l of lVos) { y += 62; x.fillText(l, M, y); }
 
-      // Pie
+      // Pie: fuente, logo (los tres anillos) y nombre
       x.font = `400 25px ${mono}`; x.fillStyle = '#5d6684';
       const fl = partir(x, 'Fuente: ' + t.s, W - 2 * M).slice(0, 3);
-      let fy = H - 250 - (fl.length - 1) * 36;
+      let fy = H - 262 - (fl.length - 1) * 36;
       for (const l of fl) { x.fillText(l, M, fy); fy += 36; }
+      const lx = M + 30, ly = H - 170;
+      x.lineWidth = 3.4;
+      [[30, '#a790ff'], [18, '#ffb44d'], [8.5, '#5cc4ff']].forEach(([rr, c]) => { x.strokeStyle = c; x.beginPath(); x.arc(lx, ly, rr, 0, 6.2832); x.stroke(); });
+      const halo = x.createRadialGradient(lx, ly, 0, lx, ly, 14);
+      halo.addColorStop(0, 'rgba(255,243,220,1)'); halo.addColorStop(0.35, 'rgba(255,210,138,0.6)'); halo.addColorStop(1, 'rgba(255,210,138,0)');
+      x.fillStyle = halo; x.beginPath(); x.arc(lx, ly, 14, 0, 6.2832); x.fill();
       x.font = `italic 500 66px ${serif}`; x.fillStyle = '#eef1fb';
-      x.fillText('Escala', M, H - 150);
+      x.fillText('Escala', M + 80, H - 150);
       x.font = `400 25px ${mono}`; x.fillStyle = '#8d96b2';
-      x.fillText('Un dato real. Lo que significa para vos. Algo para hacer hoy.', M, H - 102);
+      x.fillText('Un dato real. Lo que significa para vos. Algo para hacer hoy.', M, H - 96);
 
       return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('sin imagen'))), 'image/png'));
     }
@@ -534,7 +802,7 @@
       Hoja.abrir(`
         <div class="compartir" data-id="${t.id}">
           <span class="lbl">Compartir</span>
-          <div class="comp-img"><p class="comp-ayuda">Armando la imagen…</p></div>
+          <div class="comp-img cargando"><p class="comp-ayuda">Armando la imagen…</p></div>
           <p class="comp-ayuda">Mantené apretada la imagen para guardarla en Fotos o mandarla.</p>
           <div class="botones">
             <button class="accion" type="button" data-acc="share-nativo" hidden>${ICON.compartir}<span>Compartir imagen</span></button>
@@ -549,12 +817,13 @@
         archivo = new File([blob], `escala-${t.id}.png`, { type: 'image/png' });
         const caja = $('.comp-img', Hoja.cont);
         if (!caja) return;
+        caja.classList.remove('cargando');
         caja.innerHTML = `<img src="${url}" alt="Imagen para compartir: ${esc(t.t)}">`;
         const btn = $('[data-acc="share-nativo"]', Hoja.cont);
         try { if (btn && navigator.canShare && navigator.canShare({ files: [archivo] })) btn.hidden = false; } catch (e) { /* sin compartir nativo */ }
       } catch (e) {
         const caja = $('.comp-img', Hoja.cont);
-        if (caja) caja.innerHTML = '<p class="comp-ayuda">No se pudo armar la imagen. Podés copiar el texto.</p>';
+        if (caja) { caja.classList.remove('cargando'); caja.innerHTML = '<p class="comp-ayuda">No se pudo armar la imagen. Podés copiar el texto.</p>'; }
       }
     }
 
@@ -568,7 +837,7 @@
       try {
         await navigator.share({ files: [archivo], title: 'Escala' });
       } catch (e) {
-        if (!e || e.name !== 'AbortError') aviso('Mantené apretada la imagen para guardarla');
+        if (!e || e.name !== 'AbortError') aviso('Mantené apretada la imagen para guardarla', 'info');
       }
     }
 
@@ -582,10 +851,10 @@
         ta.className = 'comp-texto'; ta.readOnly = true; ta.value = txt; ta.id = 'comp-texto';
         ta.setAttribute('aria-label', 'Texto para copiar');
         caja.appendChild(ta); ta.focus(); ta.select();
-        aviso('Seleccioná el texto y copialo');
+        aviso('Seleccioná el texto y copialo', 'info');
       };
       try {
-        navigator.clipboard.writeText(txt).then(() => aviso('Texto copiado'), mostrar);
+        navigator.clipboard.writeText(txt).then(() => { aviso('Texto copiado'); vibrar(); }, mostrar);
       } catch (e) { mostrar(); }
     }
 
@@ -603,12 +872,20 @@
     const MAX = Math.ceil(OBJ[OBJ.length - 1].l) + 1;
     const VOS = OBJ.find((o) => o.n === 'Vos').l;
     const COL = { micro: '#5cc4ff', humano: '#ffb44d', planeta: '#7cefa6', cosmos: '#a790ff' };
+    const GRUPO = { micro: 'Lo invisible', humano: 'Escala humana', planeta: 'Escala planetaria', cosmos: 'Escala cósmica' };
     const rango = $('#esc-rango');
     const chips = $('#esc-objs');
-    let z = VOS, W = 0, H = 0, dpr = 1, activa = false, pend = false, animId = 0, tour = false, ultimoIdx = -1;
+    const btnTour = $('#esc-tour');
+    let z = VOS, zDibujado = VOS, W = 0, H = 0, dpr = 1, activa = false, pend = false, animId = 0, tour = false, ultimoIdx = -1, ultimoTitulo = '';
+    let vel = 0, tMov = 0, zona = { cy: 300, R: 100, arriba: 130, abajo: 500 };
+
+    // Polvo que se acerca o se aleja con el zoom: da la sensación de viajar
+    const polvo = Array.from({ length: 120 }, () => ({ a: Math.random() * Math.PI * 2, r: 0, s: 0.5 + Math.random() * 1.1, v: Math.random() }));
+    let polvoListo = false;
 
     rango.min = MIN; rango.max = MAX; rango.step = 0.01; rango.value = z;
     chips.innerHTML = OBJ.map((o, i) => `<button class="esc-obj" type="button" data-i="${i}" style="--c:${COL[o.g]}" aria-pressed="false">${esc(o.n)}</button>`).join('');
+    if (estado.escPista) $('#esc-pista').classList.add('oculta');
 
     function medida(m) {
       const sig = (v) => { const p = v >= 100 ? 0 : v >= 10 ? 1 : 2; return Number(v.toFixed(p)).toLocaleString('es-AR', { maximumFractionDigits: p }); };
@@ -638,6 +915,13 @@
       dpr = Math.min(2, window.devicePixelRatio || 1);
       W = window.innerWidth; H = window.innerHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      if (!polvoListo) { const lim = Math.hypot(W, H) / 2; polvo.forEach((p) => { p.r = 6 + Math.random() * lim; }); polvoListo = true; }
+      // Los anillos van centrados en el espacio libre entre el número y el texto
+      const info = $('#esc-info');
+      const arriba = $('.esc-top').getBoundingClientRect().bottom;
+      const abajo = rango.getBoundingClientRect().top - 8 - (parseFloat(getComputedStyle(info).minHeight) || 0);
+      const alto = Math.max(80, abajo - arriba);
+      zona = { arriba, abajo, cy: arriba + alto / 2, R: Math.max(36, Math.min(W * 0.26, alto * 0.36)) };
       pedir();
     }
     function pedir() {
@@ -648,6 +932,7 @@
     function fijar(nz, desdeRango) {
       z = Math.max(MIN, Math.min(MAX, nz));
       if (!desdeRango) rango.value = z;
+      rango.style.setProperty('--pct', (((z - MIN) / (MAX - MIN)) * 100).toFixed(2) + '%');
       hud(); pedir();
     }
     function cercano() {
@@ -659,22 +944,43 @@
     function dibujar() {
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cx = W / 2, cy = H * 0.42, R = Math.min(W, H) * 0.26;
-      const lim = Math.hypot(W, H);
+      const cx = W / 2, cy = zona.cy, R = zona.R;
+      const lim = Math.hypot(W, H) * 0.62;
       const { idx, dmin } = cercano();
-      x.textAlign = 'center';
+      const dz = z - zDibujado;
+      zDibujado = z;
+
+      // Polvo: se escala igual que todo lo demás (10 elevado a la diferencia)
+      if (!menosMov) {
+        const f = Math.pow(10, -dz);
+        const rapidez = Math.min(1, Math.abs(dz) * 6);
+        x.lineCap = 'round';
+        for (const p of polvo) {
+          const r0 = p.r;
+          p.r *= f;
+          if (p.r < 4) p.r = lim * (0.55 + Math.random() * 0.45);
+          else if (p.r > lim) p.r = 4 + Math.random() * 50;
+          const c = Math.cos(p.a), s = Math.sin(p.a);
+          const a = 0.1 + 0.25 * p.v + rapidez * 0.55;
+          x.strokeStyle = `rgba(214,222,255,${a.toFixed(3)})`;
+          x.lineWidth = p.s;
+          const r1 = Math.abs(r0 - p.r) > 0.5 && Math.abs(r0 - p.r) < 160 ? r0 : p.r + 0.01;
+          x.beginPath(); x.moveTo(cx + c * r1, cy + s * r1); x.lineTo(cx + c * p.r, cy + s * p.r); x.stroke();
+        }
+      }
 
       // Regla: un anillo punteado por cada potencia de diez
+      x.textAlign = 'center';
       x.setLineDash([2, 6]);
       x.lineWidth = 1;
       for (let e = Math.ceil(z - 2.4); e <= Math.floor(z + 1.3); e++) {
         const r = R * Math.pow(10, e - z);
-        if (r < 8 || r > lim) continue;
+        if (r < 8 || r > lim * 1.6) continue;
         x.strokeStyle = 'rgba(141,150,178,0.16)';
         x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.stroke();
         const a = Math.PI * 0.25;
         const lx = cx + r * Math.cos(a), ly = cy + r * Math.sin(a);
-        if (lx < W - 30 && ly < H - 260) {
+        if (lx < W - 30 && ly < zona.abajo) {
           x.font = '500 10px "IBM Plex Mono", ui-monospace, monospace';
           x.fillStyle = 'rgba(141,150,178,0.55)';
           x.fillText(`10${sup(e)} m`, lx + 18, ly + 4);
@@ -685,7 +991,7 @@
       // Objetos
       OBJ.forEach((o, i) => {
         const r = R * Math.pow(10, o.l - z);
-        if (r > lim * 1.05) return;
+        if (r > lim * 1.7) return;
         const col = COL[o.g];
         const act = i === idx && dmin < 0.6;
         const prox = Math.max(0, 1 - Math.abs(o.l - z) / 1.6);
@@ -694,21 +1000,29 @@
           return;
         }
         if (act) {
-          const gr = x.createRadialGradient(cx, cy, r * 0.15, cx, cy, r);
-          gr.addColorStop(0, hexA(col, 0)); gr.addColorStop(1, hexA(col, 0.16));
+          const gr = x.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+          gr.addColorStop(0, hexA(col, 0)); gr.addColorStop(0.75, hexA(col, 0.06)); gr.addColorStop(1, hexA(col, 0.2));
           x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.fill();
+          x.save();
+          x.shadowColor = col; x.shadowBlur = 18;
+          x.strokeStyle = hexA(col, 0.95); x.lineWidth = 2.2;
+          x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.stroke();
+          x.restore();
+        } else {
+          x.strokeStyle = hexA(col, 0.18 + 0.6 * prox);
+          x.lineWidth = 1.2;
+          x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.stroke();
         }
-        x.strokeStyle = hexA(col, 0.2 + 0.7 * prox);
-        x.lineWidth = act ? 2 : 1.2;
-        x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.stroke();
-        if (r > 16 && cy - r > 120) {
+        if (r > 16 && cy - r - 22 > zona.arriba) {
           x.font = `${act ? 600 : 500} ${act ? 13 : 11}px "IBM Plex Mono", ui-monospace, monospace`;
           x.fillStyle = hexA(col, 0.35 + 0.65 * prox);
-          x.fillText(o.n, cx, cy - r - 9);
+          x.fillText(o.n, cx, cy - r - 10);
         }
       });
-      x.fillStyle = 'rgba(238,241,251,0.9)';
-      x.beginPath(); x.arc(cx, cy, 1.6, 0, 6.2832); x.fill();
+      // Centro
+      const gc = x.createRadialGradient(cx, cy, 0, cx, cy, 9);
+      gc.addColorStop(0, 'rgba(255,246,230,0.95)'); gc.addColorStop(0.3, 'rgba(255,210,138,0.35)'); gc.addColorStop(1, 'rgba(255,210,138,0)');
+      x.fillStyle = gc; x.beginPath(); x.arc(cx, cy, 9, 0, 6.2832); x.fill();
     }
 
     function hud() {
@@ -716,25 +1030,42 @@
       $('#esc-exp').innerHTML = `10<sup>${e < 0 ? '−' + -e : e}</sup><small>m</small>`;
       const { idx, dmin } = cercano();
       const o = OBJ[idx];
+      const primero = OBJ[0], ultimo = OBJ[OBJ.length - 1];
+      let titulo, texto, grupo = GRUPO[o.g];
       if (dmin < 0.6) {
         $('#esc-med').innerHTML = supHTML('≈ ' + medida(o.s));
-        $('#esc-n').textContent = o.n;
-        $('#esc-t').textContent = o.txt;
+        titulo = o.n; texto = o.txt;
       } else {
-        let prev = OBJ[0], next = OBJ[OBJ.length - 1];
-        for (const p of OBJ) { if (p.l <= z) prev = p; }
-        for (let i = OBJ.length - 1; i >= 0; i--) { if (OBJ[i].l >= z) next = OBJ[i]; }
-        const salto = next.l - prev.l;
         $('#esc-med').innerHTML = supHTML('Escala: ' + medida(Math.pow(10, z)));
-        $('#esc-n').textContent = `Entre «${prev.n}» y «${next.n}»`;
-        if (prev === OBJ[0] && salto > 8) {
-          $('#esc-t').textContent = 'Los aceleradores más potentes exploran hasta unos 10⁻¹⁹ m. Más abajo, nadie sabe qué hay.';
+        if (z < primero.l) {
+          titulo = 'Más chico que todo';
+          texto = 'Por debajo de la longitud de Planck, la física que conocemos ya no alcanza para describir nada.';
+        } else if (z > ultimo.l) {
+          titulo = 'Más allá de lo observable';
+          texto = 'La luz de más lejos todavía no tuvo tiempo de llegarnos. Lo que haya ahí, no lo podemos ver.';
         } else {
-          const veces = Math.pow(10, salto);
-          const v = veces >= 1000 ? fmt(Number(veces.toPrecision(2))) : fmt(Math.round(veces));
-          $('#esc-t').textContent = `De uno a otro, el tamaño se multiplica unas ${v} veces.`;
+          let prev = primero, next = ultimo;
+          for (const p of OBJ) { if (p.l <= z) prev = p; }
+          for (let i = OBJ.length - 1; i >= 0; i--) { if (OBJ[i].l >= z) next = OBJ[i]; }
+          const salto = next.l - prev.l;
+          titulo = `Entre «${prev.n}» y «${next.n}»`;
+          if (prev === primero && salto > 8) {
+            texto = 'Los aceleradores más potentes exploran hasta unos 10⁻¹⁹ m. Más abajo, nadie sabe qué hay.';
+          } else {
+            const veces = Math.pow(10, salto);
+            const v = veces >= 1000 ? fmt(Number(veces.toPrecision(2))) : fmt(Math.round(veces));
+            texto = `De uno a otro, el tamaño se multiplica unas ${v} veces.`;
+          }
         }
       }
+      if (titulo !== ultimoTitulo) {
+        ultimoTitulo = titulo;
+        $('#esc-n').textContent = titulo;
+        $('#esc-t').textContent = texto;
+        $('#esc-grupo').textContent = grupo;
+        if (!menosMov) reanimar($('#esc-info'), 'cambia');
+      }
+      if (vistaActual === 'escala') acento(COL[o.g]);
       const marcado = dmin < 0.6 ? idx : -1;
       if (marcado !== ultimoIdx) {
         $$('.esc-obj', chips).forEach((b, i) => b.setAttribute('aria-pressed', i === marcado));
@@ -747,15 +1078,20 @@
       }
     }
 
+    function marcarTour(on) {
+      tour = on;
+      btnTour.setAttribute('aria-pressed', on);
+      $('span', btnTour).textContent = on ? 'Pausar' : 'Recorrer todo';
+    }
     function parar() {
       animId++;
-      if (tour) { tour = false; $('#esc-tour').textContent = 'Recorrer todo'; }
+      if (tour) marcarTour(false);
     }
     function irA(destino, ms, esTour) {
       const id = ++animId;
       const desde = z;
-      const dur = menosMov ? 0 : ms || Math.min(2600, 500 + Math.abs(destino - desde) * 130);
-      if (!dur) { fijar(destino); return; }
+      const dur = menosMov ? 0 : ms || Math.min(2600, 600 + Math.abs(destino - desde) * 130);
+      if (!dur) { fijar(destino); if (esTour) marcarTour(false); return; }
       const t0 = performance.now();
       const paso = (ahora) => {
         if (id !== animId) return;
@@ -763,9 +1099,27 @@
         const ez = esTour ? k * k * (3 - 2 * k) : k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
         fijar(desde + (destino - desde) * ez);
         if (k < 1) requestAnimationFrame(paso);
-        else if (esTour) { tour = false; $('#esc-tour').textContent = 'Recorrer todo'; }
+        else if (esTour) marcarTour(false);
       };
       requestAnimationFrame(paso);
+    }
+    // Al soltar el dedo, sigue un poco por inercia
+    function inercia() {
+      const id = ++animId;
+      let v = vel, t = performance.now();
+      const paso = (ahora) => {
+        if (id !== animId) return;
+        const dt = Math.min(40, ahora - t); t = ahora;
+        fijar(z + v * dt);
+        v *= Math.pow(0.945, dt / 16.7);
+        if (Math.abs(v) > 0.00004 && z > MIN && z < MAX) requestAnimationFrame(paso);
+      };
+      requestAnimationFrame(paso);
+    }
+    function ocultarPista() {
+      if (estado.escPista) return;
+      estado.escPista = true; guardar();
+      $('#esc-pista').classList.add('oculta');
     }
 
     // Gestos: un dedo arrastra, dos dedos pellizcan
@@ -776,43 +1130,55 @@
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       parar();
+      vel = 0; tMov = performance.now();
       distPrev = ptrs.size === 2 ? distancia() : 0;
+      ocultarPista();
     });
     cv.addEventListener('pointermove', (e) => {
       const p = ptrs.get(e.pointerId);
       if (!p) return;
       const dy = e.clientY - p.y;
       p.x = e.clientX; p.y = e.clientY;
-      if (ptrs.size === 1) fijar(z - dy * 0.012);
-      else if (ptrs.size === 2) {
+      if (ptrs.size === 1) {
+        const ahora = performance.now();
+        const d = -dy * 0.012;
+        vel = 0.75 * vel + 0.25 * (d / Math.max(1, ahora - tMov));
+        tMov = ahora;
+        fijar(z + d);
+      } else if (ptrs.size === 2) {
         const d = distancia();
         if (distPrev > 0 && d > 0) fijar(z - Math.log10(d / distPrev));
-        distPrev = d;
+        distPrev = d; vel = 0;
       }
     });
-    const soltar = (e) => { ptrs.delete(e.pointerId); distPrev = ptrs.size === 2 ? distancia() : 0; };
+    const soltar = (e) => {
+      const habia = ptrs.size;
+      ptrs.delete(e.pointerId);
+      distPrev = ptrs.size === 2 ? distancia() : 0;
+      if (habia === 1 && ptrs.size === 0 && e.type === 'pointerup' && performance.now() - tMov < 90 && Math.abs(vel) > 0.0003 && !menosMov) inercia();
+    };
     cv.addEventListener('pointerup', soltar);
     cv.addEventListener('pointercancel', soltar);
-    cv.addEventListener('wheel', (e) => { e.preventDefault(); parar(); fijar(z + e.deltaY * 0.004); }, { passive: false });
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); parar(); ocultarPista(); fijar(z + e.deltaY * 0.004); }, { passive: false });
 
-    rango.addEventListener('input', () => { parar(); fijar(Number(rango.value), true); });
+    rango.addEventListener('input', () => { parar(); ocultarPista(); fijar(Number(rango.value), true); });
     chips.addEventListener('click', (e) => {
       const b = e.target.closest('[data-i]');
       if (b) { parar(); irA(OBJ[Number(b.dataset.i)].l); }
     });
     $('#esc-vos').addEventListener('click', () => { parar(); irA(VOS); });
-    $('#esc-tour').addEventListener('click', () => {
+    btnTour.addEventListener('click', () => {
       if (tour) { parar(); return; }
       parar();
-      tour = true;
-      $('#esc-tour').textContent = 'Pausar';
+      marcarTour(true);
+      ocultarPista();
       fijar(OBJ[1].l - 0.5);
       irA(OBJ[OBJ.length - 1].l, menosMov ? 0 : 36000, true);
     });
     window.addEventListener('resize', () => { if (activa) medir(); });
 
     return {
-      activar() { activa = true; cv.hidden = false; medir(); hud(); },
+      activar() { activa = true; cv.hidden = false; medir(); ultimoTitulo = ''; fijar(z); },
       pausar() { activa = false; cv.hidden = true; parar(); }
     };
   })();
@@ -820,24 +1186,51 @@
   /* =====================================================================
      SEMANAS: tu vida en una grilla de semanas
      ===================================================================== */
+  function contar(el, hasta, sufijo = '') {
+    const id = (el._cuenta = (el._cuenta || 0) + 1);
+    if (menosMov) { el.textContent = fmt(hasta) + sufijo; return; }
+    el.textContent = fmt(0) + sufijo;
+    const t0 = performance.now(), dur = 1000;
+    const paso = (ahora) => {
+      if (el._cuenta !== id) return;
+      const k = Math.min(1, (ahora - t0) / dur);
+      el.textContent = fmt(Math.round(hasta * easeOut3(k))) + sufijo;
+      if (k < 1) requestAnimationFrame(paso);
+    };
+    requestAnimationFrame(paso);
+  }
+  function statsHTML(items) {
+    return items.map(([n, suf, txt, k]) => `<div class="stat"${k ? ` style="--k:${k}"` : ''}><b data-n="${n}" data-suf="${suf}">${fmt(n)}${suf}</b><span>${txt}</span></div>`).join('');
+  }
+  function animarStats(cont, animar) {
+    if (!animar) return;
+    $$('b[data-n]', cont).forEach((b) => contar(b, Number(b.dataset.n), b.dataset.suf));
+  }
+
   const Semanas = (() => {
-    const nac = $('#nac'), anios = $('#anios'), out = $('#anios-out'), cv = $('#sem-cv');
+    const nac = $('#nac'), anios = $('#anios'), out = $('#anios-out'), cv = $('#sem-cv'), pulso = $('#sem-pulso');
     const x = cv.getContext('2d');
+    let animId = 0;
     nac.max = hoyISO(); nac.min = '1900-01-01';
     nac.addEventListener('change', () => {
       if (nac.value && deISO(nac.value) <= new Date()) {
         estado.nacimiento = nac.value; guardar();
       } else if (!nac.value) {
         estado.nacimiento = ''; guardar();
+      } else {
+        aviso('Esa fecha todavía no llegó', 'info');
       }
-      render();
+      render(true);
     });
-    anios.addEventListener('input', () => { estado.anios = Number(anios.value); guardar(); render(); });
-    window.addEventListener('resize', () => { if (vistaActual === 'semanas') render(); });
+    anios.addEventListener('input', () => { estado.anios = Number(anios.value); guardar(); render(false); });
+    let tRes = 0;
+    window.addEventListener('resize', () => { clearTimeout(tRes); tRes = setTimeout(() => { if (vistaActual === 'semanas') render(false); }, 120); });
 
-    function render() {
+    function render(animar) {
       if (document.activeElement !== nac) nac.value = estado.nacimiento || '';
+      $('#fecha-campo').classList.toggle('vacia', !nac.value);
       anios.value = estado.anios; out.textContent = estado.anios;
+      anios.style.setProperty('--pct', (((estado.anios - 60) / 40) * 100).toFixed(1) + '%');
       const hoy = new Date();
       const ejemplo = !estado.nacimiento;
       const n = ejemplo ? new Date(hoy.getFullYear() - 30, hoy.getMonth(), hoy.getDate()) : deISO(estado.nacimiento);
@@ -855,20 +1248,22 @@
       const quedan = Math.max(0, total - vividas);
       const pct = Math.min(100, (vividas / total) * 100);
 
-      $('#sem-stats').innerHTML = [
-        [fmt(vividas), 'semanas vividas'],
-        [fmt(quedan), `por delante si llegás a los ${estado.anios}`],
-        [`${Math.round(pct)}%`, 'del camino']
-      ].map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
+      const cont = $('#sem-stats');
+      cont.innerHTML = statsHTML([
+        [vividas, '', 'semanas vividas', '#eef1fb'],
+        [quedan, '', `por delante si llegás a los ${estado.anios}`, GLOW],
+        [Math.round(pct), '%', 'del camino', '#a790ff']
+      ]);
+      animarStats(cont, animar);
 
       $('#sem-extra').textContent = edad >= estado.anios
         ? `Ya pasaste los ${estado.anios}. Cada semana de acá en adelante es un regalo.`
         : `Eso es más o menos ${fmt(estado.anios - edad)} veranos y ${fmt(quedan)} fines de semana. No es para asustarte: es para que elijas.`;
 
-      dibujarGrilla(idx, estado.anios);
+      dibujarGrilla(idx, estado.anios, animar);
     }
 
-    function dibujarGrilla(idx, filas) {
+    function dibujarGrilla(idx, filas, animar) {
       const ancho = cv.parentElement.clientWidth || 320;
       const etiqueta = 24, cols = 52;
       const paso = (ancho - etiqueta) / cols;
@@ -878,25 +1273,48 @@
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       cv.width = Math.round(ancho * dpr); cv.height = Math.round(alto * dpr);
       cv.style.height = alto + 'px';
-      x.setTransform(dpr, 0, 0, dpr, 0, 0);
-      x.clearRect(0, 0, ancho, alto);
-      x.font = '500 9px "IBM Plex Mono", ui-monospace, monospace';
-      x.textBaseline = 'top';
-      for (let f = 0; f < filas; f++) {
-        const py = f * paso;
-        if (f % 10 === 0) { x.fillStyle = 'rgba(141,150,178,0.8)'; x.fillText(String(f), 0, py - 1); }
-        for (let c = 0; c < cols; c++) {
-          const i = f * cols + c;
-          const px = etiqueta + c * paso;
-          if (i < idx) x.fillStyle = 'rgba(238,241,251,0.82)';
-          else if (i === idx) {
-            x.save(); x.shadowColor = '#ffd28a'; x.shadowBlur = 8; x.fillStyle = '#ffd28a';
-            x.fillRect(px - 0.5, py - 0.5, lado + 1, lado + 1); x.restore();
-            continue;
-          } else x.fillStyle = 'rgba(141,150,178,0.18)';
-          x.fillRect(px, py, lado, lado);
+      const id = ++animId;
+
+      const pintar = (hasta) => {
+        x.setTransform(dpr, 0, 0, dpr, 0, 0);
+        x.clearRect(0, 0, ancho, alto);
+        x.font = '500 9px "IBM Plex Mono", ui-monospace, monospace';
+        x.textBaseline = 'top';
+        for (let f = 0; f < filas; f++) {
+          const py = f * paso;
+          if (f % 10 === 0) { x.fillStyle = 'rgba(141,150,178,0.8)'; x.fillText(String(f), 0, py - 1); }
+          for (let c = 0; c < cols; c++) {
+            const i = f * cols + c;
+            const px = etiqueta + c * paso;
+            if (i === idx && hasta >= idx) {
+              x.save(); x.shadowColor = GLOW; x.shadowBlur = 8; x.fillStyle = GLOW;
+              x.fillRect(px - 0.5, py - 0.5, lado + 1, lado + 1); x.restore();
+              continue;
+            }
+            if (i < hasta) x.fillStyle = i >= hasta - 30 && hasta < idx ? 'rgba(255,226,180,0.95)' : 'rgba(238,241,251,0.82)';
+            else x.fillStyle = 'rgba(141,150,178,0.18)';
+            x.fillRect(px, py, lado, lado);
+          }
         }
-      }
+      };
+      const ubicarPulso = () => {
+        const f = Math.floor(idx / cols), c = idx % cols;
+        if (f >= filas) { pulso.classList.remove('ver'); return; }
+        const px = etiqueta + c * paso, py = f * paso;
+        pulso.style.left = (px - 0.5) + 'px'; pulso.style.top = (py - 0.5) + 'px';
+        pulso.style.width = (lado + 1) + 'px'; pulso.style.height = (lado + 1) + 'px';
+        pulso.classList.add('ver');
+      };
+      if (!animar || menosMov) { pintar(idx); ubicarPulso(); return; }
+      pulso.classList.remove('ver');
+      const t0 = performance.now(), dur = 1200;
+      const cuadro = (ahora) => {
+        if (id !== animId) return;
+        const k = Math.min(1, (ahora - t0) / dur);
+        pintar(k < 1 ? Math.floor(idx * easeOut3(k)) : idx);
+        if (k < 1) requestAnimationFrame(cuadro); else ubicarPulso();
+      };
+      requestAnimationFrame(cuadro);
     }
     return { render };
   })();
@@ -907,7 +1325,8 @@
   const Diario = (() => {
     const P = C.preguntas;
     const ta = $('#respuesta');
-    let confirmar = null, tConf = 0;
+    const btn = $('#guardar-resp');
+    let confirmar = null, tConf = 0, tBorr = 0, tBtn = 0;
 
     const indiceHoy = () => (estado.pregunta && estado.pregunta.fecha === hoyISO() ? estado.pregunta.i : numDia(new Date()) % P.length);
     const preguntaHoy = () => P[indiceHoy() % P.length];
@@ -921,37 +1340,80 @@
       return n;
     }
 
-    function render() {
+    function semana(nuevo) {
+      const fechas = new Set(estado.diario.map((e) => e.fecha));
+      const hoy = hoyISO();
+      const dias = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(); d.setDate(d.getDate() - i);
+        const iso = isoDe(d);
+        const ini = d.toLocaleDateString('es-AR', { weekday: 'narrow' }).toUpperCase();
+        const cls = ['dia', fechas.has(iso) ? 'si' : '', iso === hoy ? 'hoy' : '', nuevo && iso === hoy ? 'nuevo' : ''].filter(Boolean).join(' ');
+        dias.push(`<span class="${cls}"><i></i>${esc(ini)}</span>`);
+      }
+      $('#semana-racha').innerHTML = dias.join('');
+    }
+
+    function render(nuevo) {
       $('#diario-fecha').textContent = `Pregunta de hoy · ${fechaLarga(new Date())}`;
       const q = preguntaHoy();
       $('#pregunta').textContent = q;
-      const ent = estado.diario.find((e) => e.fecha === hoyISO());
-      if (document.activeElement !== ta) ta.value = ent && ent.q === q ? ent.a : '';
+      const hoy = hoyISO();
+      const ent = estado.diario.find((e) => e.fecha === hoy);
+      const b = estado.borrador;
+      if (document.activeElement !== ta) {
+        ta.value = b && b.fecha === hoy && b.q === q ? b.a : ent && ent.q === q ? ent.a : '';
+      }
       const n = racha();
-      $('#racha').innerHTML = n > 0
-        ? `Racha: <b>${n} ${n === 1 ? 'día' : 'días'}</b> seguidos respondiendo · ${estado.diario.length} en total`
-        : 'Respondé hoy y empezá tu racha.';
-      const lista = estado.diario.slice().sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+      const total = estado.diario.length;
+      $('#racha').innerHTML = n > 1
+        ? `Racha: <b>${n} días seguidos</b> · ${total} ${total === 1 ? 'respuesta' : 'respuestas'} en total`
+        : n === 1
+          ? `Racha: <b>1 día</b>. Volvé mañana y suman dos · ${total} ${total === 1 ? 'respuesta' : 'respuestas'} en total`
+          : 'Respondé hoy y empezá tu racha.';
+      semana(nuevo);
+      const lista = estado.diario.slice().sort((a, c) => (a.fecha < c.fecha ? 1 : -1));
       $('#entradas').innerHTML = lista.length
-        ? lista.map((e) => `
-          <article class="entrada">
+        ? lista.map((e, i) => `
+          <article class="entrada" style="--i:${Math.min(i, 8)}">
             <span class="lbl">${esc(fechaLarga(deISO(e.fecha)))}</span>
             <p class="e-q">${esc(e.q)}</p>
             <p class="e-a">${esc(e.a)}</p>
             <button class="mini" type="button" data-borrar="${e.fecha}">Borrar</button>
           </article>`).join('')
         : '<p class="vacio">Tus respuestas van a quedar acá, con su fecha. Con el tiempo se arma tu diario.</p>';
+      confirmar = null;
     }
 
-    $('#guardar-resp').addEventListener('click', () => {
+    // Lo que escribís no se pierde si cambiás de pestaña o cerrás la app
+    ta.addEventListener('input', () => {
+      estado.borrador = { fecha: hoyISO(), q: preguntaHoy(), a: ta.value };
+      clearTimeout(tBorr);
+      tBorr = setTimeout(() => {
+        guardar();
+        const el = $('#borrador');
+        el.textContent = 'Borrador guardado';
+        reanimar(el, 'ver');
+        setTimeout(() => el.classList.remove('ver'), 1400);
+      }, 500);
+    });
+
+    btn.addEventListener('click', () => {
       const a = ta.value.trim();
-      if (!a) { aviso('Escribí aunque sea una línea'); ta.focus(); return; }
+      if (!a) { aviso('Escribí aunque sea una línea', 'info'); ta.focus(); return; }
       const f = hoyISO();
       estado.diario = estado.diario.filter((e) => e.fecha !== f);
       estado.diario.push({ fecha: f, q: preguntaHoy(), a });
+      estado.borrador = null;
+      clearTimeout(tBorr);
       guardar();
       ta.blur();
-      render();
+      render(true);
+      vibrar();
+      btn.classList.add('ok');
+      btn.innerHTML = `${ICON.check}<span>Guardada</span>`;
+      clearTimeout(tBtn);
+      tBtn = setTimeout(() => { btn.classList.remove('ok'); btn.innerHTML = '<span>Guardar respuesta</span>'; }, 1800);
       aviso('Respuesta guardada');
     });
     $('#otra-preg').addEventListener('click', () => {
@@ -959,6 +1421,7 @@
       guardar();
       ta.value = '';
       render();
+      if (!menosMov) reanimar($('#pregunta'), 'cambia');
     });
     $('#entradas').addEventListener('click', (e) => {
       const b = e.target.closest('[data-borrar]');
@@ -971,8 +1434,10 @@
         return;
       }
       confirmar = null;
-      estado.diario = estado.diario.filter((x) => x.fecha !== b.dataset.borrar);
-      guardar(); render(); aviso('Respuesta borrada');
+      const fecha = b.dataset.borrar;
+      const art = b.closest('.entrada');
+      const fin = () => { estado.diario = estado.diario.filter((x) => x.fecha !== fecha); guardar(); render(); aviso('Respuesta borrada', 'borrar'); };
+      if (art && !menosMov) { art.classList.add('sale'); setTimeout(fin, 300); } else fin();
     });
     return { render };
   })();
@@ -982,23 +1447,38 @@
      ===================================================================== */
   const Guardados = (() => {
     const lista = $('#guard-lista');
-    function render() {
+    const VACIO = `
+      <div class="vacio-guard">
+        <svg viewBox="0 0 150 96" aria-hidden="true">
+          <path class="ln" d="M12 70 L44 40 L78 52 L104 18 L138 34 M78 52 L96 82"/>
+          <circle cx="12" cy="70" r="2.2"/><circle cx="44" cy="40" r="2.8"/><circle cx="78" cy="52" r="2.2"/>
+          <circle cx="104" cy="18" r="3.2"/><circle cx="138" cy="34" r="2"/><circle cx="96" cy="82" r="2.4"/>
+        </svg>
+        <p>Tocá <b>Guardar</b> en una tarjeta y va a quedar acá, como una constelación tuya, para releerla cuando la necesites.</p>
+        <button class="secundario" type="button" data-ir-hoy>Ver tarjetas de hoy</button>
+      </div>`;
+    function render(animar) {
       const ids = estado.guardadas.filter((id) => POR_ID[id]);
       const hechas = Object.keys(estado.hechas).filter((id) => POR_ID[id]).length;
-      $('#guard-resumen').textContent = ids.length
-        ? `${ids.length} ${ids.length === 1 ? 'tarjeta guardada' : 'tarjetas guardadas'} · ${hechas} ${hechas === 1 ? 'acción de «Hoy» hecha' : 'acciones de «Hoy» hechas'}`
-        : 'Tocá Guardar en una tarjeta y va a quedar acá para releerla cuando la necesites.';
-      lista.innerHTML = ids.map((id) => {
+      const cont = $('#guard-stats');
+      cont.innerHTML = statsHTML([
+        [ids.length, '', ids.length === 1 ? 'guardada' : 'guardadas', GLOW],
+        [hechas, '', hechas === 1 ? 'acción hecha' : 'acciones hechas', '#7cefa6'],
+        [estado.diario.length, '', estado.diario.length === 1 ? 'respuesta' : 'respuestas', '#a790ff']
+      ]);
+      animarStats(cont, animar);
+      lista.innerHTML = ids.length ? ids.map((id, i) => {
         const t = POR_ID[id], k = CATS[t.c];
         return `
-          <button class="guard${esCita(t) ? ' cita' : ''}" type="button" data-id="${t.id}" style="--c:${k.col}">
+          <button class="guard${esCita(t) ? ' cita' : ''}" type="button" data-id="${t.id}" style="--c:${k.col};--i:${Math.min(i, 10)}">
             <span class="meta">${espectro(t.c)}<span class="cat">${k.n}</span></span>
             <span class="g-t">${esCita(t) ? '«' + esc(t.t) + '»' : esc(t.t)}</span>
             ${t.a ? `<span class="autor">${esc(t.a)}</span>` : ''}
           </button>`;
-      }).join('');
+      }).join('') : VACIO;
     }
     lista.addEventListener('click', (e) => {
+      if (e.target.closest('[data-ir-hoy]')) { irA('hoy'); return; }
       const b = e.target.closest('[data-id]');
       if (b) Hoja.abrir(detalleHTML(POR_ID[b.dataset.id]));
     });
@@ -1012,52 +1492,85 @@
      ===================================================================== */
   const Persp = (() => {
     const el = $('#persp');
-    const FASES = [['Inhalá', 4000, 1], ['Sostené', 4000, 1], ['Exhalá', 6000, 0.55]];
-    let timer = 0, foco = null;
+    const pasos = $$('.paso', el);
+    const FASES = [['Inhalá', 4000, 1, 1], ['Sostené', 4000, 1, 0.85], ['Exhalá', 6000, 0.55, 0.45]];
+    let timer = 0, tick = 0, gen = 0, foco = null, tCierre = 0;
 
     function abrir() {
+      clearTimeout(tCierre);
       foco = document.activeElement;
+      const b = $('#abrir-persp').getBoundingClientRect();
+      el.style.setProperty('--ox', Math.round(b.left + b.width / 2) + 'px');
+      el.style.setProperty('--oy', Math.round(b.top + b.height / 2) + 'px');
       el.hidden = false;
       $('#persp-txt').value = '';
+      reflow(el);
+      el.classList.add('abierto');
+      fondoInerte(true);
+      Cielo.fugaces(false);
       ir(0);
     }
     function cerrar() {
-      clearTimeout(timer);
-      el.hidden = true;
-      if (foco && foco.focus) foco.focus({ preventScroll: true });
+      if (el.hidden) return;
+      gen++; clearTimeout(timer); clearInterval(tick);
+      el.classList.remove('abierto');
+      fondoInerte(false);
+      Cielo.fugaces(true);
+      tCierre = setTimeout(() => { el.hidden = true; pasos.forEach((p) => p.classList.remove('activa')); }, menosMov ? 0 : 820);
+      if (foco && foco.isConnected && foco.focus) foco.focus({ preventScroll: true });
     }
     function ir(n) {
-      clearTimeout(timer);
-      $$('.paso', el).forEach((p) => { p.hidden = Number(p.dataset.paso) !== n; });
-      $('#persp-prog').textContent = `Paso ${n + 1} de 4`;
+      gen++; clearTimeout(timer); clearInterval(tick);
+      pasos.forEach((p) => { p.hidden = Number(p.dataset.paso) !== n; p.classList.remove('activa'); });
+      const p = pasos[n];
+      requestAnimationFrame(() => requestAnimationFrame(() => p.classList.add('activa')));
+      $$('#persp-prog i').forEach((s, i) => s.classList.toggle('on', i <= n));
+      const prog = $('#persp-prog');
+      prog.setAttribute('aria-valuenow', n + 1);
+      prog.setAttribute('aria-label', `Paso ${n + 1} de 4`);
+      el.scrollTop = 0;
       if (n === 0) respirar();
       if (n === 3) {
         const t = $('#persp-txt').value.trim();
         $('#persp-final').textContent = t ? `Tu próxima acción: ${t}. Lo demás, soltalo un rato.` : 'Hacé lo que depende de vos. Lo demás, soltalo un rato.';
       }
-      const btn = $(`.paso[data-paso="${n}"] button`, el);
+      const btn = $('button', p);
       if (btn) btn.focus({ preventScroll: true });
     }
     function respirar() {
-      const circ = $('.circ', el), txt = $('.resp-txt', el), cuenta = $('#resp-cuenta'), sig = $('#resp-sig');
+      const g = gen;
+      const circ = $('.circ', el), halo = $('.halo', el), arco = $('.arco', el);
+      const txt = $('.resp-txt', el), seg = $('#resp-seg'), cuenta = $('#resp-cuenta'), sig = $('#resp-sig');
       let ciclo = 0, f = 0;
       sig.textContent = 'Saltar';
-      circ.style.transitionDuration = '0ms';
-      circ.style.transform = 'scale(0.55)';
+      [circ, halo].forEach((c) => { c.style.transitionDuration = '0ms'; });
+      circ.style.transform = 'scale(0.55)'; halo.style.transform = 'scale(0.6)'; halo.style.opacity = '0.5';
+      arco.style.transition = 'none'; arco.style.strokeDashoffset = '100';
+      txt.textContent = 'Inhalá'; seg.textContent = '4';
       const fase = () => {
+        if (g !== gen) return;
+        clearInterval(tick);
         if (ciclo >= 3) {
-          txt.textContent = 'Bien';
+          txt.textContent = 'Bien'; seg.textContent = '';
+          if (!menosMov) reanimar(txt, 'cambia');
           cuenta.textContent = 'Tres respiraciones hechas';
-          circ.style.transitionDuration = '1500ms';
-          circ.style.transform = 'scale(0.78)';
+          circ.style.transitionDuration = '1500ms'; circ.style.transform = 'scale(0.78)';
+          halo.style.transitionDuration = '1500ms'; halo.style.transform = 'scale(0.9)'; halo.style.opacity = '0.8';
           sig.textContent = 'Seguir';
           return;
         }
-        const [t, ms, escala] = FASES[f];
+        const [t, ms, escala, luz] = FASES[f];
         txt.textContent = t;
+        if (!menosMov) reanimar(txt, 'cambia');
         cuenta.textContent = `Respiración ${ciclo + 1} de 3`;
-        circ.style.transitionDuration = ms + 'ms';
-        circ.style.transform = `scale(${escala})`;
+        circ.style.transitionDuration = ms + 'ms'; circ.style.transform = `scale(${escala})`;
+        halo.style.transitionDuration = ms + 'ms'; halo.style.transform = `scale(${escala * 1.1})`; halo.style.opacity = String(luz);
+        arco.style.transition = 'none'; arco.style.strokeDashoffset = '100';
+        reflow(arco);
+        arco.style.transition = `stroke-dashoffset ${ms}ms linear`; arco.style.strokeDashoffset = '0';
+        let s = ms / 1000;
+        seg.textContent = s;
+        tick = setInterval(() => { if (g !== gen) { clearInterval(tick); return; } s--; if (s > 0) seg.textContent = s; }, 1000);
         timer = setTimeout(() => { f++; if (f === FASES.length) { f = 0; ciclo++; } fase(); }, ms);
       };
       requestAnimationFrame(() => requestAnimationFrame(fase));
@@ -1068,42 +1581,109 @@
     });
     $('#persp-cerrar').addEventListener('click', cerrar);
     $('#persp-fin').addEventListener('click', cerrar);
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) cerrar(); });
     $('#abrir-persp').addEventListener('click', abrir);
-    return { abrir };
+    return { abrir, cerrar, abierta: () => !el.hidden && el.classList.contains('abierto') };
   })();
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (Persp.abierta()) Persp.cerrar();
+    else if (Hoja.abierta()) Hoja.cerrar();
+  });
 
   /* =====================================================================
      NAVEGACIÓN entre pestañas (#hoy, #escala, #semanas, #diario, #guardados)
      ===================================================================== */
   const VISTAS = ['hoy', 'escala', 'semanas', 'diario', 'guardados'];
-  let vistaActual = null;
+  let vistaActual = null, ajustePendiente = false;
   function mostrar(v) {
     if (!VISTAS.includes(v)) v = 'hoy';
     if (v === vistaActual) return;
+    const inicial = vistaActual === null;
     vistaActual = v;
     Hoja.cerrar();
-    VISTAS.forEach((n) => { $('#v-' + n).hidden = n !== v; });
-    $$('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.v === v ? 'page' : 'false'));
+    document.body.dataset.vista = v;
+    VISTAS.forEach((n) => { const s = $('#v-' + n); s.hidden = n !== v; s.classList.remove('entra'); });
+    const vista = $('#v-' + v);
+    if (!inicial && !menosMov) { reflow(vista); vista.classList.add('entra'); }
+    const i = VISTAS.indexOf(v);
+    $('.tab-ind').style.setProperty('--i', i);
+    $$('.tab').forEach((b) => {
+      const on = b.dataset.v === v;
+      b.setAttribute('aria-current', on ? 'page' : 'false');
+      if (on && !inicial && !menosMov) reanimar(b, 'pop');
+    });
     if (v === 'escala') Escala.activar(); else Escala.pausar();
-    if (v === 'semanas') Semanas.render();
+    if (v === 'semanas') Semanas.render(true);
     if (v === 'diario') Diario.render();
-    if (v === 'guardados') Guardados.render();
+    if (v === 'guardados') Guardados.render(true);
+    if (v === 'hoy') {
+      if (ajustePendiente) { ajustePendiente = false; ajustarTodas(); paralaje(); }
+      const t = tarjetaActiva && POR_ID[tarjetaActiva.dataset.id];
+      acento(t ? CATS[t.c].col : GLOW);
+    } else if (v !== 'escala') acento(GLOW);
     Cielo.brillo(v === 'hoy' ? 1 : v === 'escala' ? 0.45 : 0.7);
+  }
+  function irA(v) {
+    if (location.hash === '#' + v) mostrar(v);
+    else { try { location.hash = v; } catch (e) { mostrar(v); } }
   }
   $$('.tab').forEach((b) => b.addEventListener('click', () => {
     const v = b.dataset.v;
-    if (location.hash === '#' + v) mostrar(v);
-    else { try { location.hash = v; } catch (e) { mostrar(v); } }
     if (v === vistaActual && v === 'hoy' && feed.scrollTop > 0) feed.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' });
+    irA(v);
   }));
   window.addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
 
+  /* ---------- Si la app queda abierta de un día para otro ---------- */
+  let diaActual = hoyISO();
+  function revisarDia() {
+    if (hoyISO() === diaActual) return;
+    diaActual = hoyISO();
+    $('#fecha').textContent = fechaLarga(new Date());
+    $('#nac').max = diaActual;
+    renderFeed();
+    if (vistaActual === 'diario') Diario.render();
+    if (vistaActual === 'semanas') Semanas.render(false);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarDia(); });
+  setInterval(revisarDia, 60000);
+
+  // En iPhone, :active solo funciona si hay algún escuchador de toques
+  document.addEventListener('touchstart', () => {}, { passive: true });
+
   /* ---------- Arranque ---------- */
+  // Sin movimiento: el planeta del botón Perspectiva queda quieto en su órbita
+  if (menosMov) $$('animateMotion').forEach((a) => { const c = a.parentNode; c.removeChild(a); c.setAttribute('cx', '22'); c.setAttribute('cy', '12'); });
   $('#fecha').textContent = fechaLarga(new Date());
   renderFiltros();
   renderFeed();
   mostrar(location.hash.slice(1) || 'hoy');
+  // Las tarjetas se miden solo cuando Hoy está a la vista; si no, quedan pendientes
+  function reajustar() {
+    if (vistaActual === 'hoy') { ajustarTodas(); paralaje(); } else ajustePendiente = true;
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { reajustar(); if (vistaActual === 'semanas') Semanas.render(false); });
+  let tAjuste = 0;
+  window.addEventListener('resize', () => { clearTimeout(tAjuste); tAjuste = setTimeout(reajustar, 150); });
+
+  (function splash() {
+    const sp = $('#splash');
+    let visto = false;
+    try { visto = sessionStorage.getItem('escala.splash') === '1'; sessionStorage.setItem('escala.splash', '1'); } catch (e) { /* nada */ }
+    if (menosMov || visto) { sp.remove(); document.body.classList.add('listo'); return; }
+    $('#sp-marca').innerHTML = Array.from('Escala').map((ch, i) => `<span style="animation-delay:${430 + i * 55}ms">${ch}</span>`).join('');
+    let hecho = false;
+    const fin = () => {
+      if (hecho) return;
+      hecho = true;
+      sp.classList.add('fuera');
+      document.body.classList.add('listo');
+      setTimeout(() => sp.remove(), 900);
+    };
+    setTimeout(fin, 1650);
+    sp.addEventListener('pointerdown', fin);
+  })();
 
   // Funciona sin internet cuando está instalada (no aplica dentro de un visor)
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !enMarco) {

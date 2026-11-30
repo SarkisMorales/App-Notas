@@ -12,10 +12,22 @@ Igual que Notas, es una *web app instalable*: gratis, sin App Store y funciona s
 - **Escala**: zoom con el dedo desde la longitud de Planck hasta el universo observable, pasando por el ADN,
   vos, la Tierra y Andrómeda. Botón *Recorrer todo* para hacer el viaje completo.
 - **Semanas**: tu vida en una grilla de semanas (necesita tu fecha de nacimiento; queda solo en el iPhone).
-- **Diario**: una pregunta por día, tus respuestas con fecha y la racha de días seguidos.
-- **Guardados**: tu colección de tarjetas.
+- **Diario**: una pregunta por día, tus respuestas con fecha, la racha y los últimos 7 días.
+  Lo que escribís se guarda como borrador aunque cambies de pestaña.
+- **Guardados**: tu colección de tarjetas y tus números (guardadas, acciones hechas, respuestas).
 - **Perspectiva** (botón arriba en Hoy): para cuando estás mal. Tres respiraciones guiadas, perspectiva cósmica,
   la dicotomía del control de Epicteto y un cierre.
+
+## Diseño y movimiento
+
+- Pantalla de arranque con el logo (solo al abrir la app, no al recargar).
+- Cada tarjeta aparece por partes: primero la categoría, después el título palabra por palabra y al final la acción.
+  En Verificado, el sello «Sí lo dijo / No lo dijo» cae como un sello de goma.
+- El color de toda la app (nebulosa, pestaña activa, barra de progreso) toma el de la tarjeta que estás mirando.
+- *Lo hice* festeja con chispas y una vibración corta (en iPhone con iOS 18 o más nuevo).
+- La hoja de *Profundizar* se cierra arrastrándola hacia abajo, como en iOS.
+- Si el texto no entra en pantallas chicas, la tarjeta se compacta sola.
+- Con *Reducir movimiento* activado en el iPhone, todo aparece quieto.
 
 ## Contenido
 
@@ -52,7 +64,7 @@ En el iPhone: abrila en **Safari** → **Compartir** → **Agregar a pantalla de
 | `estilos.css` | Diseño (oscuro, espacio profundo) |
 | `contenido.js` | Todas las tarjetas, preguntas y objetos de la escala |
 | `app.js` | Lógica: tarjetas, escala, semanas, diario, guardados, perspectiva, imagen para compartir |
-| `sw.js` | Service worker: permite usarla sin internet |
+| `sw.js` | Service worker: permite usarla sin internet (subí `CACHE` en cada cambio importante) |
 | `manifest.webmanifest` | Nombre, ícono y modo pantalla completa |
 | `icons/` | Íconos |
 
