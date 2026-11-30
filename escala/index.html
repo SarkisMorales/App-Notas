@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escala</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Un dato real, lo que significa para vos y algo para hacer hoy. Ciencia, cosmos, avances y filosofía, con fuentes.">
+<meta name="theme-color" content="#05070f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Escala">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&display=swap">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<!--INICIO-->
+<canvas id="cielo" aria-hidden="true"></canvas>
+<canvas id="escala-cv" hidden aria-label="Zoom de escala: deslizá hacia arriba para ir a lo grande y hacia abajo para lo pequeño"></canvas>
+
+<div class="app">
+  <main>
+    <!-- HOY -->
+    <section id="v-hoy" class="vista" aria-label="Hoy">
+      <header class="hoy-top">
+        <div class="marca">
+          <div>
+            <h1>Escala</h1>
+            <p class="fecha" id="fecha"></p>
+          </div>
+          <button class="btn-persp" id="abrir-persp" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-24 12 12)"/></svg>
+            Perspectiva
+          </button>
+        </div>
+        <div class="filtros" id="filtros" role="toolbar" aria-label="Categorías"></div>
+      </header>
+      <div class="feed" id="feed" tabindex="0" aria-label="Tarjetas"></div>
+    </section>
+
+    <!-- ESCALA -->
+    <section id="v-escala" class="vista" hidden aria-label="Escala del universo">
+      <div class="esc-top">
+        <span class="lbl">Escala del universo</span>
+        <p class="esc-exp" id="esc-exp">10⁰<small>m</small></p>
+        <p class="esc-med" id="esc-med">1,7 m</p>
+      </div>
+      <div class="esc-bottom">
+        <div class="esc-info" aria-live="polite">
+          <h2 id="esc-n">Vos</h2>
+          <p id="esc-t"></p>
+        </div>
+        <input type="range" id="esc-rango" aria-label="Cambiar de escala">
+        <div class="esc-objs" id="esc-objs" role="toolbar" aria-label="Ir a un objeto"></div>
+        <div class="esc-acc">
+          <button class="accion" id="esc-tour" type="button">Recorrer todo</button>
+          <button class="accion" id="esc-vos" type="button">Volver a vos</button>
+        </div>
+        <p class="esc-pista">Deslizá hacia arriba para ir a lo grande, hacia abajo para lo pequeño. También podés pellizcar.</p>
+      </div>
+    </section>
+
+    <!-- SEMANAS -->
+    <section id="v-semanas" class="vista" hidden aria-label="Tu vida en semanas">
+      <div class="pagina">
+        <header>
+          <span class="lbl">Memento mori</span>
+          <h2>Tu vida en semanas</h2>
+          <p class="intro-txt">Cada cuadradito es una semana. La que brilla es esta: la única que podés usar ahora.</p>
+        </header>
+        <div class="campos">
+          <div class="campo">
+            <label class="lbl" for="nac">Naciste el</label>
+            <input type="date" id="nac" name="nac">
+          </div>
+          <div class="campo">
+            <label class="lbl" for="anios">Hasta los <output id="anios-out" for="anios">80</output></label>
+            <input type="range" id="anios" name="anios" min="60" max="100" step="1" value="80">
+          </div>
+        </div>
+        <p class="ejemplo" id="sem-ejemplo">Ejemplo: alguien de 30 años. Poné tu fecha de nacimiento para ver la tuya. Queda guardada solo en tu iPhone.</p>
+        <div class="stats" id="sem-stats"></div>
+        <p class="sem-extra" id="sem-extra"></p>
+        <div class="grilla">
+          <canvas id="sem-cv" aria-label="Grilla de semanas de tu vida"></canvas>
+          <p class="leyenda">
+            <span><i style="--k:#eef1fb"></i>Vividas</span>
+            <span><i style="--k:#ffd28a"></i>Esta semana</span>
+            <span><i style="--k:rgba(141,150,178,.35)"></i>Por delante</span>
+          </p>
+        </div>
+        <blockquote class="cita-pie">«La vida, si sabés usarla, es larga.»<cite>Séneca · De la brevedad de la vida</cite></blockquote>
+      </div>
+    </section>
+
+    <!-- DIARIO -->
+    <section id="v-diario" class="vista" hidden aria-label="Diario">
+      <div class="pagina">
+        <header>
+          <span class="lbl" id="diario-fecha">Pregunta de hoy</span>
+          <h2 class="pregunta" id="pregunta"></h2>
+        </header>
+        <textarea id="respuesta" name="respuesta" rows="5" placeholder="Tres líneas alcanzan." aria-label="Tu respuesta"></textarea>
+        <div class="fila">
+          <button class="primario" id="guardar-resp" type="button">Guardar respuesta</button>
+          <button class="secundario" id="otra-preg" type="button">Otra pregunta</button>
+        </div>
+        <p class="racha" id="racha"></p>
+        <div class="entradas" id="entradas"></div>
+      </div>
+    </section>
+
+    <!-- GUARDADOS -->
+    <section id="v-guardados" class="vista" hidden aria-label="Guardados">
+      <div class="pagina">
+        <header>
+          <span class="lbl">Tu colección</span>
+          <h2>Guardados</h2>
+          <p class="intro-txt" id="guard-resumen"></p>
+        </header>
+        <div class="guard-lista" id="guard-lista"></div>
+        <aside class="nota-casa" id="instalar" hidden>
+          <h3>Instalala en tu iPhone</h3>
+          <p>En Safari, tocá Compartir y después «Agregar a pantalla de inicio». Se abre a pantalla completa y funciona sin internet.</p>
+        </aside>
+        <aside class="nota-casa">
+          <h3>Cómo elegimos el contenido</h3>
+          <p>Cada dato lleva su fuente. Si una frase famosa no es de quien dicen, te lo decimos en Verificado. Si algo es una metáfora y no una ley, también lo aclaramos.</p>
+        </aside>
+        <aside class="nota-casa">
+          <h3>Tus datos</h3>
+          <p>Lo que guardás, tu diario y tu fecha de nacimiento quedan solo en este dispositivo. No se suben a ningún lado.</p>
+        </aside>
+      </div>
+    </section>
+  </main>
+</div>
+
+<nav class="tabs" aria-label="Secciones">
+  <button class="tab" data-v="hoy" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.6 2.6M16.1 16.1l2.6 2.6M5.3 18.7l2.6-2.6M16.1 7.9l2.6-2.6"/><circle cx="12" cy="12" r="2.2"/></svg>
+    Hoy
+  </button>
+  <button class="tab" data-v="escala" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><circle cx="12" cy="12" r="5.2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>
+    Escala
+  </button>
+  <button class="tab" data-v="semanas" type="button">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3.5" width="4.2" height="4.2" rx=".8"/><rect x="9.9" y="3.5" width="4.2" height="4.2" rx=".8"/><rect x="16.3" y="3.5" width="4.2" height="4.2" rx=".8"/><rect x="3.5" y="9.9" width="4.2" height="4.2" rx=".8"/><rect x="9.9" y="9.9" width="4.2" height="4.2" rx=".8"/><rect x="16.3" y="9.9" width="4.2" height="4.2" rx=".8" opacity=".35"/><rect x="3.5" y="16.3" width="4.2" height="4.2" rx=".8" opacity=".35"/><rect x="9.9" y="16.3" width="4.2" height="4.2" rx=".8" opacity=".35"/><rect x="16.3" y="16.3" width="4.2" height="4.2" rx=".8" opacity=".35"/></svg>
+    Semanas
+  </button>
+  <button class="tab" data-v="diario" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4.2L19.4 8.8a2.3 2.3 0 0 0-3.2-3.2L5 16.8V20z"/><path d="M14.5 7.3l3.2 3.2"/></svg>
+    Diario
+  </button>
+  <button class="tab" data-v="guardados" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>
+    Guardados
+  </button>
+</nav>
+
+<!-- PERSPECTIVA -->
+<div class="persp" id="persp" hidden role="dialog" aria-modal="true" aria-label="Perspectiva">
+  <div class="persp-cab">
+    <span class="lbl" id="persp-prog">Paso 1 de 4</span>
+    <button class="hoja-cerrar" id="persp-cerrar" type="button">Cerrar</button>
+  </div>
+  <section class="paso" data-paso="0">
+    <h2>Respirá conmigo</h2>
+    <div class="respira" aria-hidden="true"><div class="circ"></div><p class="resp-txt">Inhalá</p></div>
+    <p class="chico" id="resp-cuenta">Respiración 1 de 3</p>
+    <p>Inhalá 4 segundos, sostené 4, exhalá 6. Soltar el aire más lento ayuda a bajar las revoluciones.</p>
+    <button class="primario" type="button" data-ir="1" id="resp-sig">Saltar</button>
+  </section>
+  <section class="paso" data-paso="1" hidden>
+    <div class="rayo" aria-hidden="true"><i></i></div>
+    <h2>Ahora mismo estás en ese punto</h2>
+    <p>Viajás a más de 100.000 km/h alrededor de una estrella, sobre una roca que, vista desde la Voyager, mide menos de un píxel. Lo que te preocupa es real, y también es chico. Las dos cosas a la vez.</p>
+    <button class="primario" type="button" data-ir="2">Seguir</button>
+  </section>
+  <section class="paso" data-paso="2" hidden>
+    <span class="lbl">Epicteto · Enquiridión, 1</span>
+    <h2>¿Qué parte de esto depende de vos?</h2>
+    <p>Lo que pasa afuera no siempre. Tu próxima acción, siempre.</p>
+    <textarea id="persp-txt" name="persp-txt" rows="3" placeholder="Escribí una sola cosa que sí depende de vos." aria-label="Una cosa que depende de vos"></textarea>
+    <button class="primario" type="button" data-ir="3">Listo</button>
+  </section>
+  <section class="paso" data-paso="3" hidden>
+    <blockquote>«Esto también va a pasar.»<cite>Proverbio persa</cite></blockquote>
+    <p id="persp-final">Hacé lo que depende de vos. Lo demás, soltalo un rato.</p>
+    <div class="fila" style="justify-content:center">
+      <button class="primario" type="button" id="persp-fin">Volver</button>
+      <button class="secundario" type="button" data-ir="0">Respirar de nuevo</button>
+    </div>
+  </section>
+</div>
+
+<!-- HOJA -->
+<div class="hoja-fondo" id="hoja-fondo" hidden>
+  <div class="hoja" role="dialog" aria-modal="true" aria-label="Detalle">
+    <div class="hoja-cab"><span class="asa" aria-hidden="true"></span><button class="hoja-cerrar" type="button">Cerrar</button></div>
+    <div id="hoja-cont"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<!--FIN-->
+<script src="contenido.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -6,6 +6,9 @@ Es una *web app instalable* (PWA): se instala desde Safari en la pantalla de ini
 abre a pantalla completa como cualquier app y **funciona sin internet**.
 No hace falta pagar la cuenta de desarrollador de Apple (99 USD/año) ni pasar por la App Store.
 
+> En este mismo repo también está **Escala**, una app de motivación con ciencia, cosmos y filosofía real.
+> Vive en la carpeta [`escala/`](escala/README.md) y se instala igual.
+
 ## Qué hace
 
 **Etapa 9 — Más linda y más rápida para anotar**
