@@ -376,6 +376,55 @@ main { position: relative; flex: 1; min-height: 0; pointer-events: none; }
 .desliza svg { width: 16px; height: 16px; animation: flotar 1.8s ease-in-out infinite; }
 @keyframes flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 
+/* Tarjetas que cambian cada día: Un día como hoy, El cielo de hoy y el final */
+.card { touch-action: manipulation; }
+.efem-cuando { display: flex; flex-direction: column; gap: 7px; margin: 4px 0 -6px; }
+.efem-fecha { font: 500 11px/1 var(--f-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dust); }
+.efem-anio {
+  font: 400 clamp(62px, 18vw, 88px)/0.9 var(--f-display); letter-spacing: -0.035em; font-variant-numeric: lining-nums;
+  color: var(--star); text-shadow: 0 0 38px color-mix(in srgb, var(--c) 60%, transparent), 0 0 2px color-mix(in srgb, var(--c) 40%, transparent);
+}
+.card.c1 .efem-anio { font-size: clamp(52px, 15vw, 70px); }
+.card.c2 .efem-anio { font-size: 48px; }
+.card.c4 .efem-anio { font-size: 40px; }
+
+.cielo-card .meta .cat { color: var(--c); }
+.luna-caja { display: grid; place-items: center; margin: -4px 0 -2px; }
+.luna { display: block; width: min(50vw, 208px); height: auto; overflow: visible; }
+.listo .activa .luna .lu-halo { animation: luna-halo 6s ease-in-out infinite; transform-origin: 100px 100px; }
+@keyframes luna-halo { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.75; transform: scale(0.96); } }
+.cielo-datos {
+  margin: 0; padding: 3px 16px; border-radius: 18px; border: 1px solid var(--line);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.cielo-datos > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 10px 0; }
+.cielo-datos > div + div { border-top: 1px solid var(--line); }
+.cielo-datos dt { min-width: 0; font-size: 14px; line-height: 1.3; color: var(--mist); }
+.cielo-datos dd { margin: 0; flex: none; font: 500 13.5px/1.3 var(--f-mono); letter-spacing: -0.01em; color: var(--star); text-align: right; white-space: nowrap; }
+.card.cielo-card.c1 .luna { width: min(40vw, 168px); }
+.card.cielo-card.c2 .dato { display: block; }
+.card.cielo-card.c2 .vos { display: none; }
+.card.cielo-card.c2 .luna { width: min(32vw, 132px); }
+.card.cielo-card.c3 .luna { width: 104px; }
+.card.cielo-card.c3 .cielo-datos > div { padding: 7px 0; }
+.card.cielo-card.c4 .cielo-datos dt, .card.cielo-card.c4 .cielo-datos dd { font-size: 12.5px; }
+.card.cielo-card.c4 .luna { width: 84px; }
+
+.fin .card-in { align-items: center; text-align: center; }
+.fin .titulo, .fin .dato { text-align: center; }
+.fin-aros { width: 96px; height: 96px; overflow: visible; filter: drop-shadow(0 0 10px rgba(255, 210, 138, 0.25)); }
+.fin-aros circle { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transform: rotate(-90deg); transform-origin: 60px 60px; }
+.fin-aros .nucleo { fill: #fff3dc; stroke: none; stroke-dasharray: none; stroke-dashoffset: 0; transform: scale(0); }
+.listo .activa .fin-aros circle { stroke-dashoffset: 0; transition: stroke-dashoffset 1.4s var(--e-io) 0.15s; }
+.listo .activa .fin-aros circle:nth-child(2) { transition-delay: 0.3s; }
+.listo .activa .fin-aros circle:nth-child(3) { transition-delay: 0.45s; }
+.listo .activa .fin-aros .nucleo { transform: scale(1); transition: transform 0.7s var(--e-spring) 0.9s; }
+.fin-hoy { margin: 0; max-width: 32ch; color: var(--mist); font-size: 15.5px; line-height: 1.45; text-wrap: pretty; }
+.fin-hoy b { color: var(--glow); font-weight: 600; }
+.fin .fila { justify-content: center; }
+.fin .primario svg { width: 18px; height: 18px; }
+
 /* Ajuste automático cuando el texto no entra (lo decide app.js midiendo cada tarjeta) */
 .card.c1 .card-in { gap: 12px; }
 .card.c1 .titulo { font-size: clamp(25px, 6.8vw, 33px); }
@@ -793,7 +842,9 @@ body.con-hoja .tabs { transform: scale(0.93); opacity: 0; pointer-events: none; 
 }
 .paso.activa .amanecer { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
-/* ---------- Chispas (al marcar «Lo hice») ---------- */
+/* ---------- Chispas (al marcar «Lo hice») y doble toque ---------- */
+.marca-toque { position: absolute; left: 0; top: 0; width: 96px; height: 96px; margin: -48px 0 0 -48px; color: var(--c); }
+.marca-toque svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 22px var(--c)) drop-shadow(0 8px 20px rgba(0, 0, 0, 0.5)); }
 .chispas { position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden; }
 .chispa { position: absolute; left: 0; top: 0; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
 .chispa.estrella { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 0; background: none; box-shadow: none; }

@@ -24,6 +24,9 @@
   if (!Array.isArray(estado.guardadas)) estado.guardadas = [];
   if (!Array.isArray(estado.diario)) estado.diario = [];
   if (!estado.hechas || typeof estado.hechas !== 'object') estado.hechas = {};
+  // Cada «Lo hice» con su fecha (para Tu cielo). Si no existe todavía, se arma con lo que ya había.
+  if (!Array.isArray(estado.log)) estado.log = Object.entries(estado.hechas).filter(([, f]) => typeof f === 'string').map(([id, f]) => ({ f, id }));
+  if (!Array.isArray(estado.cartas)) estado.cartas = [];
   let filtro = 'todo';
   function leer() {
     try {
@@ -86,7 +89,8 @@
     flecha: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'),
     copiar: svg('<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>'),
     info: svg('<circle cx="12" cy="12" r="1" fill="currentColor"/><path d="M12 16v-4"/>', 'stroke-width="2.4"'),
-    borrar: svg('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>', 'stroke-width="2.2"')
+    borrar: svg('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>', 'stroke-width="2.2"'),
+    guardarLleno: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>'
   };
 
   function espectro(cat) {
@@ -287,9 +291,12 @@
      CHISPAS: festejo chiquito al marcar «Lo hice»
      ===================================================================== */
   function chispas(el, col) {
-    if (menosMov || !el || !Element.prototype.animate) return;
+    if (!el) return;
     const r = el.getBoundingClientRect();
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    chispasEn(r.left + r.width / 2, r.top + r.height / 2, col);
+  }
+  function chispasEn(cx, cy, col) {
+    if (menosMov || !Element.prototype.animate) return;
     const capa = $('#chispas');
     const N = 20;
     for (let i = 0; i < N; i++) {
@@ -390,6 +397,243 @@
   })();
 
   /* =====================================================================
+     ASTRO: la Luna, el Sol y las estaciones, calculados en el teléfono.
+     Fórmulas de baja precisión (J. Meeus y Almanaque Astronómico): error de minutos.
+     ===================================================================== */
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  // Hemisferio: por la zona horaria del teléfono (cambia de qué lado se ilumina la Luna y el nombre de las estaciones)
+  const SUR = (() => {
+    let tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* nada */ }
+    if (tz) return /^(Atlantic\/(Stanley|South_Georgia)|America\/(Argentina|Buenos_Aires|Cordoba|Catamarca|Jujuy|Mendoza|Rosario|Ushuaia|Santiago|Punta_Arenas|Montevideo|Asuncion|Sao_Paulo|Rio_Branco|Porto_Velho|Cuiaba|Campo_Grande|Bahia|Maceio|Recife|Araguaina|Belem|Fortaleza|Noronha|La_Paz|Lima)|Australia\/|Pacific\/(Auckland|Chatham|Fiji|Tongatapu|Apia|Noumea|Efate|Port_Moresby|Guadalcanal|Easter|Galapagos)|Africa\/(Johannesburg|Maputo|Harare|Lusaka|Windhoek|Gaborone|Maseru|Mbabane|Luanda|Lubumbashi|Blantyre|Kigali|Bujumbura|Dar_es_Salaam|Nairobi)|Indian\/(Mauritius|Reunion|Antananarivo|Mayotte|Comoro)|Antarctica\/)/.test(tz);
+    return /-(AR|CL|UY|PY|BO|PE|AU|NZ|ZA)$/i.test(navigator.language || '');
+  })();
+
+  const Astro = (() => {
+    const RAD = Math.PI / 180;
+    const norm = (a) => ((a % 360) + 360) % 360;
+    const dias = (t) => t / 864e5 - 10957.5; // días desde J2000
+    function sol(t) {
+      const d = dias(t);
+      const g = (357.529 + 0.98560028 * d) * RAD;
+      const L = norm(280.459 + 0.98564736 * d + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g));
+      const r = 1.00014 - 0.01671 * Math.cos(g) - 0.00014 * Math.cos(2 * g); // en unidades astronómicas
+      return { L, r };
+    }
+    // Elongación de la Luna: 0° nueva, 90° cuarto creciente, 180° llena, 270° cuarto menguante
+    function elongacion(t) {
+      const d = dias(t);
+      const Ms = (357.529 + 0.98560028 * d) * RAD;
+      const Mm = (134.963 + 13.064993 * d) * RAD;
+      const D = (297.85 + 12.190749 * d) * RAD;
+      const F = (93.272 + 13.22935 * d) * RAD;
+      const lm = 218.316 + 13.176396 * d +
+        6.289 * Math.sin(Mm) + 1.274 * Math.sin(2 * D - Mm) + 0.658 * Math.sin(2 * D) +
+        0.214 * Math.sin(2 * Mm) - 0.186 * Math.sin(Ms) - 0.114 * Math.sin(2 * F);
+      return norm(lm - sol(t).L);
+    }
+    // Próximo instante (desde t) en que f cruza cero subiendo; paso en ms
+    function cruce(t, f, paso, max) {
+      let a = t, fa = f(a);
+      for (let i = 0; i < max; i++) {
+        const b = a + paso, fb = f(b);
+        if (fa < 0 && fb >= 0 && fb - fa < 90) {
+          let lo = a, hi = b;
+          for (let k = 0; k < 26; k++) { const m = (lo + hi) / 2; if (f(m) < 0) lo = m; else hi = m; }
+          return hi;
+        }
+        a = b; fa = fb;
+      }
+      return null;
+    }
+    const proxFase = (t, grados) => cruce(t, (x) => norm(elongacion(x) - grados + 180) - 180, 6 * 36e5, 140);
+    function proxEstacion(t) {
+      const lon = ((Math.floor(sol(t).L / 90) + 1) * 90) % 360;
+      return { lon, t: cruce(t, (x) => norm(sol(x).L - lon + 180) - 180, 864e5, 100) };
+    }
+    function luna(t) {
+      const e = elongacion(t);
+      return { e, ilum: (1 - Math.cos(e * RAD)) / 2 };
+    }
+    return { sol, luna, proxFase, proxEstacion };
+  })();
+
+  const LUNA_FASES = [
+    [6, 'Luna nueva', 'Está entre la Tierra y el Sol, y no se ve. Es la mejor noche del mes para mirar estrellas: el cielo está más oscuro.'],
+    [84, 'Luna creciente', 'Se ve al atardecer, hacia el oeste, un rato después de que se pone el Sol.'],
+    [96, 'Cuarto creciente', 'Sale cerca del mediodía y se pone cerca de la medianoche. Hoy también la podés ver de día.'],
+    [174, 'Gibosa creciente', 'Sale a la tarde y a la noche está alta en el cielo.'],
+    [186, 'Luna llena', 'Sale cuando se pone el Sol y está toda la noche. Es la misma Luna que miraron todos los que vinieron antes que vos.'],
+    [264, 'Gibosa menguante', 'Sale ya de noche, después de que oscurece, y sigue en el cielo cuando amanece.'],
+    [276, 'Cuarto menguante', 'Sale cerca de la medianoche y se queda hasta la mañana. Hoy también la podés ver de día.'],
+    [354, 'Luna menguante', 'Sale de madrugada, poco antes que el Sol. Para verla hay que madrugar.'],
+    [361, 'Luna nueva', 'Está entre la Tierra y el Sol, y no se ve. Es la mejor noche del mes para mirar estrellas: el cielo está más oscuro.']
+  ];
+  // Mares de la Luna, vistos desde el hemisferio norte (en el sur, la Luna se ve dada vuelta)
+  const MARES = [[78, 66, 19, 15], [113, 70, 11, 10], [122, 92, 14, 11], [150, 78, 7, 6.5], [141, 112, 9, 12], [124, 120, 6, 6], [56, 98, 17, 27], [88, 128, 13, 9], [66, 127, 7, 7], [100, 46, 27, 5.5]]
+    .map(([cx, cy, rx, ry]) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`).join('');
+
+  function lunaSVG(e) {
+    const R = 80, C = 100;
+    const k = Math.cos(e * Math.PI / 180);
+    const ilum = (1 - k) / 2;
+    const rx = (Math.abs(k) * R).toFixed(2);
+    let d = '';
+    if (ilum > 0.996) d = `M${C} ${C - R}A${R} ${R} 0 1 1 ${C} ${C + R}A${R} ${R} 0 1 1 ${C} ${C - R}Z`;
+    else if (ilum > 0.004) d = `M${C} ${C - R}A${R} ${R} 0 0 1 ${C} ${C + R}A${rx} ${R} 0 0 ${ilum > 0.5 ? 1 : 0} ${C} ${C - R}Z`;
+    // Creciente: iluminada a la derecha (vista desde el norte). Menguante: a la izquierda.
+    const espejo = e < 180 ? '' : ' transform="matrix(-1 0 0 1 200 0)"';
+    return `
+      <svg class="luna" viewBox="0 0 200 200" aria-hidden="true">
+        <defs>
+          <radialGradient id="lu-luz" cx="0.42" cy="0.36" r="0.78"><stop offset="0" stop-color="#fffdf6"/><stop offset="0.6" stop-color="#e9e3d3"/><stop offset="1" stop-color="#aaa294"/></radialGradient>
+          <radialGradient id="lu-halo"><stop offset="0.4" stop-color="#cfe0ff" stop-opacity="${(0.06 + 0.26 * ilum).toFixed(3)}"/><stop offset="1" stop-color="#cfe0ff" stop-opacity="0"/></radialGradient>
+          <filter id="lu-borr" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.8"/></filter>
+          <clipPath id="lu-clip"><path d="${d}"${espejo}/></clipPath>
+        </defs>
+        <circle class="lu-halo" cx="100" cy="100" r="99" fill="url(#lu-halo)"/>
+        <g${SUR ? ' transform="rotate(180 100 100)"' : ''}>
+          <circle cx="100" cy="100" r="80" fill="#1b2136"/>
+          <g fill="#0e1222" opacity=".55" filter="url(#lu-borr)">${MARES}</g>
+          ${d ? `<g clip-path="url(#lu-clip)"><circle cx="100" cy="100" r="80" fill="url(#lu-luz)"/><g fill="#7b7884" opacity=".34" filter="url(#lu-borr)">${MARES}</g><circle cx="95" cy="156" r="3.2" fill="#fff" opacity=".45"/><circle cx="72" cy="96" r="2.6" fill="#fff" opacity=".3"/></g>` : ''}
+          <circle cx="100" cy="100" r="80" fill="none" stroke="rgba(207,224,255,.2)" stroke-width="1"/>
+        </g>
+      </svg>`;
+  }
+
+  // «hoy», «mañana» o «el viernes 4 de diciembre»
+  function cuando(t) {
+    const d = new Date(t);
+    const n = numDia(d) - numDia(new Date());
+    if (n <= 0) return 'hoy';
+    if (n === 1) return 'mañana';
+    return 'el ' + d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+  }
+
+  function cieloHTML() {
+    const ahora = Date.now();
+    const L = Astro.luna(ahora);
+    const fase = LUNA_FASES.find((f) => L.e < f[0]);
+    const pct = Math.round(L.ilum * 100);
+    const esHoy = (t) => t && numDia(new Date(t)) === numDia(new Date());
+    const llenaHoy = esHoy(Astro.proxFase(ahora - 1.5 * 864e5, 180));
+    const nuevaHoy = esHoy(Astro.proxFase(ahora - 1.5 * 864e5, 0));
+    const objetivo = L.e < 6 || L.e < 174 ? 180 : 0;
+    const tProx = Astro.proxFase(ahora, objetivo);
+    const titulo = llenaHoy ? 'Luna llena' : nuevaHoy ? 'Luna nueva' : fase[1];
+    const dato = `Iluminada al ${pct}%. ` + (llenaHoy ? 'Hoy es luna llena.' : nuevaHoy ? 'Hoy es luna nueva.' : tProx ? `${objetivo === 180 ? 'Luna llena' : 'Luna nueva'} ${cuando(tProx)}.` : '');
+    const S = Astro.sol(ahora);
+    const seg = Math.round(S.r * 499.005);
+    const dist = ((S.r * 149597870.7) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const est = Astro.proxEstacion(ahora);
+    const NOMBRE = { 0: ['equinoccio de otoño', 'equinoccio de primavera'], 90: ['solsticio de invierno', 'solsticio de verano'], 180: ['equinoccio de primavera', 'equinoccio de otoño'], 270: ['solsticio de verano', 'solsticio de invierno'] };
+    const evento = NOMBRE[est.lon][SUR ? 0 : 1];
+    const nd = est.t ? numDia(new Date(est.t)) - numDia(new Date()) : 0;
+    const n = titulo.split(/\s+/).length;
+    const b = INICIO_PAL + 200 + n * PASO_PAL + 60;
+    return `
+    <article class="card cielo-card" data-col="#cfe0ff" style="--c:#cfe0ff" aria-label="El cielo de hoy">
+      <div class="card-in">
+        <div class="meta r" style="--t:0ms"><span class="cat">El cielo de hoy</span><span class="idx">Hemisferio ${SUR ? 'sur' : 'norte'}</span></div>
+        <div class="luna-caja r" style="--t:60ms">${lunaSVG(L.e)}</div>
+        <h2 class="titulo">${palabras(titulo, INICIO_PAL + 200)}</h2>
+        <p class="dato r" style="--t:${b}ms">${dato}</p>
+        <dl class="cielo-datos r" style="--t:${b + 80}ms">
+          <div><dt>La luz del Sol tarda en llegarte</dt><dd>${Math.floor(seg / 60)} min ${seg % 60} s</dd></div>
+          <div><dt>Distancia al Sol</dt><dd>${dist} millones de km</dd></div>
+          <div><dt>${evento.charAt(0).toUpperCase() + evento.slice(1)}</dt><dd>${nd <= 0 ? 'hoy' : nd === 1 ? 'mañana' : `en ${nd} días`}</dd></div>
+        </dl>
+        <div class="vos r" style="--t:${b + 160}ms"><span class="lbl">Cuándo verla</span><p>${fase[2]}</p></div>
+      </div>
+      <footer class="acciones">
+        <p class="fuente r" style="--t:${b + 220}ms">Calculado en tu teléfono con fórmulas astronómicas (J. Meeus, Astronomical Algorithms).</p>
+      </footer>
+    </article>`;
+  }
+
+  /* ---------- Un día como hoy ---------- */
+  const EFEM = (C.efemerides || []).map((e) => {
+    const [mes, dia] = e.f.split('-').map(Number);
+    return { id: `ef-${e.f}-${e.a}`, ef: true, c: e.c, t: e.t, f: e.d, v: e.v, s: e.s, anio: e.a, mes, dia };
+  });
+  EFEM.forEach((e) => { POR_ID[e.id] = e; });
+  const fechaEf = (e) => `${e.dia} de ${MESES[e.mes - 1]} de ${e.anio}`;
+  const efEsHoy = (e) => { const h = new Date(); return h.getMonth() + 1 === e.mes && h.getDate() === e.dia; };
+
+  // La de hoy; si no hay, la más cercana (hasta una semana). Si hay varias el mismo día, se alternan por año.
+  function efemerideHoy() {
+    if (!EFEM.length) return null;
+    const hoy = new Date(), y = hoy.getFullYear(), nHoy = numDia(hoy);
+    const cands = EFEM.map((e) => {
+      let mejor = null;
+      for (const yy of [y - 1, y, y + 1]) {
+        const dd = numDia(new Date(yy, e.mes - 1, e.dia)) - nHoy;
+        if (mejor === null || Math.abs(dd) < Math.abs(mejor)) mejor = dd;
+      }
+      return [e, mejor];
+    });
+    const min = Math.min(...cands.map(([, dd]) => Math.abs(dd)));
+    if (min > 7) return null;
+    let mejores = cands.filter(([, dd]) => Math.abs(dd) === min);
+    if (mejores.some(([, dd]) => dd <= 0)) mejores = mejores.filter(([, dd]) => dd <= 0);
+    const [e, dd] = mejores[y % mejores.length];
+    return { e, exacta: dd === 0 };
+  }
+
+  function efemerideHTML(x) {
+    const { e, exacta } = x;
+    const k = CATS[e.c];
+    const hace = new Date().getFullYear() - e.anio;
+    const guardada = estado.guardadas.includes(e.id);
+    const ini = INICIO_PAL + 150;
+    const n = e.t.split(/\s+/).length;
+    const b = ini + Math.min(n, 18) * PASO_PAL + 60;
+    return `
+    <article class="card efem" data-id="${e.id}" data-col="${k.col}" style="--c:${k.col}" aria-label="${exacta ? 'Un día como hoy' : 'Por estos días'}, ${e.anio}">
+      <div class="card-in">
+        <div class="meta r" style="--t:0ms"><span class="cat">${exacta ? 'Un día como hoy' : 'Por estos días'}</span><span class="linea">hace ${fmt(hace)} ${hace === 1 ? 'año' : 'años'}</span></div>
+        <div class="efem-cuando r" style="--t:70ms"><span class="efem-fecha">${e.dia} de ${MESES[e.mes - 1]} de</span><span class="efem-anio">${e.anio}</span></div>
+        <h2 class="titulo">${palabras(e.t, ini)}</h2>
+        <p class="dato r" style="--t:${b}ms">${esc(e.f)}</p>
+        <div class="vos r" style="--t:${b + 80}ms"><span class="lbl">Para vos</span><p>${esc(e.v)}</p></div>
+      </div>
+      <footer class="acciones">
+        <p class="fuente r" style="--t:${b + 150}ms">Fuente: ${esc(e.s)}</p>
+        <div class="botones r" style="--t:${b + 190}ms">
+          <button class="accion" type="button" data-acc="guardar" aria-pressed="${guardada}">${ICON.guardar}<span>${guardada ? 'Guardada' : 'Guardar'}</span></button>
+          <button class="accion" type="button" data-acc="compartir">${ICON.compartir}<span>Compartir</span></button>
+        </div>
+      </footer>
+    </article>`;
+  }
+
+  /* ---------- Final del recorrido ---------- */
+  function finHoyTxt() {
+    const n = estado.log.filter((e) => e.f === hoyISO()).length;
+    return n
+      ? `Hoy hiciste <b>${n} ${n === 1 ? 'acción' : 'acciones'}</b>. ${n === 1 ? 'Sumó una estrella' : `Sumaron ${n} estrellas`} a tu cielo.`
+      : 'Todavía no marcaste ninguna acción hoy. Con una sola alcanza.';
+  }
+  function finHTML() {
+    const cat = filtro !== 'todo' ? CATS[filtro] : null;
+    const titulo = cat ? `Viste todas las de ${cat.n}.` : 'Llegaste al final.';
+    const b = INICIO_PAL + 260 + titulo.split(/\s+/).length * PASO_PAL + 60;
+    return `
+    <article class="card fin" data-col="${GLOW}" style="--c:${GLOW}" aria-label="Final">
+      <div class="card-in">
+        <svg class="fin-aros r" style="--t:0ms" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" stroke="#a790ff" pathLength="100"/><circle cx="60" cy="60" r="33" stroke="#ffb44d" pathLength="100"/><circle cx="60" cy="60" r="16" stroke="#5cc4ff" pathLength="100"/><circle class="nucleo" cx="60" cy="60" r="4.5"/></svg>
+        <h2 class="titulo">${palabras(titulo, INICIO_PAL + 260)}</h2>
+        <p class="dato r" style="--t:${b}ms">${cat ? 'Hay mucho más en las otras categorías.' : 'Mañana el orden cambia y te espera otra tarjeta del día.'}</p>
+        <p class="fin-hoy r" style="--t:${b + 80}ms" id="fin-hoy">${finHoyTxt()}</p>
+        <div class="fila r" style="--t:${b + 160}ms">
+          <button class="primario" type="button" data-acc="arriba">${ICON.flecha}<span>Volver arriba</span></button>
+          ${cat ? '<button class="secundario" type="button" data-acc="ver-todo">Ver todas</button>' : '<button class="secundario" type="button" data-acc="ir-cielo">Ver tu cielo</button>'}
+        </div>
+      </div>
+    </article>`;
+  }
+
+  /* =====================================================================
      HOY: el feed de tarjetas
      ===================================================================== */
   const feed = $('#feed');
@@ -416,15 +660,15 @@
 
   // Cada palabra del título aparece un poquito después que la anterior
   const PASO_PAL = 30, INICIO_PAL = 130;
-  function palabras(txt) {
+  function palabras(txt, ini = INICIO_PAL) {
     return esc(txt).split(/\s+/).filter(Boolean)
-      .map((w, i) => `<span class="w" style="--t:${INICIO_PAL + Math.min(i, 18) * PASO_PAL}ms">${w}</span>`).join(' ');
+      .map((w, i) => `<span class="w" style="--t:${ini + Math.min(i, 18) * PASO_PAL}ms">${w}</span>`).join(' ');
   }
 
   function introHTML() {
     const k = CATS;
     return `
-    <article class="card intro" style="--c:${GLOW}" aria-label="Bienvenida">
+    <article class="card intro" data-col="${GLOW}" style="--c:${GLOW}" aria-label="Bienvenida">
       <div class="card-in">
         <h2 class="r" style="--t:0ms">Escala</h2>
         <ol>
@@ -447,7 +691,7 @@
     const n = tt.split(/\s+/).filter(Boolean).length;
     const b = INICIO_PAL + Math.min(n, 18) * PASO_PAL + 60; // después del título
     return `
-    <article class="card${cita ? ' cita' : ''}" data-id="${t.id}" data-i="${i}" style="--c:${k.col}" aria-label="${esc(k.n)}, ${i + 1} de ${total}">
+    <article class="card${cita ? ' cita' : ''}" data-id="${t.id}" data-i="${i}" data-col="${k.col}" style="--c:${k.col}" aria-label="${esc(k.n)}, ${i + 1} de ${total}">
       <div class="card-in">
         <div class="meta r" style="--t:0ms">${espectro(t.c)}<span class="cat">${k.n}</span><span class="linea">${lineaTxt(t.c)}</span><span class="idx">${i + 1}/${total}</span></div>
         ${primera ? '<p class="del-dia r" style="--t:70ms">Tarjeta de hoy</p>' : ''}
@@ -507,8 +751,17 @@
   function renderFeed() {
     let lista = ordenDelDia();
     if (filtro !== 'todo') lista = lista.filter((t) => t.c === filtro);
-    const conIntro = !estado.vioIntro && filtro === 'todo';
-    feed.innerHTML = (conIntro ? introHTML() : '') + lista.map((t, i) => tarjetaHTML(t, i, lista.length, i === 0 && filtro === 'todo')).join('');
+    const todo = filtro === 'todo';
+    const conIntro = !estado.vioIntro && todo;
+    const partes = lista.map((t, i) => tarjetaHTML(t, i, lista.length, i === 0 && todo));
+    // Lo que cambia cada día: la efeméride va segunda y el cielo, un poco después
+    if (todo) {
+      const ef = efemerideHoy();
+      if (ef) partes.splice(1, 0, efemerideHTML(ef));
+      partes.splice(Math.min(partes.length, ef ? 4 : 3), 0, cieloHTML());
+    }
+    partes.push(finHTML());
+    feed.innerHTML = (conIntro ? introHTML() : '') + partes.join('');
     feed.scrollTop = 0;
     tarjetaActiva = null;
     Cielo.desplazar(0);
@@ -534,12 +787,13 @@
   function activarTarjeta(card) {
     if (!card || card === tarjetaActiva) return;
     tarjetaActiva = card;
-    const t = POR_ID[card.dataset.id];
-    if (vistaActual === 'hoy' || vistaActual === null) acento(t ? CATS[t.c].col : GLOW);
-    const total = $$('.card[data-id]', feed).length || 1;
-    const i = t ? Number(card.dataset.i) + 1 : 0;
-    $('#progreso').style.transform = `scaleX(${(i / total).toFixed(4)})`;
-    if (t && !estado.vioIntro) { estado.vioIntro = true; guardar(); }
+    if (vistaActual === 'hoy' || vistaActual === null) acento(card.dataset.col || GLOW);
+    const hijos = feed.children;
+    const conIntro = !!(hijos[0] && hijos[0].classList.contains('intro'));
+    const total = Math.max(1, hijos.length - (conIntro ? 1 : 0));
+    const i = Array.prototype.indexOf.call(hijos, card) + (conIntro ? 0 : 1);
+    $('#progreso').style.transform = `scaleX(${(Math.max(0, i) / total).toFixed(4)})`;
+    if (!card.classList.contains('intro') && !estado.vioIntro) { estado.vioIntro = true; guardar(); }
   }
 
   // Profundidad: el contenido se mueve un poco más lento que la tarjeta
@@ -576,8 +830,12 @@
 
   function alternarHecho(id, boton) {
     const on = estado.hechas[id] !== hoyISO();
-    if (on) estado.hechas[id] = hoyISO(); else delete estado.hechas[id];
+    if (on) { estado.hechas[id] = hoyISO(); estado.log.push({ f: hoyISO(), id }); } else {
+      delete estado.hechas[id];
+      for (let k = estado.log.length - 1; k >= 0; k--) if (estado.log[k].id === id && estado.log[k].f === hoyISO()) { estado.log.splice(k, 1); break; }
+    }
     guardar();
+    const fh = $('#fin-hoy'); if (fh) fh.innerHTML = finHoyTxt();
     $$(`[data-id="${id}"] [data-acc="hecho"]`).forEach((b) => b.setAttribute('aria-pressed', on));
     $$(`[data-id="${id}"] .hoy-box`).forEach((b) => b.classList.toggle('hecha', on));
     if (on) {
@@ -595,17 +853,17 @@
     const hecha = estado.hechas[t.id] === hoyISO();
     return `
     <div class="det${esCita(t) ? ' cita' : ''}" data-id="${t.id}" style="--c:${k.col}">
-      <div class="meta">${espectro(t.c)}<span class="cat">${k.n}</span><span class="linea">${esc(k.sub)}</span></div>
+      <div class="meta">${espectro(t.c)}<span class="cat">${t.ef ? 'En la historia' : k.n}</span><span class="linea">${esc(t.ef ? fechaEf(t) : k.sub)}</span></div>
       ${t.c === 'verificado' ? `<p class="sello ${t.ver ? 'si' : 'no'}">${t.ver ? 'Sí lo dijo' : 'No lo dijo'}</p>` : ''}
       <h3 class="det-t">${esc(t.t)}</h3>
       ${t.a ? `<p class="autor">${esc(t.a)}</p>` : ''}
       <p class="det-f">${esc(t.f)}</p>
-      <div class="bloque"><span class="lbl">Profundizar</span><p class="det-d">${esc(t.d)}</p></div>
+      ${t.d ? `<div class="bloque"><span class="lbl">Profundizar</span><p class="det-d">${esc(t.d)}</p></div>` : ''}
       <div class="vos"><span class="lbl">Para vos</span><p>${esc(t.v)}</p></div>
-      <div class="hoy-box${hecha ? ' hecha' : ''}">
+      ${t.h ? `<div class="hoy-box${hecha ? ' hecha' : ''}">
         <div><span class="lbl">Hoy <span class="ya">· hecho</span></span><p>${esc(t.h)}</p></div>
         <button class="check" type="button" data-acc="hecho" aria-pressed="${hecha}" aria-label="Lo hice">${ICON.check}</button>
-      </div>
+      </div>` : ''}
       <p class="fuente">Fuente: ${esc(t.s)}</p>
       <div class="botones">
         <button class="accion" type="button" data-acc="guardar" aria-pressed="${guardada}">${ICON.guardar}<span>${guardada ? 'Guardada' : 'Guardar'}</span></button>
@@ -622,6 +880,10 @@
     const acc = b.dataset.acc;
     if (acc === 'share-nativo') return Compartir.nativo();
     if (acc === 'copiar') return Compartir.copiar(b);
+    if (acc === 'arriba') { feed.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' }); return; }
+    if (acc === 'ver-todo') { const chip = $('#filtros [data-f="todo"]'); if (chip) chip.click(); return; }
+    if (acc === 'ir-cielo') { irA('guardados'); return; }
+    if (acc === 'cerrar-hoja') { Hoja.cerrar(); return; }
     if (!t) return;
     if (acc === 'guardar') alternarGuardada(t.id, b);
     else if (acc === 'hecho') alternarHecho(t.id, b);
@@ -630,6 +892,44 @@
   }
   feed.addEventListener('click', manejarAccion);
   Hoja.cont.addEventListener('click', manejarAccion);
+
+  // Doble toque en una tarjeta: la guarda, como un «me gusta»
+  (() => {
+    let t0 = 0, x0 = 0, y0 = 0, abajo = null;
+    feed.addEventListener('pointerdown', (e) => { abajo = { x: e.clientX, y: e.clientY, t: performance.now() }; }, { passive: true });
+    feed.addEventListener('pointercancel', () => { abajo = null; t0 = 0; });
+    feed.addEventListener('pointerup', (e) => {
+      const a = abajo; abajo = null;
+      const card = e.target.closest('.card[data-id]');
+      if (!a || !card || e.target.closest('button, a, input, textarea') || Math.hypot(e.clientX - a.x, e.clientY - a.y) > 12 || performance.now() - a.t > 450) { t0 = 0; return; }
+      const ahora = performance.now();
+      if (ahora - t0 < 340 && Math.hypot(e.clientX - x0, e.clientY - y0) < 40) { t0 = 0; dobleToque(card, e.clientX, e.clientY); }
+      else { t0 = ahora; x0 = e.clientX; y0 = e.clientY; }
+    });
+  })();
+  function dobleToque(card, x, y) {
+    const t = POR_ID[card.dataset.id];
+    if (!t) return;
+    try { const sel = window.getSelection(); if (sel && !sel.isCollapsed) sel.removeAllRanges(); } catch (e) { /* nada */ }
+    if (!estado.guardadas.includes(t.id)) alternarGuardada(t.id, $('[data-acc="guardar"]', card));
+    else vibrar();
+    if (menosMov || !Element.prototype.animate) return;
+    const col = CATS[t.c].col;
+    const m = document.createElement('i');
+    m.className = 'marca-toque';
+    m.style.setProperty('--c', col);
+    m.innerHTML = ICON.guardarLleno;
+    $('#chispas').appendChild(m);
+    const an = m.animate([
+      { transform: `translate(${x}px, ${y}px) scale(0.2) rotate(-16deg)`, opacity: 0, easing: 'cubic-bezier(.34,1.56,.64,1)' },
+      { transform: `translate(${x}px, ${y}px) scale(1.12) rotate(4deg)`, opacity: 1, offset: 0.24, easing: 'ease-out' },
+      { transform: `translate(${x}px, ${y}px) scale(1) rotate(0deg)`, opacity: 1, offset: 0.4 },
+      { transform: `translate(${x}px, ${y}px) scale(1) rotate(0deg)`, opacity: 1, offset: 0.66, easing: 'cubic-bezier(.5,0,.75,0)' },
+      { transform: `translate(${x}px, ${y - 90}px) scale(0.82) rotate(0deg)`, opacity: 0 }
+    ], { duration: 1250, easing: 'linear', fill: 'forwards' });
+    an.onfinish = () => { if (m.parentNode) m.parentNode.removeChild(m); };
+    chispasEn(x, y, col);
+  }
 
   let tFiltro = 0;
   $('#filtros').addEventListener('click', (e) => {
@@ -721,10 +1021,10 @@
       x.textBaseline = 'alphabetic';
       x.font = `500 30px ${mono}`;
       x.fillStyle = k.col;
-      const cat = k.n.toUpperCase();
+      const cat = t.ef ? (efEsHoy(t) ? 'UN DÍA COMO HOY' : 'EN LA HISTORIA') : k.n.toUpperCase();
       x.fillText(cat, M + sw + 28, y);
       x.fillStyle = '#8d96b2';
-      x.fillText(lineaTxt(t.c), M + sw + 28 + x.measureText(cat).width + 26, y);
+      x.fillText(t.ef ? fechaEf(t) : lineaTxt(t.c), M + sw + 28 + x.measureText(cat).width + 26, y);
 
       // Medir primero para centrar el bloque de texto en el alto disponible
       const cita = esCita(t);
@@ -793,8 +1093,8 @@
     }
 
     function textoDe(t) {
-      const cab = esCita(t) ? `«${t.t}»\n${t.a || ''}` : t.t;
-      return `${cab}\n\n${t.f}\n\nPara vos: ${t.v}\nHoy: ${t.h}\n\nFuente: ${t.s}\n\nEscala`;
+      const cab = (t.ef ? fechaEf(t) + '\n' : '') + (esCita(t) ? `«${t.t}»\n${t.a || ''}` : t.t);
+      return `${cab}\n\n${t.f}\n\nPara vos: ${t.v}${t.h ? `\nHoy: ${t.h}` : ''}\n\nFuente: ${t.s}\n\nEscala`;
     }
 
     async function abrir(t) {
@@ -1471,7 +1771,7 @@
         const t = POR_ID[id], k = CATS[t.c];
         return `
           <button class="guard${esCita(t) ? ' cita' : ''}" type="button" data-id="${t.id}" style="--c:${k.col};--i:${Math.min(i, 10)}">
-            <span class="meta">${espectro(t.c)}<span class="cat">${k.n}</span></span>
+            <span class="meta">${espectro(t.c)}<span class="cat">${t.ef ? 'En la historia · ' + t.anio : k.n}</span></span>
             <span class="g-t">${esCita(t) ? '«' + esc(t.t) + '»' : esc(t.t)}</span>
             ${t.a ? `<span class="autor">${esc(t.a)}</span>` : ''}
           </button>`;
@@ -1619,8 +1919,7 @@
     if (v === 'guardados') Guardados.render(true);
     if (v === 'hoy') {
       if (ajustePendiente) { ajustePendiente = false; ajustarTodas(); paralaje(); }
-      const t = tarjetaActiva && POR_ID[tarjetaActiva.dataset.id];
-      acento(t ? CATS[t.c].col : GLOW);
+      acento((tarjetaActiva && tarjetaActiva.dataset.col) || GLOW);
     } else if (v !== 'escala') acento(GLOW);
     Cielo.brillo(v === 'hoy' ? 1 : v === 'escala' ? 0.45 : 0.7);
   }
