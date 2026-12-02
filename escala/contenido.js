@@ -701,7 +701,7 @@ window.ESCALA_CONTENIDO = {
     { n: "Argentina, de norte a sur", s: 3.694e6, g: "planeta", txt: "Unos 3.700 km en el continente. La luz los recorre en poco más de una centésima de segundo." },
     { n: "La Tierra", s: 1.2742e7, g: "planeta", txt: "Toda la historia humana pasó sobre esta esfera." },
     { n: "Júpiter", s: 1.3982e8, g: "planeta", txt: "El planeta más grande del sistema solar. Adentro entrarían unas 1.300 Tierras." },
-    { n: "Distancia a la Luna", s: 3.844e8, g: "planeta", txt: "En promedio, entre las dos entran todos los demás planetas, uno al lado del otro." },
+    { n: "Distancia a la Luna", s: 3.844e8, g: "planeta", txt: "Todos los demás planetas, uno al lado del otro, casi entran entre las dos. Cuando la Luna está en su punto más lejano, entran." },
     { n: "El Sol", s: 1.3927e9, g: "planeta", txt: "Adentro entrarían alrededor de 1,3 millones de Tierras." },
     { n: "Distancia al Sol", s: 1.496e11, g: "planeta", txt: "La luz tarda 8 minutos y 20 segundos en recorrerla." },
     { n: "Hasta Neptuno", s: 4.5e12, g: "planeta", txt: "Hasta el último planeta, la luz del Sol tarda unas 4 horas. La Voyager 2 tardó 12 años en llegar." },

@@ -18,6 +18,10 @@ Igual que Notas, es una *web app instalable*: gratis, sin App Store y funciona s
 - **Escala**: zoom con el dedo desde la longitud de Planck hasta el universo observable, pasando por el ADN,
   vos, una cancha de fútbol, la Argentina, la Tierra y Andrómeda. Cada objeto se compara con vos
   («7,5 millones de veces vos»). *Recorrer todo* hace el viaje completo y se detiene en cada objeto.
+  Cada objeto tiene su propio dibujo animado (los quarks del protón, la hélice del ADN, la ballena,
+  la cancha con un partido, el globo terráqueo centrado en la Argentina, los planetas entre la Tierra y la Luna,
+  la Voyager 1, la Vía Láctea con «Estás acá») y una regla con lo que mide. Los dibujos están a escala entre sí:
+  al hacer zoom, la ballena entra en la cancha y el globo se abre justo sobre el mapa de la Argentina.
 - **Semanas**: tu vida en una grilla de semanas (necesita tu fecha de nacimiento; queda solo en el iPhone).
   Abajo, *Ahora mismo*: kilómetros recorridos alrededor del Sol, latidos, amaneceres y vueltas al Sol, en vivo.
 - **Diario**: una pregunta por día, tus respuestas con fecha, la racha y los últimos 7 días.
@@ -79,6 +83,7 @@ En el iPhone: abrila en **Safari** → **Compartir** → **Agregar a pantalla de
 | `index.html` | Estructura de las pantallas |
 | `estilos.css` | Diseño (oscuro, espacio profundo) |
 | `contenido.js` | Todas las tarjetas, preguntas y objetos de la escala |
+| `dibujos.js` | Los dibujos de cada objeto de la escala, hechos con código (sin imágenes) |
 | `app.js` | Lógica: tarjetas, escala, semanas, diario, guardados, perspectiva, imagen para compartir |
 | `sw.js` | Service worker: permite usarla sin internet (subí `CACHE` en cada cambio importante) |
 | `manifest.webmanifest` | Nombre, ícono y modo pantalla completa |

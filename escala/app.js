@@ -1198,6 +1198,7 @@
     const cv = $('#escala-cv');
     const x = cv.getContext('2d');
     const OBJ = C.escala.map((o) => Object.assign({}, o, { l: Math.log10(o.s) }));
+    const DIB = window.ESCALA_DIBUJOS || {};
     const MIN = Math.floor(OBJ[0].l) - 1;
     const MAX = Math.ceil(OBJ[OBJ.length - 1].l) + 1;
     const VOS = OBJ.find((o) => o.n === 'Vos').l;
@@ -1210,7 +1211,7 @@
     let vel = 0, tMov = 0, zona = { cy: 300, R: 100, arriba: 130, abajo: 500 };
 
     // Polvo que se acerca o se aleja con el zoom: da la sensación de viajar
-    const polvo = Array.from({ length: 120 }, () => ({ a: Math.random() * Math.PI * 2, r: 0, s: 0.5 + Math.random() * 1.1, v: Math.random() }));
+    const polvo = Array.from({ length: 80 }, () => ({ a: Math.random() * Math.PI * 2, r: 0, s: 0.5 + Math.random() * 1.1, v: Math.random() }));
     let polvoListo = false;
 
     rango.min = MIN; rango.max = MAX; rango.step = 0.01; rango.value = z;
@@ -1274,7 +1275,7 @@
       pedir();
     }
     function pedir() {
-      if (pend || !activa) return;
+      if (pend || !activa || enMarcha) return;
       pend = true;
       requestAnimationFrame(() => { pend = false; dibujar(); });
     }
@@ -1290,14 +1291,47 @@
       return { idx, dmin };
     }
 
-    function dibujar() {
+    // Cuánto se ve cada objeto según la distancia (en potencias de diez) a la escala actual.
+    // Lo que queda chico se apaga despacio; lo que se agranda se va rápido para dejar lugar.
+    const suave = (e0, e1, v) => { const k = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
+    const pesoDe = (d) => (d <= 0 ? 1 - suave(0.15, 1.0, -d) : 1 - suave(0.08, 0.38, d));
+    let maxVisto = 0;
+
+    // Regla con la medida del objeto: deja claro qué se está midiendo
+    function regla(cx, cy, r, [x1, y1, x2, y2], txt, col, a) {
+      const ax = cx + x1 * r, ay = cy + y1 * r, bx = cx + x2 * r, by = cy + y2 * r;
+      const L = Math.hypot(bx - ax, by - ay);
+      if (L < 28 || a <= 0.02) return;
+      const ux = (bx - ax) / L, uy = (by - ay) / L, nx = -uy, ny = ux, tk = 4.5;
+      x.lineCap = 'round';
+      x.strokeStyle = 'rgba(5,7,16,0.55)'; x.lineWidth = 3;
+      x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke();
+      x.strokeStyle = hexA(col, 0.8 * a); x.lineWidth = 1.2;
+      x.beginPath();
+      x.moveTo(ax + nx * tk, ay + ny * tk); x.lineTo(ax - nx * tk, ay - ny * tk);
+      x.moveTo(bx + nx * tk, by + ny * tk); x.lineTo(bx - nx * tk, by - ny * tk);
+      x.moveTo(ax, ay); x.lineTo(bx, by);
+      x.stroke();
+      x.lineCap = 'butt';
+      x.font = '500 10px "IBM Plex Mono", ui-monospace, monospace';
+      x.textBaseline = 'middle';
+      let tx, ty;
+      if (Math.abs(uy) > 0.7) { x.textAlign = 'left'; tx = (ax + bx) / 2 + 9; ty = (ay + by) / 2; }
+      else { x.textAlign = 'center'; tx = (ax + bx) / 2; ty = (ay + by) / 2 + 11; }
+      x.lineJoin = 'round'; x.lineWidth = 3; x.strokeStyle = `rgba(5,7,16,${(0.8 * a).toFixed(3)})`; x.strokeText(txt, tx, ty);
+      x.fillStyle = hexA(col, 0.95 * a); x.fillText(txt, tx, ty);
+      x.textBaseline = 'alphabetic';
+    }
+
+    function dibujar(ahora) {
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
       const cx = W / 2, cy = zona.cy, R = zona.R;
       const lim = Math.hypot(W, H) * 0.62;
-      const { idx, dmin } = cercano();
       const dz = z - zDibujado;
       zDibujado = z;
+      const t = menosMov ? 40 : (ahora || performance.now()) / 1000;
+      const calma = 1 - 0.6 * maxVisto;
 
       // Polvo: se escala igual que todo lo demás (10 elevado a la diferencia)
       if (!menosMov) {
@@ -1310,68 +1344,80 @@
           if (p.r < 4) p.r = lim * (0.55 + Math.random() * 0.45);
           else if (p.r > lim) p.r = 4 + Math.random() * 50;
           const c = Math.cos(p.a), s = Math.sin(p.a);
-          const a = 0.1 + 0.25 * p.v + rapidez * 0.55;
-          x.strokeStyle = `rgba(214,222,255,${a.toFixed(3)})`;
+          const al = (0.07 + 0.18 * p.v + rapidez * 0.3) * calma;
+          x.strokeStyle = `rgba(214,222,255,${al.toFixed(3)})`;
           x.lineWidth = p.s;
-          const r1 = Math.abs(r0 - p.r) > 0.5 && Math.abs(r0 - p.r) < 160 ? r0 : p.r + 0.01;
+          const dr = Math.abs(r0 - p.r);
+          const r1 = dr > 0.5 && dr < 160 ? p.r + Math.sign(r0 - p.r) * Math.min(dr, 70) : p.r + 0.01;
           x.beginPath(); x.moveTo(cx + c * r1, cy + s * r1); x.lineTo(cx + c * p.r, cy + s * p.r); x.stroke();
         }
+        x.lineCap = 'butt';
       }
 
-      // Regla: un anillo punteado por cada potencia de diez
+      // Regla de fondo: un anillo punteado por cada potencia de diez
       x.textAlign = 'center';
       x.setLineDash([2, 6]);
       x.lineWidth = 1;
+      const etq = 0.5 * (1 - suave(0.15, 0.6, maxVisto));
       for (let e = Math.ceil(z - 2.4); e <= Math.floor(z + 1.3); e++) {
         const r = R * Math.pow(10, e - z);
         if (r < 8 || r > lim * 1.6) continue;
-        x.strokeStyle = 'rgba(141,150,178,0.16)';
+        x.strokeStyle = `rgba(141,150,178,${(0.14 * calma).toFixed(3)})`;
         x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.stroke();
         const a = Math.PI * 0.25;
         const lx = cx + r * Math.cos(a), ly = cy + r * Math.sin(a);
-        if (lx < W - 30 && ly < zona.abajo) {
+        if (etq > 0.02 && lx < W - 30 && ly < zona.abajo) {
           x.font = '500 10px "IBM Plex Mono", ui-monospace, monospace';
-          x.fillStyle = 'rgba(141,150,178,0.55)';
+          x.fillStyle = `rgba(141,150,178,${etq.toFixed(3)})`;
           x.fillText(`10${sup(e)} m`, lx + 18, ly + 4);
         }
       }
       x.setLineDash([]);
 
-      // Objetos
-      OBJ.forEach((o, i) => {
+      // Objetos: del más grande al más chico. Uno grande que entra en escena tapa a los chicos.
+      const pesos = OBJ.map((o) => pesoDe(o.l - z));
+      let tapa = 0, visto = 0;
+      for (let i = OBJ.length - 1; i >= 0; i--) {
+        const o = OBJ[i];
+        const al = pesos[i] * (1 - tapa);
+        tapa = Math.max(tapa, pesos[i]);
+        if (al < 0.01) continue;
+        visto = Math.max(visto, al);
         const r = R * Math.pow(10, o.l - z);
-        if (r > lim * 1.7) return;
-        const col = COL[o.g];
-        const act = i === idx && dmin < 0.6;
-        const prox = Math.max(0, 1 - Math.abs(o.l - z) / 1.6);
-        if (r < 1.5) {
-          if (r > 0.01) { x.fillStyle = hexA(col, 0.55); x.beginPath(); x.arc(cx, cy, 1.4, 0, 6.2832); x.fill(); }
-          return;
-        }
-        if (act) {
-          const gr = x.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
-          gr.addColorStop(0, hexA(col, 0)); gr.addColorStop(0.75, hexA(col, 0.06)); gr.addColorStop(1, hexA(col, 0.2));
-          x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.fill();
-          x.save();
-          x.shadowColor = col; x.shadowBlur = 18;
-          x.strokeStyle = hexA(col, 0.95); x.lineWidth = 2.2;
-          x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.stroke();
-          x.restore();
+        const d = DIB[o.n];
+        x.save();
+        if (d) {
+          try { d.dib(x, { cx, cy, r, t, a: al, top: zona.arriba, bot: zona.abajo }); } catch (err) { /* un dibujo roto no frena la app */ }
         } else {
-          x.strokeStyle = hexA(col, 0.18 + 0.6 * prox);
-          x.lineWidth = 1.2;
+          const col = COL[o.g];
+          x.strokeStyle = hexA(col, 0.9 * al); x.lineWidth = 2;
           x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.stroke();
         }
-        if (r > 16 && cy - r - 22 > zona.arriba) {
-          x.font = `${act ? 600 : 500} ${act ? 13 : 11}px "IBM Plex Mono", ui-monospace, monospace`;
-          x.fillStyle = hexA(col, 0.35 + 0.65 * prox);
-          x.fillText(o.n, cx, cy - r - 10);
-        }
-      });
-      // Centro
-      const gc = x.createRadialGradient(cx, cy, 0, cx, cy, 9);
-      gc.addColorStop(0, 'rgba(255,246,230,0.95)'); gc.addColorStop(0.3, 'rgba(255,210,138,0.35)'); gc.addColorStop(1, 'rgba(255,210,138,0)');
-      x.fillStyle = gc; x.beginPath(); x.arc(cx, cy, 9, 0, 6.2832); x.fill();
+        x.restore();
+        if (d && d.regla && al > 0.55) regla(cx, cy, r, d.regla, medida(o.s), COL[o.g], (al - 0.55) / 0.45);
+      }
+      maxVisto = visto;
+
+      // Centro: se ve solo entre un objeto y otro
+      const ac = 1 - visto;
+      if (ac > 0.02) {
+        const gc = x.createRadialGradient(cx, cy, 0, cx, cy, 9);
+        gc.addColorStop(0, `rgba(255,246,230,${(0.95 * ac).toFixed(3)})`); gc.addColorStop(0.3, `rgba(255,210,138,${(0.35 * ac).toFixed(3)})`); gc.addColorStop(1, 'rgba(255,210,138,0)');
+        x.fillStyle = gc; x.beginPath(); x.arc(cx, cy, 9, 0, 6.2832); x.fill();
+      }
+    }
+
+    // Mientras la pestaña está a la vista, los dibujos se mueven solos
+    let enMarcha = false;
+    function bucle(ahora) {
+      if (!activa || menosMov) { enMarcha = false; return; }
+      dibujar(ahora);
+      requestAnimationFrame(bucle);
+    }
+    function arrancar() {
+      if (enMarcha || menosMov || !activa) return;
+      enMarcha = true;
+      requestAnimationFrame(bucle);
     }
 
     function hud() {
@@ -1561,7 +1607,7 @@
     window.addEventListener('resize', () => { if (activa) medir(); });
 
     return {
-      activar() { activa = true; cv.hidden = false; medir(); ultimoTitulo = ''; fijar(z); },
+      activar() { activa = true; cv.hidden = false; medir(); ultimoTitulo = ''; fijar(z); arrancar(); },
       pausar() { activa = false; cv.hidden = true; parar(); }
     };
   })();
