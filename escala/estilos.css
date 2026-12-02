@@ -844,6 +844,13 @@ textarea::placeholder { color: var(--faint); }
 .tab.pop svg { animation: tab-pop 0.6s var(--e-spring); }
 @keyframes tab-pop { 0% { transform: scale(0.7) translateY(2px); } 55% { transform: scale(1.14) translateY(-1px); } 100% { transform: none; } }
 
+/* Fundidos arriba (barra de estado) y abajo (pestañas) en las pantallas que se desplazan */
+.velo { position: fixed; left: 0; right: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
+.velo-arr { top: 0; height: calc(var(--sa-t) + 14px); background: linear-gradient(180deg, rgba(5, 7, 15, 0.94) 0%, rgba(5, 7, 15, 0.7) 55%, rgba(5, 7, 15, 0) 100%); }
+.velo-abj { bottom: 0; height: calc(var(--nav-space) + 22px); background: linear-gradient(0deg, rgba(5, 7, 15, 0.9) 0%, rgba(5, 7, 15, 0.62) 45%, rgba(5, 7, 15, 0) 100%); }
+body[data-vista="semanas"] .velo, body[data-vista="diario"] .velo, body[data-vista="guardados"] .velo { opacity: 1; }
+body.con-hoja .velo { opacity: 0; }
+
 /* Fondo que se aleja cuando se abre una hoja (como en iOS) */
 body.con-hoja .app { transform: scale(0.93) translateY(10px); opacity: 0.45; }
 body.con-hoja .tabs { transform: scale(0.93); opacity: 0; pointer-events: none; }
@@ -995,6 +1002,19 @@ body.con-hoja .tabs { transform: scale(0.93); opacity: 0; pointer-events: none; 
   transition: transform 0.6s var(--e-spring), opacity 0.3s ease;
 }
 .toast.ver { transform: none; opacity: 1; }
+.nueva-version {
+  position: fixed; z-index: 75; left: 0; right: 0; bottom: calc(var(--nav-space) + 10px);
+  width: max-content; max-width: calc(100% - 32px); margin: 0 auto;
+  display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 16px 0 14px;
+  border-radius: 999px; border: 1px solid rgba(255, 210, 138, 0.4);
+  background: rgba(22, 27, 52, 0.92); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  color: var(--mist); font: 500 13.5px/1 var(--f-body);
+  box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.7), 0 0 24px -8px rgba(255, 210, 138, 0.5);
+  transform: translateY(20px) scale(0.9); opacity: 0; transition: transform 0.6s var(--e-spring), opacity 0.3s;
+}
+.nueva-version.ver { transform: none; opacity: 1; }
+.nueva-version b { color: var(--glow); font-weight: 600; }
+.nueva-version i { width: 7px; height: 7px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 10px var(--glow); animation: latido 1.8s ease-in-out infinite; }
 .t-ico { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--acento); color: var(--void); box-shadow: 0 0 14px -2px var(--acento); }
 .t-ico svg { width: 15px; height: 15px; }
 

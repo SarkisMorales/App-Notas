@@ -1,6 +1,6 @@
 /* Escala · service worker: guarda la app en el iPhone para que funcione sin internet.
    Cambiá CACHE cada vez que publiques cambios importantes. */
-const CACHE = 'escala-v2';
+const CACHE = 'escala-v3';
 const FUENTES = 'escala-fuentes-v1';
 const ARCHIVOS = [
   './',

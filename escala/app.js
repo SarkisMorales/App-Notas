@@ -1037,7 +1037,7 @@
       const lAutor = t.a ? partir(x, t.a, W - 2 * M) : [];
       x.font = `500 44px ${sans}`;
       const lVos = partir(x, t.v, W - 2 * M);
-      const alto = (t.c === 'verificado' ? 130 : 0) + lTitulo.length * tam * 1.13 + (lAutor.length ? 70 + (lAutor.length - 1) * 44 : 0) + 118 + lVos.length * 62;
+      const alto = (t.c === 'verificado' ? 130 : 0) + (t.ef ? 170 : 0) + lTitulo.length * tam * 1.13 + (lAutor.length ? 70 + (lAutor.length - 1) * 44 : 0) + 118 + lVos.length * 62;
       const disponible = H - 360 - (y + 60);
       y += 60 + Math.max(0, (disponible - alto) * 0.42);
 
@@ -1053,6 +1053,16 @@
         x.fillText(txt, 24, 0);
         x.restore();
         y += 130;
+      }
+
+      // Efeméride: el año, grande
+      if (t.ef) {
+        x.save();
+        x.font = `400 150px ${serif}`; x.fillStyle = '#eef1fb';
+        x.shadowColor = k.col; x.shadowBlur = 46;
+        x.fillText(String(t.anio), M - 6, y + 128);
+        x.restore();
+        y += 170;
       }
 
       // Título o frase
@@ -1571,6 +1581,7 @@
       } else if (!nac.value) {
         estado.nacimiento = ''; guardar();
       } else {
+        nac.value = estado.nacimiento || '';
         aviso('Esa fecha todavía no llegó', 'info');
       }
       render(true);
@@ -2047,8 +2058,9 @@
       });
       let orden = 0;
       for (const grupo of semanas.values()) {
-        orden++;
+        // La primera semana queda en el centro; las siguientes se reparten alrededor
         const u = (0.5 + orden * 0.7548776662466927) % 1, v = (0.5 + orden * 0.5698402909980532) % 1;
+        orden++;
         const ccx = 30 + u * (W - 60), ccy = 26 + v * (H - 52);
         grupo.forEach((s, j) => {
           const r = azar(semilla(s.k + s.f + j));
@@ -2162,7 +2174,7 @@
     function render(animar) {
       dibujarCielo(animar);
       const ids = estado.guardadas.filter((id) => POR_ID[id]);
-      const hechas = estado.log.length;
+      const hechas = estado.log.filter((e) => POR_ID[e.id]).length;
       const cont = $('#guard-stats');
       cont.innerHTML = statsHTML([
         [ids.length, '', ids.length === 1 ? 'guardada' : 'guardadas', GLOW],
@@ -2414,7 +2426,17 @@
   })();
 
   // Funciona sin internet cuando está instalada (no aplica dentro de un visor)
+  // Cuando se publica una versión nueva, avisa y se actualiza con un toque
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !enMarco) {
-    try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) { /* nada */ }
+    try {
+      const yaHabia = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!yaHabia) return;
+        const b = $('#nueva-version');
+        b.hidden = false; reflow(b); b.classList.add('ver');
+      });
+    } catch (e) { /* nada */ }
   }
+  $('#nueva-version').addEventListener('click', () => { guardar(); location.reload(); });
 })();
