@@ -1184,6 +1184,7 @@
     let polvoListo = false;
 
     rango.min = MIN; rango.max = MAX; rango.step = 0.01; rango.value = z;
+    $('#esc-marca-vos').style.setProperty('--pos', ((VOS - MIN) / (MAX - MIN)).toFixed(4));
     chips.innerHTML = OBJ.map((o, i) => `<button class="esc-obj" type="button" data-i="${i}" style="--c:${COL[o.g]}" aria-pressed="false">${esc(o.n)}</button>`).join('');
     if (estado.escPista) $('#esc-pista').classList.add('oculta');
 
@@ -1209,6 +1210,24 @@
       if (m >= 1e-15) return `${sig(m * 1e15)} fm`;
       const e = Math.floor(Math.log10(m));
       return `${(m / Math.pow(10, e)).toFixed(1).replace('.', ',')} × 10${sup(e)} m`;
+    }
+
+    // «62», «7,5 millones de», «5,6 × 10¹⁵»
+    function cantidad(n) {
+      const dec = (v) => (v < 10 ? v.toFixed(1).replace('.', ',').replace(/,0$/, '') : fmt(Math.round(v)));
+      if (n < 1000) return dec(n);
+      if (n < 1e6) return fmt(Number(n.toPrecision(2)));
+      if (n < 1e9) { const v = dec(n / 1e6); return v === '1' ? '1 millón de' : `${v} millones de`; }
+      if (n < 1e12) return `${dec(n / 1e9)} mil millones de`;
+      if (n < 1e15) { const v = dec(n / 1e12); return v === '1' ? '1 billón de' : `${v} billones de`; }
+      const e = Math.floor(Math.log10(n));
+      return `${(n / Math.pow(10, e)).toFixed(1).replace('.', ',')} × 10${sup(e)}`;
+    }
+    // Todo comparado con vos
+    function vecesVos(s) {
+      const r = s / 1.7;
+      if (Math.abs(Math.log10(r)) < 0.02) return 'Esto sos vos';
+      return r > 1 ? `${cantidad(r)} veces vos` : `Vos sos ${cantidad(1 / r)} veces más grande`;
     }
 
     function medir() {
@@ -1332,11 +1351,15 @@
       const o = OBJ[idx];
       const primero = OBJ[0], ultimo = OBJ[OBJ.length - 1];
       let titulo, texto, grupo = GRUPO[o.g];
+      const rel = $('#esc-rel');
       if (dmin < 0.6) {
         $('#esc-med').innerHTML = supHTML('≈ ' + medida(o.s));
+        rel.innerHTML = supHTML(vecesVos(o.s));
+        rel.classList.add('ver');
         titulo = o.n; texto = o.txt;
       } else {
         $('#esc-med').innerHTML = supHTML('Escala: ' + medida(Math.pow(10, z)));
+        rel.classList.remove('ver');
         if (z < primero.l) {
           titulo = 'Más chico que todo';
           texto = 'Por debajo de la longitud de Planck, la física que conocemos ya no alcanza para describir nada.';
@@ -1403,6 +1426,39 @@
       };
       requestAnimationFrame(paso);
     }
+    // Recorrido completo: baja hasta lo más chico y sube parando en cada objeto
+    function viajar(destino, ms, id) {
+      return new Promise((res) => {
+        if (!ms) { fijar(destino); res(true); return; }
+        const desde = z, t0 = performance.now();
+        const paso = (ahora) => {
+          if (id !== animId) { res(false); return; }
+          const k = Math.min(1, (ahora - t0) / ms);
+          fijar(desde + (destino - desde) * (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2));
+          if (k < 1) requestAnimationFrame(paso); else res(true);
+        };
+        requestAnimationFrame(paso);
+      });
+    }
+    function esperar(ms, id) {
+      return new Promise((res) => {
+        const t0 = performance.now();
+        const paso = (ahora) => { if (id !== animId) res(false); else if (ahora - t0 >= ms) res(true); else requestAnimationFrame(paso); };
+        requestAnimationFrame(paso);
+      });
+    }
+    async function recorrer() {
+      const id = ++animId;
+      marcarTour(true);
+      ocultarPista();
+      for (let i = 0; i < OBJ.length; i++) {
+        const ms = menosMov ? 0 : Math.min(2600, 700 + Math.abs(OBJ[i].l - z) * 260);
+        if (!(await viajar(OBJ[i].l, ms, id))) return;
+        if (!(await esperar(i === OBJ.length - 1 ? 2600 : 2100, id))) return;
+      }
+      if (id === animId) marcarTour(false);
+    }
+
     // Al soltar el dedo, sigue un poco por inercia
     function inercia() {
       const id = ++animId;
@@ -1470,10 +1526,7 @@
     btnTour.addEventListener('click', () => {
       if (tour) { parar(); return; }
       parar();
-      marcarTour(true);
-      ocultarPista();
-      fijar(OBJ[1].l - 0.5);
-      irA(OBJ[OBJ.length - 1].l, menosMov ? 0 : 36000, true);
+      recorrer();
     });
     window.addEventListener('resize', () => { if (activa) medir(); });
 

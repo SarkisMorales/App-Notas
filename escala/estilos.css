@@ -635,6 +635,17 @@ textarea::placeholder { color: var(--faint); }
 .esc-exp sup, .esc-med sup { font-size: 0.5em; vertical-align: 0; position: relative; top: -0.9em; letter-spacing: 0; margin-left: 1px; }
 .esc-med sup { font-size: 0.72em; top: -0.5em; }
 .esc-med { margin: 8px 0 0; font: 500 13px/1 var(--f-mono); color: var(--acento); }
+.esc-rel { margin: 7px 0 0; min-height: 1em; font: 500 11.5px/1 var(--f-mono); letter-spacing: 0.02em; color: var(--dust); opacity: 0; transform: translateY(-3px); transition: opacity 0.35s, transform 0.5s var(--e-out); }
+.esc-rel.ver { opacity: 1; transform: none; }
+.esc-rel sup { font-size: 0.72em; position: relative; top: -0.5em; vertical-align: 0; }
+.esc-rango-caja { position: relative; pointer-events: auto; }
+.esc-marca-vos {
+  --pos: 0.5;
+  position: absolute; top: 3px; left: calc(13px + (100% - 26px) * var(--pos)); transform: translateX(-50%);
+  font: 600 8.5px/1 var(--f-mono); letter-spacing: 0.14em; text-transform: uppercase; color: #ffb44d; pointer-events: none;
+  text-shadow: 0 0 8px rgba(255, 180, 77, 0.6);
+}
+.esc-marca-vos::after { content: ""; position: absolute; left: 50%; top: 12px; width: 1.5px; height: 6px; margin-left: -0.75px; border-radius: 1px; background: currentColor; opacity: 0.8; }
 .esc-bottom {
   position: absolute; left: 0; right: 0; bottom: var(--nav-space);
   padding: 0 var(--gut-r) 0 var(--gut-l);

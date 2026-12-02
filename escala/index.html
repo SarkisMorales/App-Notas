@@ -71,6 +71,7 @@
         <span class="lbl">Escala del universo</span>
         <p class="esc-exp" id="esc-exp">10<sup>0</sup><small>m</small></p>
         <p class="esc-med" id="esc-med">≈ 1,7 m</p>
+        <p class="esc-rel" id="esc-rel" aria-live="polite"></p>
       </div>
       <div class="esc-bottom">
         <div class="esc-info" id="esc-info" aria-live="polite">
@@ -78,7 +79,10 @@
           <h2 id="esc-n">Vos</h2>
           <p id="esc-t"></p>
         </div>
-        <input type="range" id="esc-rango" aria-label="Cambiar de escala">
+        <div class="esc-rango-caja">
+          <input type="range" id="esc-rango" aria-label="Cambiar de escala">
+          <span class="esc-marca-vos" id="esc-marca-vos" aria-hidden="true">vos</span>
+        </div>
         <div class="esc-objs" id="esc-objs" role="toolbar" aria-label="Ir a un objeto"></div>
         <div class="esc-acc">
           <button class="accion" id="esc-tour" type="button" aria-pressed="false">
