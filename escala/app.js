@@ -11,6 +11,10 @@
   const menosMov = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const enMarco = (() => { try { return window.top !== window.self; } catch (e) { return true; } })();
+  // Dentro del visor de Claude, las descargas pasan por su permiso «downloads». En la app instalada no existe y queda en null.
+  const descargasP = (() => {
+    try { return window.claude && typeof window.claude.use === 'function' ? Promise.resolve(window.claude.use('downloads')).catch(() => null) : Promise.resolve(null); } catch (e) { return Promise.resolve(null); }
+  })();
   const reflow = (el) => void el.offsetWidth;
   const reanimar = (el, clase) => { if (!el) return; el.classList.remove(clase); reflow(el); el.classList.add(clase); };
   const GLOW = '#ffd28a';
@@ -90,6 +94,7 @@
     copiar: svg('<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>'),
     info: svg('<circle cx="12" cy="12" r="1" fill="currentColor"/><path d="M12 16v-4"/>', 'stroke-width="2.4"'),
     borrar: svg('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>', 'stroke-width="2.2"'),
+    bajar: svg('<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/>'),
     guardarLleno: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>'
   };
 
@@ -880,6 +885,7 @@
     const acc = b.dataset.acc;
     if (acc === 'share-nativo') return Compartir.nativo();
     if (acc === 'copiar') return Compartir.copiar(b);
+    if (acc === 'guardar-img') return Compartir.guardarImg();
     if (acc === 'arriba') { feed.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' }); return; }
     if (acc === 'ver-todo') { const chip = $('#filtros [data-f="todo"]'); if (chip) chip.click(); return; }
     if (acc === 'ir-cielo') { irA('guardados'); return; }
@@ -1116,6 +1122,7 @@
           <p class="comp-ayuda">Mantené apretada la imagen para guardarla en Fotos o mandarla.</p>
           <div class="botones">
             <button class="accion" type="button" data-acc="share-nativo" hidden>${ICON.compartir}<span>Compartir imagen</span></button>
+            <button class="accion" type="button" data-acc="guardar-img" hidden>${ICON.bajar}<span>Guardar imagen</span></button>
             <button class="accion" type="button" data-acc="copiar">${ICON.copiar}<span>Copiar texto</span></button>
           </div>
         </div>`, limpiar);
@@ -1130,7 +1137,8 @@
         caja.classList.remove('cargando');
         caja.innerHTML = `<img src="${url}" alt="Imagen para compartir: ${esc(t.t)}">`;
         const btn = $('[data-acc="share-nativo"]', Hoja.cont);
-        try { if (btn && navigator.canShare && navigator.canShare({ files: [archivo] })) btn.hidden = false; } catch (e) { /* sin compartir nativo */ }
+        try { if (btn && !enMarco && navigator.canShare && navigator.canShare({ files: [archivo] })) btn.hidden = false; } catch (e) { /* sin compartir nativo */ }
+        descargasP.then((d) => { const g = $('[data-acc="guardar-img"]', Hoja.cont); if (d && g && tarjeta === t) g.hidden = false; });
       } catch (e) {
         const caja = $('.comp-img', Hoja.cont);
         if (caja) { caja.classList.remove('cargando'); caja.innerHTML = '<p class="comp-ayuda">No se pudo armar la imagen. Podés copiar el texto.</p>'; }
@@ -1168,7 +1176,19 @@
       } catch (e) { mostrar(); }
     }
 
-    return { abrir, nativo, copiar };
+    async function guardarImg() {
+      const d = await descargasP;
+      if (!d || !archivo) return;
+      try {
+        const r = await d.save({ filename: archivo.name, data: archivo });
+        if (r && r.status === 'saved') aviso('Imagen guardada');
+      } catch (e) {
+        if (e && e.code === 'declined') return;
+        aviso(e && e.code === 'rate_limited' ? 'Esperá un momento y probá de nuevo' : 'No se pudo guardar la imagen', 'info');
+      }
+    }
+
+    return { abrir, nativo, copiar, guardarImg };
   })();
 
   /* =====================================================================
@@ -2157,6 +2177,18 @@
       }
       L.push(`${estado.log.length} acciones hechas · ${estado.diario.length} respuestas`);
       const nombre = `escala-mi-diario-${hoyISO()}.txt`;
+      const d = await descargasP;
+      if (d) {
+        try {
+          const r = await d.save({ filename: nombre, data: L.join('\n') });
+          if (r && r.status === 'saved') aviso('Diario descargado');
+        } catch (e) {
+          if (e && e.code === 'declined') return;
+          aviso(e && e.code === 'rate_limited' ? 'Esperá un momento y probá de nuevo' : 'No se pudo descargar desde esta vista', 'info');
+        }
+        return;
+      }
+      if (enMarco) { aviso('Desde esta vista no se puede descargar. En la app instalada, sí.', 'info'); return; }
       const blob = new Blob([L.join('\n')], { type: 'text/plain;charset=utf-8' });
       try {
         const file = new File([blob], nombre, { type: 'text/plain' });
