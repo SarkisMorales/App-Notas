@@ -617,6 +617,85 @@ textarea::placeholder { color: var(--faint); }
 .mini.confirmar { color: var(--no); border-color: var(--no); background: rgba(255, 111, 97, 0.08); }
 .vacio { margin: 0; padding: 18px; border-radius: 18px; border: 1px dashed var(--line-2); color: var(--dust); font-size: 15px; }
 
+/* Recuerdo y cápsula del tiempo */
+.recuerdo {
+  position: relative; padding: 16px 18px 17px; border-radius: 20px;
+  border: 1px solid color-mix(in srgb, #a790ff 32%, transparent);
+  background: radial-gradient(120% 120% at 0% 0%, rgba(167, 144, 255, 0.12), transparent 60%), rgba(255, 255, 255, 0.02);
+}
+.recuerdo .lbl { color: #c3b4ff; }
+.recuerdo .e-q { margin: 0 0 6px; font: italic 400 19px/1.3 var(--f-display); color: var(--star); text-wrap: balance; }
+.recuerdo .e-a { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mist); }
+.vista.entra .recuerdo { animation: subir 0.75s var(--e-out) 0.2s both; }
+
+.capsula {
+  display: flex; align-items: center; gap: 16px;
+  padding: 16px 16px 16px 14px; border-radius: 22px; border: 1px solid rgba(255, 210, 138, 0.22);
+  background: radial-gradient(120% 140% at 0% 50%, rgba(255, 210, 138, 0.1), transparent 60%), linear-gradient(160deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+}
+.capsula .sobre { flex: none; width: 76px; }
+.capsula .cap-txt { min-width: 0; }
+.capsula .lbl { color: var(--glow); }
+.cap-t { margin: 0; font: italic 500 20px/1.2 var(--f-display); color: var(--star); text-wrap: balance; }
+.cap-s { margin: 5px 0 0; font-size: 14px; line-height: 1.4; color: var(--mist); text-wrap: pretty; }
+.capsula .secundario { margin-top: 12px; height: 42px; padding: 0 16px; font-size: 14px; }
+.capsula .mini { margin-top: 10px; }
+.sobre-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sobre-svg .s-cuerpo { fill: rgba(255, 210, 138, 0.07); stroke: var(--glow); stroke-width: 1.6; }
+.sobre-svg .s-pliegue { fill: none; stroke: rgba(255, 210, 138, 0.45); stroke-width: 1.3; stroke-linecap: round; }
+.sobre-svg .s-solapa { fill: rgba(255, 210, 138, 0.06); stroke: var(--glow); stroke-width: 1.6; stroke-linejoin: round; transform-box: view-box; transform-origin: 40px 13px; }
+.sobre-svg .s-sello { opacity: 0; transform-box: view-box; transform-origin: 40px 38px; }
+.sobre-svg .s-cera { fill: #d9574a; filter: drop-shadow(0 0 6px rgba(217, 87, 74, 0.6)); }
+.sobre-svg .s-aro { fill: none; stroke: rgba(255, 226, 196, 0.65); stroke-width: 1.1; }
+.sobre-svg .s-pto { fill: rgba(255, 236, 214, 0.9); }
+.sellada .s-sello { opacity: 1; }
+.capsula.recien .sobre { animation: sobre-cae 0.8s var(--e-spring) both; }
+.capsula.recien .s-sello { animation: sello 0.6s var(--e-spring) 0.45s both; }
+@keyframes sobre-cae { from { opacity: 0; transform: translateY(-26px) rotate(-8deg) scale(0.9); } to { opacity: 1; transform: none; } }
+@keyframes sello { from { opacity: 0; transform: scale(2.2); } to { opacity: 1; transform: scale(1); } }
+
+.carta-nueva, .carta-abierta { display: flex; flex-direction: column; gap: 14px; }
+.carta-nueva .det-t { margin-bottom: 2px; }
+.carta-nueva textarea { min-height: 170px; font: italic 400 19px/1.5 var(--f-display); }
+.carta-nueva > .lbl { margin: 4px 0 -6px; }
+.segmentos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: var(--fill); border: 1px solid var(--line); }
+.segmentos button {
+  height: 40px; border: 0; border-radius: 12px; background: transparent; color: var(--dust);
+  font: 600 13.5px/1 var(--f-body); white-space: nowrap;
+  transition: background-color 0.3s, color 0.3s, box-shadow 0.3s, transform 0.45s var(--e-spring);
+}
+.segmentos button:active { transform: scale(0.94); transition-duration: 0.1s; }
+.segmentos button[aria-checked="true"] { background: rgba(255, 210, 138, 0.16); color: var(--star); box-shadow: inset 0 0 0 1px rgba(255, 210, 138, 0.45), 0 0 18px -6px rgba(255, 210, 138, 0.6); }
+.carta-nueva .primario { align-self: stretch; }
+
+.carta-abierta { align-items: center; text-align: center; padding-top: 6px; }
+.carta-abierta .sobre { width: 110px; }
+.carta-abierta .sobre .s-sello { opacity: 1; animation: sello-rompe 0.55s ease-in 0.35s both; }
+.carta-abierta .sobre .s-solapa { animation: solapa 0.9s var(--e-io) 0.7s both; }
+@keyframes sello-rompe { to { opacity: 0; transform: scale(1.6) rotate(25deg); } }
+@keyframes solapa { to { transform: scaleY(-1); } }
+.carta-cuando { margin: -6px 0 0; color: var(--dust); font-size: 14px; }
+.carta-papel {
+  align-self: stretch; text-align: left;
+  padding: 22px 20px; border-radius: 18px;
+  background: linear-gradient(170deg, rgba(255, 236, 206, 0.1), rgba(255, 210, 138, 0.04));
+  border: 1px solid rgba(255, 210, 138, 0.28);
+  box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  animation: carta-sube 0.9s var(--e-out) 1.2s both;
+}
+.carta-papel p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: italic 400 20px/1.5 var(--f-display); color: var(--star); }
+@keyframes carta-sube { from { opacity: 0; transform: translateY(26px) scale(0.97); filter: blur(4px); } to { opacity: 1; transform: none; filter: blur(0); } }
+.carta-abierta .primario { align-self: stretch; }
+.entrada.carta { border-color: rgba(255, 210, 138, 0.3); background: radial-gradient(120% 120% at 100% 0%, rgba(255, 210, 138, 0.08), transparent 60%), linear-gradient(160deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015)); }
+.entrada.carta .lbl { color: var(--glow); }
+
+/* Punto en la pestaña: la racha está por cortarse o hay una carta para abrir */
+.tab.con-aviso::after {
+  content: ""; position: absolute; top: 9px; left: calc(50% + 8px); width: 7px; height: 7px; border-radius: 50%;
+  background: var(--glow); box-shadow: 0 0 0 2px rgba(14, 18, 38, 0.9), 0 0 10px var(--glow);
+  animation: latido 2s ease-in-out infinite;
+}
+
 /* Guardados */
 .guard-lista { display: flex; flex-direction: column; gap: 10px; }
 .guard {
@@ -773,6 +852,7 @@ body.con-hoja .tabs { transform: scale(0.93); opacity: 0; pointer-events: none; 
 }
 .hoja-fondo.abierto .hoja { transform: translate3d(0, var(--arrastre, 0px), 0); }
 .hoja.arrastrando { transition: none; }
+.hoja:focus, .hoja:focus-visible { outline: none; }
 .hoja-cab { position: sticky; top: -8px; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 10px 0 12px; background: linear-gradient(180deg, #141b36 75%, rgba(20, 27, 54, 0)); touch-action: none; }
 .hoja-cab .asa { position: absolute; left: 50%; top: 6px; margin-left: -20px; width: 40px; height: 5px; border-radius: 3px; background: rgba(190, 202, 255, 0.28); }
 .hoja-cerrar { margin-left: auto; height: 34px; padding: 0 15px; border-radius: 999px; border: 1px solid var(--line); background: var(--fill); color: var(--mist); font: 600 13px/1 var(--f-body); }

@@ -18,7 +18,7 @@
   /* ---------- Guardado local (solo en este dispositivo) ---------- */
   const CLAVE = 'escala.v1';
   const estado = Object.assign(
-    { guardadas: [], hechas: {}, diario: [], nacimiento: '', anios: 80, vioIntro: false, pregunta: null, borrador: null, escPista: false },
+    { guardadas: [], hechas: {}, diario: [], nacimiento: '', anios: 80, vioIntro: false, pregunta: null, borrador: null, escPista: false, cartaBorrador: '' },
     leer()
   );
   if (!Array.isArray(estado.guardadas)) estado.guardadas = [];
@@ -342,7 +342,7 @@
       fondo.classList.add('abierto');
       document.body.classList.add('con-hoja');
       fondoInerte(true);
-      btnCerrar.focus({ preventScroll: true });
+      panel.focus({ preventScroll: true });
     }
     function cerrar() {
       if (fondo.hidden || !fondo.classList.contains('abierto')) return;
@@ -1722,6 +1722,168 @@
       return n;
     }
 
+    /* ---------- Cápsula del tiempo: cartas a tu yo del futuro ---------- */
+    const SOBRE = `<svg class="sobre-svg" viewBox="0 0 80 60" aria-hidden="true">
+        <rect class="s-cuerpo" x="4" y="12" width="72" height="44" rx="6"/>
+        <path class="s-pliegue" d="M7 53l27-19M73 53L46 34"/>
+        <path class="s-solapa" d="M5 14l35 25 35-25"/>
+        <g class="s-sello"><circle class="s-cera" cx="40" cy="38" r="8.5"/><circle class="s-aro" cx="40" cy="38" r="4.6"/><circle class="s-pto" cx="40" cy="38" r="1.5"/></g>
+      </svg>`;
+    const PLAZOS = [['1 semana', 7, 0], ['1 mes', 0, 1], ['6 meses', 0, 6], ['1 año', 0, 12]];
+    let plazo = 1, tCarta = 0;
+    const conAnio = (d) => d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(',', '');
+    function fechaPlazo(i) {
+      const [, dd, mm] = PLAZOS[i];
+      const f = new Date(); f.setHours(12, 0, 0, 0);
+      if (dd) f.setDate(f.getDate() + dd);
+      if (mm) {
+        const dia = f.getDate();
+        f.setDate(1); f.setMonth(f.getMonth() + mm);
+        f.setDate(Math.min(dia, new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate()));
+      }
+      return f;
+    }
+    function tiempoTxt(n) {
+      if (n < 1) return 'hoy mismo';
+      if (n < 28) return `${n} ${n === 1 ? 'día' : 'días'}`;
+      if (n < 350) { const m = Math.max(1, Math.round(n / 30.44)); return `${m} ${m === 1 ? 'mes' : 'meses'}`; }
+      const a = Math.max(1, Math.round(n / 365.25)); return `${a} ${a === 1 ? 'año' : 'años'}`;
+    }
+    const pendientes = () => estado.cartas.filter((c) => !c.abierta).sort((a, b) => (a.abre < b.abre ? -1 : 1));
+
+    function renderCapsula(recien) {
+      const cont = $('#capsula');
+      const sel = pendientes();
+      if (sel.length) {
+        const c = sel[0];
+        const faltan = Math.max(0, numDia(deISO(c.abre)) - numDia(new Date()));
+        const escrita = numDia(new Date()) - numDia(deISO(c.escrita));
+        cont.className = 'capsula sellada' + (recien ? ' recien' : '');
+        cont.innerHTML = `
+          <div class="sobre">${SOBRE}</div>
+          <div class="cap-txt">
+            <span class="lbl">Carta sellada${sel.length > 1 ? ` · ${sel.length} en camino` : ''}</span>
+            <p class="cap-t">Se abre el ${esc(conAnio(deISO(c.abre)))}</p>
+            <p class="cap-s">${faltan ? `Faltan ${fmt(faltan)} ${faltan === 1 ? 'día' : 'días'}` : 'Se abre hoy'}. La escribiste ${escrita <= 0 ? 'hoy' : escrita === 1 ? 'ayer' : `hace ${tiempoTxt(escrita)}`}.</p>
+            <button class="mini" type="button" data-carta="nueva">Escribir otra</button>
+          </div>`;
+      } else {
+        cont.className = 'capsula';
+        cont.innerHTML = `
+          <div class="sobre">${SOBRE}</div>
+          <div class="cap-txt">
+            <span class="lbl">Cápsula del tiempo</span>
+            <p class="cap-t">Escribile a tu yo del futuro</p>
+            <p class="cap-s">La carta se sella y no la podés leer hasta la fecha que elijas. Ese día se abre sola.</p>
+            <button class="secundario" type="button" data-carta="nueva">Escribir una carta</button>
+          </div>`;
+      }
+    }
+
+    function escribirCarta() {
+      Hoja.abrir(`
+        <div class="carta-nueva">
+          <span class="lbl">Carta a tu yo del futuro</span>
+          <h3 class="det-t">¿Qué querés que sepa la persona que vas a ser?</h3>
+          <textarea id="carta-txt" name="carta" rows="7" placeholder="Hola. Hoy estoy…" aria-label="Tu carta"></textarea>
+          <span class="lbl">Se abre en</span>
+          <div class="segmentos" role="radiogroup" aria-label="Se abre en">
+            ${PLAZOS.map(([n], i) => `<button type="button" role="radio" aria-checked="${i === plazo}" data-plazo="${i}">${n}</button>`).join('')}
+          </div>
+          <p class="comp-ayuda" id="carta-fecha"></p>
+          <button class="primario" type="button" id="carta-sellar"><span>Sellar carta</span></button>
+        </div>`);
+      const t = $('#carta-txt');
+      if (t && estado.cartaBorrador) t.value = estado.cartaBorrador;
+      ponerPlazo(plazo);
+    }
+    function ponerPlazo(i) {
+      plazo = i;
+      $$('[data-plazo]', Hoja.cont).forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.plazo) === i)));
+      const f = $('#carta-fecha');
+      if (f) f.textContent = `Se va a abrir el ${conAnio(fechaPlazo(i))}.`;
+    }
+    function sellar() {
+      const t = $('#carta-txt');
+      const txt = t ? t.value.trim() : '';
+      if (!txt) { aviso('Escribí aunque sea una línea', 'info'); if (t) t.focus(); return; }
+      const abre = fechaPlazo(plazo);
+      estado.cartas.push({ id: Date.now().toString(36), escrita: hoyISO(), abre: isoDe(abre), texto: txt, abierta: null });
+      estado.cartaBorrador = '';
+      guardar();
+      Hoja.cerrar();
+      vibrar();
+      setTimeout(() => {
+        renderCapsula(true);
+        setTimeout(() => chispas($('#capsula .sobre'), GLOW), menosMov ? 0 : 420);
+        aviso(`Carta sellada. Se abre el ${conAnio(abre).replace(/^\S+ /, '')}`);
+      }, menosMov ? 0 : 420);
+    }
+    Hoja.cont.addEventListener('click', (e) => {
+      const p = e.target.closest('[data-plazo]');
+      if (p) { ponerPlazo(Number(p.dataset.plazo)); return; }
+      if (e.target.closest('#carta-sellar')) sellar();
+    });
+    Hoja.cont.addEventListener('input', (e) => {
+      if (e.target.id !== 'carta-txt') return;
+      estado.cartaBorrador = e.target.value;
+      clearTimeout(tCarta);
+      tCarta = setTimeout(guardar, 500);
+    });
+
+    // El día que llega la fecha, la carta se abre sola
+    function abrirCarta(c) {
+      c.abierta = hoyISO();
+      guardar();
+      const n = numDia(new Date()) - numDia(deISO(c.escrita));
+      Hoja.abrir(`
+        <div class="carta-abierta">
+          <div class="sobre abriendo">${SOBRE}</div>
+          <span class="lbl">Una carta de tu yo del pasado</span>
+          <p class="carta-cuando">La escribiste el ${esc(conAnio(deISO(c.escrita)))}, hace ${tiempoTxt(n)}.</p>
+          <div class="carta-papel"><p>${esc(c.texto)}</p></div>
+          <p class="comp-ayuda">Queda guardada en tu Diario.</p>
+          <button class="primario" type="button" data-acc="cerrar-hoja"><span>Cerrar</span></button>
+        </div>`, () => { if (vistaActual === 'diario') render(); avisoDiario(); setTimeout(revisarCartas, 700); });
+      vibrar();
+      avisoDiario();
+    }
+    function revisarCartas() {
+      if (Hoja.abierta() || Persp.abierta()) return;
+      const hoy = hoyISO();
+      const c = pendientes().find((x) => x.abre <= hoy);
+      if (c) abrirCarta(c);
+    }
+
+    // Un punto en la pestaña cuando la racha está por cortarse o hay una carta para abrir
+    function avisoDiario() {
+      const hoy = hoyISO();
+      const ayer = new Date(); ayer.setDate(ayer.getDate() - 1);
+      const fechas = new Set(estado.diario.map((e) => e.fecha));
+      const riesgo = !fechas.has(hoy) && fechas.has(isoDe(ayer));
+      const carta = estado.cartas.some((c) => !c.abierta && c.abre <= hoy);
+      $('.tab[data-v="diario"]').classList.toggle('con-aviso', riesgo || carta);
+    }
+
+    // Un recuerdo: lo que escribiste hace un año, un mes o una semana (o algún día viejo)
+    function recuerdo() {
+      const hoy = new Date();
+      const por = new Map(estado.diario.map((e) => [e.fecha, e]));
+      const atras = (meses, dias) => {
+        const d = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+        if (dias) d.setDate(d.getDate() - dias);
+        if (meses) { const dia = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - meses); d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+        return isoDe(d);
+      };
+      for (const [iso, txt] of [[atras(12, 0), 'Hace un año'], [atras(1, 0), 'Hace un mes'], [atras(0, 7), 'Hace una semana']]) {
+        if (por.has(iso)) return { e: por.get(iso), txt };
+      }
+      const viejas = estado.diario.filter((e) => numDia(hoy) - numDia(deISO(e.fecha)) >= 14);
+      if (!viejas.length) return null;
+      const e = viejas[Math.floor(azar(semilla('recuerdo-' + hoyISO()))() * viejas.length)];
+      return { e, txt: `Hace ${tiempoTxt(numDia(hoy) - numDia(deISO(e.fecha)))}` };
+    }
+
     function semana(nuevo) {
       const fechas = new Set(estado.diario.map((e) => e.fecha));
       const hoy = hoyISO();
@@ -1754,17 +1916,31 @@
           ? `Racha: <b>1 día</b>. Volvé mañana y suman dos · ${total} ${total === 1 ? 'respuesta' : 'respuestas'} en total`
           : 'Respondé hoy y empezá tu racha.';
       semana(nuevo);
-      const lista = estado.diario.slice().sort((a, c) => (a.fecha < c.fecha ? 1 : -1));
+      const rec = recuerdo();
+      const rc = $('#recuerdo');
+      rc.hidden = !rec;
+      if (rec) rc.innerHTML = `<span class="lbl">Un recuerdo · ${esc(rec.txt)}</span><p class="e-q">${esc(rec.e.q)}</p><p class="e-a">${esc(rec.e.a)}</p>`;
+      renderCapsula(false);
+      const lista = estado.diario.map((e) => ({ fecha: e.fecha, e }))
+        .concat(estado.cartas.filter((c) => c.abierta).map((c) => ({ fecha: c.abierta, c })))
+        .sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : a.c ? -1 : 1));
       $('#entradas').innerHTML = lista.length
-        ? lista.map((e, i) => `
+        ? lista.map(({ e, c }, i) => (c ? `
+          <article class="entrada carta" style="--i:${Math.min(i, 8)}">
+            <span class="lbl">Carta de tu yo del pasado · abierta el ${esc(fechaLarga(deISO(c.abierta)).toLowerCase())}</span>
+            <p class="e-q">Escrita el ${esc(conAnio(deISO(c.escrita)))}</p>
+            <p class="e-a">${esc(c.texto)}</p>
+            <button class="mini" type="button" data-borrar="c:${esc(c.id)}">Borrar</button>
+          </article>` : `
           <article class="entrada" style="--i:${Math.min(i, 8)}">
             <span class="lbl">${esc(fechaLarga(deISO(e.fecha)))}</span>
             <p class="e-q">${esc(e.q)}</p>
             <p class="e-a">${esc(e.a)}</p>
-            <button class="mini" type="button" data-borrar="${e.fecha}">Borrar</button>
-          </article>`).join('')
+            <button class="mini" type="button" data-borrar="d:${e.fecha}">Borrar</button>
+          </article>`)).join('')
         : '<p class="vacio">Tus respuestas van a quedar acá, con su fecha. Con el tiempo se arma tu diario.</p>';
       confirmar = null;
+      avisoDiario();
     }
 
     // Lo que escribís no se pierde si cambiás de pestaña o cerrás la app
@@ -1805,6 +1981,7 @@
       render();
       if (!menosMov) reanimar($('#pregunta'), 'cambia');
     });
+    $('#capsula').addEventListener('click', (e) => { if (e.target.closest('[data-carta="nueva"]')) escribirCarta(); });
     $('#entradas').addEventListener('click', (e) => {
       const b = e.target.closest('[data-borrar]');
       if (!b) return;
@@ -1816,12 +1993,16 @@
         return;
       }
       confirmar = null;
-      const fecha = b.dataset.borrar;
+      const [tipo, clave] = [b.dataset.borrar.slice(0, 1), b.dataset.borrar.slice(2)];
       const art = b.closest('.entrada');
-      const fin = () => { estado.diario = estado.diario.filter((x) => x.fecha !== fecha); guardar(); render(); aviso('Respuesta borrada', 'borrar'); };
+      const fin = () => {
+        if (tipo === 'c') estado.cartas = estado.cartas.filter((x) => x.id !== clave);
+        else estado.diario = estado.diario.filter((x) => x.fecha !== clave);
+        guardar(); render(); aviso(tipo === 'c' ? 'Carta borrada' : 'Respuesta borrada', 'borrar');
+      };
       if (art && !menosMov) { art.classList.add('sale'); setTimeout(fin, 300); } else fin();
     });
-    return { render };
+    return { render, revisarCartas, avisoDiario };
   })();
 
   /* =====================================================================
@@ -2048,6 +2229,8 @@
     renderFeed();
     if (vistaActual === 'diario') Diario.render();
     if (vistaActual === 'semanas') Semanas.render(false);
+    Diario.avisoDiario();
+    Diario.revisarCartas();
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarDia(); });
   setInterval(revisarDia, 60000);
@@ -2062,6 +2245,7 @@
   renderFiltros();
   renderFeed();
   mostrar(location.hash.slice(1) || 'hoy');
+  Diario.avisoDiario();
   // Las tarjetas se miden solo cuando Hoy está a la vista; si no, quedan pendientes
   function reajustar() {
     if (vistaActual === 'hoy') { ajustarTodas(); paralaje(); } else ajustePendiente = true;
@@ -2074,7 +2258,7 @@
     const sp = $('#splash');
     let visto = false;
     try { visto = sessionStorage.getItem('escala.splash') === '1'; sessionStorage.setItem('escala.splash', '1'); } catch (e) { /* nada */ }
-    if (menosMov || visto) { sp.remove(); document.body.classList.add('listo'); return; }
+    if (menosMov || visto) { sp.remove(); document.body.classList.add('listo'); setTimeout(Diario.revisarCartas, 900); return; }
     $('#sp-marca').innerHTML = Array.from('Escala').map((ch, i) => `<span style="animation-delay:${430 + i * 55}ms">${ch}</span>`).join('');
     let hecho = false;
     const fin = () => {
@@ -2083,6 +2267,7 @@
       sp.classList.add('fuera');
       document.body.classList.add('listo');
       setTimeout(() => sp.remove(), 900);
+      setTimeout(Diario.revisarCartas, 1300);
     };
     setTimeout(fin, 1650);
     sp.addEventListener('pointerdown', fin);
