@@ -183,6 +183,14 @@
           <span class="lbl">Tu colección</span>
           <h2>Guardados</h2>
         </header>
+        <div class="mi-cielo" id="mi-cielo">
+          <canvas id="mi-cielo-cv" aria-hidden="true"></canvas>
+          <span class="mi-cielo-pulso" id="mi-cielo-pulso" aria-hidden="true"></span>
+          <div class="mi-cielo-txt">
+            <p class="mi-cielo-n" id="mi-cielo-n"></p>
+            <p class="mi-cielo-s" id="mi-cielo-s"></p>
+          </div>
+        </div>
         <div class="stats" id="guard-stats"></div>
         <div class="guard-lista" id="guard-lista"></div>
         <aside class="nota-casa" id="instalar" hidden>
@@ -196,6 +204,7 @@
         <aside class="nota-casa">
           <h3>Tus datos</h3>
           <p>Lo que guardás, tu diario y tu fecha de nacimiento quedan solo en este dispositivo. No se suben a ningún lado.</p>
+          <button class="secundario" id="exportar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>Descargar mi diario</button>
         </aside>
       </div>
     </section>

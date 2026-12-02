@@ -2013,16 +2013,156 @@
     const VACIO = `
       <div class="vacio-guard">
         <svg viewBox="0 0 150 96" aria-hidden="true">
-          <path class="ln" d="M12 70 L44 40 L78 52 L104 18 L138 34 M78 52 L96 82"/>
-          <circle cx="12" cy="70" r="2.2"/><circle cx="44" cy="40" r="2.8"/><circle cx="78" cy="52" r="2.2"/>
-          <circle cx="104" cy="18" r="3.2"/><circle cx="138" cy="34" r="2"/><circle cx="96" cy="82" r="2.4"/>
+          <path class="marca" d="M61 14h28v64l-14-10.5L61 78z"/>
+          <circle cx="30" cy="30" r="2.2"/><circle cx="118" cy="22" r="2.8"/><circle cx="126" cy="66" r="1.9"/><circle cx="24" cy="70" r="2.4"/><circle cx="104" cy="86" r="1.6"/>
         </svg>
-        <p>Tocá <b>Guardar</b> en una tarjeta y va a quedar acá, como una constelación tuya, para releerla cuando la necesites.</p>
+        <p>Tocá <b>Guardar</b> en una tarjeta, o tocala dos veces, y va a quedar acá para releerla cuando la necesites.</p>
         <button class="secundario" type="button" data-ir-hoy>Ver tarjetas de hoy</button>
       </div>`;
+    /* ---------- Tu cielo: cada acción, respuesta y carta abierta es una estrella ---------- */
+    const cv = $('#mi-cielo-cv'), cx = cv.getContext('2d'), pulso = $('#mi-cielo-pulso');
+    let animCielo = 0;
+    const FONDO = (() => { const r = azar(1977); return Array.from({ length: 70 }, () => ({ x: r(), y: r(), a: 0.08 + r() * 0.3, t: 0.3 + r() * 0.7 })); })();
+    function estrellas() {
+      const arr = [];
+      for (const e of estado.log) { const t = POR_ID[e.id]; if (t) arr.push({ f: e.f, k: 'h' + e.id, col: CATS[t.c].col }); }
+      for (const d of estado.diario) arr.push({ f: d.fecha, k: 'd', col: GLOW });
+      for (const c of estado.cartas) if (c.abierta) arr.push({ f: c.abierta, k: 'c' + c.id, col: '#cfe0ff' });
+      return arr.sort((a, b) => (a.f < b.f ? -1 : a.f > b.f ? 1 : 0));
+    }
+    function dibujarCielo(animar) {
+      const lista = estrellas();
+      const W = cv.parentElement.clientWidth || 320;
+      const H = Math.round(Math.max(190, Math.min(260, W * 0.58)));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + 'px';
+      // Cada semana es una constelación; los centros se reparten parejo por el cielo (secuencia R2)
+      const n0 = lista.length ? numDia(deISO(lista[0].f)) : 0;
+      const semanas = new Map();
+      lista.forEach((s, i) => {
+        s.i = i;
+        const w = Math.floor((numDia(deISO(s.f)) - n0) / 7);
+        if (!semanas.has(w)) semanas.set(w, []);
+        semanas.get(w).push(s);
+      });
+      let orden = 0;
+      for (const grupo of semanas.values()) {
+        orden++;
+        const u = (0.5 + orden * 0.7548776662466927) % 1, v = (0.5 + orden * 0.5698402909980532) % 1;
+        const ccx = 30 + u * (W - 60), ccy = 26 + v * (H - 52);
+        grupo.forEach((s, j) => {
+          const r = azar(semilla(s.k + s.f + j));
+          const ang = r() * Math.PI * 2, rad = j === 0 ? 0 : 14 + j * 6 + r() * 10;
+          s.x = Math.max(12, Math.min(W - 12, ccx + Math.cos(ang) * rad));
+          s.y = Math.max(12, Math.min(H - 12, ccy + Math.sin(ang) * rad * 0.8));
+          s.tam = 1.3 + r() * 1.1;
+        });
+      }
+      const pintar = (k) => {
+        cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        cx.clearRect(0, 0, W, H);
+        cx.fillStyle = '#eef1fb';
+        for (const f of FONDO) { cx.globalAlpha = f.a; cx.beginPath(); cx.arc(f.x * W, f.y * H, 0.6 * f.t + 0.25, 0, 6.2832); cx.fill(); }
+        cx.globalAlpha = 1;
+        const visibles = lista.length * k;
+        if (!lista.length) {
+          // Cielo vacío: una constelación de muestra, apenas marcada
+          const P = [[0.16, 0.66], [0.3, 0.42], [0.47, 0.52], [0.6, 0.26], [0.8, 0.36], [0.55, 0.78]];
+          cx.setLineDash([3, 5]); cx.strokeStyle = 'rgba(190,202,255,0.22)'; cx.lineWidth = 1;
+          cx.beginPath(); P.slice(0, 5).forEach(([px, py], i) => (i ? cx.lineTo(px * W, py * H) : cx.moveTo(px * W, py * H))); cx.moveTo(P[2][0] * W, P[2][1] * H); cx.lineTo(P[5][0] * W, P[5][1] * H); cx.stroke();
+          cx.setLineDash([]);
+          for (const [px, py] of P) { cx.globalAlpha = 0.35; cx.beginPath(); cx.arc(px * W, py * H, 2, 0, 6.2832); cx.fill(); }
+          cx.globalAlpha = 1;
+          return;
+        }
+        cx.lineWidth = 1;
+        for (const grupo of semanas.values()) {
+          for (let j = 1; j < grupo.length; j++) {
+            const a = grupo[j - 1], b = grupo[j];
+            const kk = Math.max(0, Math.min(1, visibles - b.i));
+            if (kk <= 0) continue;
+            cx.strokeStyle = `rgba(214,222,255,${(0.24 * kk).toFixed(3)})`;
+            cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(a.x + (b.x - a.x) * kk, a.y + (b.y - a.y) * kk); cx.stroke();
+          }
+        }
+        for (const s of lista) {
+          const kk = Math.max(0, Math.min(1, visibles - s.i));
+          if (kk <= 0) continue;
+          const g = cx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.tam * 7);
+          g.addColorStop(0, hexA(s.col, 0.55 * kk)); g.addColorStop(1, hexA(s.col, 0));
+          cx.fillStyle = g; cx.beginPath(); cx.arc(s.x, s.y, s.tam * 7, 0, 6.2832); cx.fill();
+          cx.fillStyle = `rgba(255,252,244,${kk.toFixed(3)})`;
+          cx.beginPath(); cx.arc(s.x, s.y, s.tam * (0.6 + 0.4 * kk), 0, 6.2832); cx.fill();
+        }
+      };
+      const ultima = lista[lista.length - 1];
+      const marcar = () => {
+        if (!ultima) { pulso.classList.remove('ver'); return; }
+        pulso.style.left = ultima.x + 'px'; pulso.style.top = ultima.y + 'px';
+        pulso.style.setProperty('--c', ultima.col);
+        pulso.classList.add('ver');
+      };
+      const id = ++animCielo;
+      pulso.classList.remove('ver');
+      if (!animar || menosMov || !lista.length) { pintar(1); marcar(); }
+      else {
+        const t0 = performance.now(), dur = Math.min(1800, 400 + lista.length * 70);
+        const cuadro = (ahora) => {
+          if (id !== animCielo) return;
+          const k = Math.min(1, (ahora - t0) / dur);
+          pintar(easeOut3(k));
+          if (k < 1) requestAnimationFrame(cuadro); else marcar();
+        };
+        requestAnimationFrame(cuadro);
+      }
+      const n = lista.length;
+      $('#mi-cielo-n').innerHTML = n ? `<b>${fmt(n)}</b> ${n === 1 ? 'estrella' : 'estrellas'} en tu cielo` : 'Tu cielo está por empezar';
+      $('#mi-cielo-s').textContent = n
+        ? 'Cada «Lo hice», cada respuesta del diario y cada carta abierta enciende una. Las de una misma semana forman una constelación.'
+        : 'Cada «Lo hice» y cada respuesta del diario va a encender una estrella acá.';
+    }
+    let tResCielo = 0;
+    window.addEventListener('resize', () => { clearTimeout(tResCielo); tResCielo = setTimeout(() => { if (vistaActual === 'guardados') dibujarCielo(false); }, 150); });
+
+    /* ---------- Descargar el diario (por si cambiás de teléfono) ---------- */
+    async function exportar() {
+      const g = estado.guardadas.filter((id) => POR_ID[id]);
+      if (!estado.diario.length && !estado.cartas.length && !g.length) { aviso('Todavía no hay nada para descargar', 'info'); return; }
+      const largo = (iso) => `${fechaLarga(deISO(iso))} de ${iso.slice(0, 4)}`;
+      const L = ['ESCALA · MI DIARIO', `Descargado el ${largo(hoyISO()).toLowerCase()}`, ''];
+      const ent = estado.diario.slice().sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+      if (ent.length) { L.push('RESPUESTAS', ''); for (const e of ent) L.push(`— ${largo(e.fecha)}`, e.q, e.a, ''); }
+      const abiertas = estado.cartas.filter((c) => c.abierta), selladas = estado.cartas.filter((c) => !c.abierta);
+      if (abiertas.length || selladas.length) {
+        L.push('CARTAS A MI YO DEL FUTURO', '');
+        for (const c of abiertas) L.push(`— Escrita el ${largo(c.escrita).toLowerCase()} · abierta el ${largo(c.abierta).toLowerCase()}`, c.texto, '');
+        if (selladas.length) L.push(`(${selladas.length === 1 ? 'Hay 1 carta sellada: se abre' : `Hay ${selladas.length} cartas selladas: se abren`} en la app cuando llegue la fecha.)`, '');
+      }
+      if (g.length) {
+        L.push('TARJETAS GUARDADAS', '');
+        for (const id of g) { const t = POR_ID[id]; L.push(`· ${esCita(t) ? `«${t.t}»${t.a ? ` (${t.a})` : ''}` : t.t}`, `  Fuente: ${t.s}`); }
+        L.push('');
+      }
+      L.push(`${estado.log.length} acciones hechas · ${estado.diario.length} respuestas`);
+      const nombre = `escala-mi-diario-${hoyISO()}.txt`;
+      const blob = new Blob([L.join('\n')], { type: 'text/plain;charset=utf-8' });
+      try {
+        const file = new File([blob], nombre, { type: 'text/plain' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Mi diario de Escala' }); return; }
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = nombre;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      aviso('Diario descargado');
+    }
+    $('#exportar').addEventListener('click', exportar);
+
     function render(animar) {
+      dibujarCielo(animar);
       const ids = estado.guardadas.filter((id) => POR_ID[id]);
-      const hechas = Object.keys(estado.hechas).filter((id) => POR_ID[id]).length;
+      const hechas = estado.log.length;
       const cont = $('#guard-stats');
       cont.innerHTML = statsHTML([
         [ids.length, '', ids.length === 1 ? 'guardada' : 'guardadas', GLOW],
