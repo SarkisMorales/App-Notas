@@ -524,6 +524,25 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius
 .leyenda { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 0 0; font: 500 11px/1 var(--f-mono); color: var(--dust); }
 .leyenda span { display: inline-flex; align-items: center; gap: 6px; }
 .leyenda i { width: 9px; height: 9px; border-radius: 2px; background: var(--k); }
+/* Ahora mismo: tu vida en vivo */
+.vivo {
+  position: relative; overflow: hidden;
+  padding: 18px 18px 8px; border-radius: 22px; border: 1px solid var(--line);
+  background: radial-gradient(120% 90% at 100% 0%, rgba(124, 239, 166, 0.09), transparent 60%), linear-gradient(160deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.vivo .lbl { display: flex; align-items: center; gap: 8px; color: var(--ok); }
+.vivo-pto { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); animation: latido 1.6s ease-in-out infinite; }
+.vivo-km { margin: 6px 0 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.vivo-km b { font: 500 clamp(24px, 7.4vw, 32px)/1.1 var(--f-mono); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--star); text-shadow: 0 0 24px rgba(124, 239, 166, 0.35); }
+.vivo-km small { font: 500 14px/1 var(--f-mono); color: var(--dust); }
+.vivo-txt { margin: 6px 0 12px; color: var(--mist); font-size: 15px; line-height: 1.45; text-wrap: pretty; }
+.vivo-lista { margin: 0; }
+.vivo-lista > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); }
+.vivo-lista dt { min-width: 0; font-size: 14px; line-height: 1.3; color: var(--mist); }
+.vivo-lista dt::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px 0; border-radius: 50%; background: var(--k); box-shadow: 0 0 8px var(--k); }
+.vivo-lista dt small { display: block; margin: 2px 0 0 14px; font-size: 11.5px; color: var(--faint); }
+.vivo-lista dd { margin: 0; flex: none; font: 500 14px/1.3 var(--f-mono); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--star); white-space: nowrap; }
 .cita-pie { margin: 8px 0 0; padding: 0 0 0 16px; border-left: 2px solid rgba(255, 210, 138, 0.4); font: italic 400 23px/1.3 var(--f-display); color: var(--star); text-wrap: balance; }
 .cita-pie cite { display: block; margin-top: 8px; font: 500 11.5px/1.3 var(--f-mono); font-style: normal; color: var(--dust); letter-spacing: 0.04em; }
 
@@ -843,6 +862,8 @@ body.con-hoja .tabs { transform: scale(0.93); opacity: 0; pointer-events: none; 
 @keyframes anillo-punto { from { transform: scale(0.4); opacity: 1; } to { transform: scale(2.4); opacity: 0; } }
 .rayo figcaption { position: absolute; left: 12px; bottom: 10px; font: 500 9.5px/1 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: rgba(194, 201, 220, 0.6); }
 .persp textarea { min-height: 110px; text-align: left; }
+.paso .km-vivo { max-width: 34ch; font-variant-numeric: tabular-nums; }
+.paso .km-vivo b { color: var(--glow); font-weight: 600; }
 .persp blockquote { margin: 0; font: italic 400 clamp(28px, 8vw, 36px)/1.2 var(--f-display); color: var(--star); text-wrap: balance; }
 .persp blockquote cite { display: block; margin-top: 12px; font: 500 11.5px/1.3 var(--f-mono); font-style: normal; color: var(--dust); letter-spacing: 0.06em; }
 .amanecer {

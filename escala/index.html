@@ -128,11 +128,22 @@
           <canvas id="sem-cv" aria-label="Grilla de semanas de tu vida"></canvas>
           <span class="pulso" id="sem-pulso" aria-hidden="true"></span>
           <p class="leyenda">
-            <span><i style="--k:#eef1fb"></i>Vividas</span>
+            <span><i style="--k:linear-gradient(90deg,#a790ff,#ffe2b4)"></i>Vividas</span>
             <span><i style="--k:#ffd28a"></i>Esta semana</span>
             <span><i style="--k:rgba(141,150,178,.35)"></i>Por delante</span>
           </p>
         </div>
+        <section class="vivo" id="sem-vivo" aria-label="Tu vida, ahora mismo">
+          <span class="lbl"><i class="vivo-pto" aria-hidden="true"></i>Ahora mismo</span>
+          <p class="vivo-km"><b id="vv-sol">0</b><small>km</small></p>
+          <p class="vivo-txt" id="vv-txt">recorriste con la Tierra alrededor del Sol desde que naciste.</p>
+          <dl class="vivo-lista">
+            <div style="--k:#ff6f61"><dt>Latidos de tu corazón <small>a 70 por minuto, en promedio</small></dt><dd id="vv-lat">0</dd></div>
+            <div style="--k:#a790ff"><dt>Km con el Sol alrededor de la galaxia <small>a unos 230 km por segundo</small></dt><dd id="vv-gal">0</dd></div>
+            <div style="--k:#ffd28a"><dt>Amaneceres</dt><dd id="vv-dias">0</dd></div>
+            <div style="--k:#5cc4ff"><dt>Vueltas al Sol</dt><dd id="vv-vuel">0</dd></div>
+          </dl>
+        </section>
         <blockquote class="cita-pie">«La vida, si sabés usarla, es larga.»<cite>Séneca · De la brevedad de la vida</cite></blockquote>
       </div>
     </section>
@@ -239,7 +250,8 @@
     </figure>
     <h2 class="r" style="--t:160ms">Ahora mismo estás en ese punto</h2>
     <p class="r" style="--t:260ms">Viajás a más de 100.000 km/h alrededor de una estrella, sobre una roca que, vista desde la Voyager, mide menos de un píxel. Lo que te preocupa es real, y también es chico. Las dos cosas a la vez.</p>
-    <button class="primario r" style="--t:360ms" type="button" data-ir="2">Seguir</button>
+    <p class="chico km-vivo r" style="--t:330ms" id="persp-km"></p>
+    <button class="primario r" style="--t:400ms" type="button" data-ir="2">Seguir</button>
   </section>
   <section class="paso" data-paso="2" hidden>
     <span class="lbl r" style="--t:0ms">Epicteto · Enquiridión, 1</span>
@@ -250,7 +262,7 @@
   </section>
   <section class="paso" data-paso="3" hidden>
     <div class="amanecer" aria-hidden="true"></div>
-    <blockquote class="r" style="--t:0ms">«Esto también va a pasar.»<cite>Proverbio persa</cite></blockquote>
+    <blockquote class="r" style="--t:0ms" id="persp-cita">«Esto también va a pasar.»<cite>Proverbio persa</cite></blockquote>
     <p class="r" style="--t:200ms" id="persp-final">Hacé lo que depende de vos. Lo demás, soltalo un rato.</p>
     <div class="fila r" style="--t:320ms;justify-content:center">
       <button class="primario" type="button" id="persp-fin">Volver</button>

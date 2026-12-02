@@ -1614,7 +1614,30 @@
         : `Eso es más o menos ${fmt(estado.anios - edad)} veranos y ${fmt(quedan)} fines de semana. No es para asustarte: es para que elijas.`;
 
       dibujarGrilla(idx, estado.anios, animar);
+      nacido = new Date(n.getFullYear(), n.getMonth(), n.getDate(), 12).getTime();
+      $('#vv-dias').textContent = fmt(Math.max(0, dias));
+      vivo();
     }
+
+    // Ahora mismo: contadores que corren en vivo mientras mirás la pantalla
+    const NF = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
+    const NF4 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+    const vv = { sol: $('#vv-sol'), lat: $('#vv-lat'), gal: $('#vv-gal'), vuel: $('#vv-vuel'), txt: $('#vv-txt') };
+    let nacido = 0, rafVivo = 0, vueltaAnt = -1;
+    function cuadroVivo() {
+      rafVivo = 0;
+      const seg = Math.max(0, (Date.now() - nacido) / 1000);
+      vv.sol.textContent = NF.format(seg * 29.78);
+      vv.lat.textContent = NF.format(seg * 70 / 60);
+      vv.gal.textContent = NF.format(seg * 230);
+      const vueltas = seg / 31557600;
+      vv.vuel.textContent = NF4.format(vueltas);
+      const n = Math.floor(vueltas) + 1;
+      if (n !== vueltaAnt) { vueltaAnt = n; vv.txt.textContent = `recorriste con la Tierra alrededor del Sol desde que naciste. Vas por tu vuelta número ${fmt(n)}.`; }
+      if (vistaActual === 'semanas' && !document.hidden) rafVivo = requestAnimationFrame(cuadroVivo);
+    }
+    function vivo() { if (!rafVivo && nacido) cuadroVivo(); }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && vistaActual === 'semanas') vivo(); });
 
     function dibujarGrilla(idx, filas, animar) {
       const ancho = cv.parentElement.clientWidth || 320;
@@ -1628,6 +1651,12 @@
       cv.style.height = alto + 'px';
       const id = ++animId;
 
+      // Las semanas vividas van del violeta de la infancia al cálido de ahora
+      const filaHoy = Math.max(1, Math.floor(idx / cols));
+      const colorFila = Array.from({ length: filas }, (_, f) => {
+        const k = Math.min(1, f / filaHoy);
+        return `rgba(${Math.round(167 + 88 * k)},${Math.round(144 + 82 * k)},${Math.round(255 - 75 * k)},${(0.5 + 0.42 * k).toFixed(3)})`;
+      });
       const pintar = (hasta) => {
         x.setTransform(dpr, 0, 0, dpr, 0, 0);
         x.clearRect(0, 0, ancho, alto);
@@ -1644,8 +1673,8 @@
               x.fillRect(px - 0.5, py - 0.5, lado + 1, lado + 1); x.restore();
               continue;
             }
-            if (i < hasta) x.fillStyle = i >= hasta - 30 && hasta < idx ? 'rgba(255,226,180,0.95)' : 'rgba(238,241,251,0.82)';
-            else x.fillStyle = 'rgba(141,150,178,0.18)';
+            if (i < hasta) x.fillStyle = i >= hasta - 30 && hasta < idx ? 'rgba(255,236,200,0.98)' : colorFila[f];
+            else x.fillStyle = 'rgba(141,150,178,0.16)';
             x.fillRect(px, py, lado, lado);
           }
         }
@@ -1847,7 +1876,26 @@
     const el = $('#persp');
     const pasos = $$('.paso', el);
     const FASES = [['Inhalá', 4000, 1, 1], ['Sostené', 4000, 1, 0.85], ['Exhalá', 6000, 0.55, 0.45]];
-    let timer = 0, tick = 0, gen = 0, foco = null, tCierre = 0;
+    let timer = 0, tick = 0, gen = 0, foco = null, tCierre = 0, tAbierto = 0, ultCierre = -1;
+    // Mientras leés, la Tierra sigue andando: casi 30 km por segundo
+    function kmVivo() {
+      const g = gen, el = $('#persp-km');
+      const paso = () => {
+        if (g !== gen) return;
+        const km = Math.round(((performance.now() - tAbierto) / 1000) * 29.78);
+        el.innerHTML = `Desde que abriste esto, la Tierra te llevó <b>${fmt(km)} km</b> alrededor del Sol.`;
+        requestAnimationFrame(paso);
+      };
+      paso();
+    }
+    function ponerCierre() {
+      const L = C.cierres || [];
+      if (!L.length) return;
+      let i = Math.floor(Math.random() * L.length);
+      if (L.length > 1 && i === ultCierre) i = (i + 1) % L.length;
+      ultCierre = i;
+      $('#persp-cita').innerHTML = `«${esc(L[i].t)}»<cite>${esc(L[i].a)}</cite>`;
+    }
 
     function abrir() {
       clearTimeout(tCierre);
@@ -1856,6 +1904,7 @@
       el.style.setProperty('--ox', Math.round(b.left + b.width / 2) + 'px');
       el.style.setProperty('--oy', Math.round(b.top + b.height / 2) + 'px');
       el.hidden = false;
+      tAbierto = performance.now();
       $('#persp-txt').value = '';
       reflow(el);
       el.classList.add('abierto');
@@ -1883,7 +1932,9 @@
       prog.setAttribute('aria-label', `Paso ${n + 1} de 4`);
       el.scrollTop = 0;
       if (n === 0) respirar();
+      if (n === 1) kmVivo();
       if (n === 3) {
+        ponerCierre();
         const t = $('#persp-txt').value.trim();
         $('#persp-final').textContent = t ? `Tu próxima acción: ${t}. Lo demás, soltalo un rato.` : 'Hacé lo que depende de vos. Lo demás, soltalo un rato.';
       }
