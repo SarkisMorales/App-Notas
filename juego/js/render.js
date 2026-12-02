@@ -1,0 +1,600 @@
+// Dibuja la batalla en el lienzo: arena, torres, tropas, proyectiles, hechizos, efectos y barras de vida.
+
+import { W, H, RIO_A, RIO_B, BOLSILLO, PUENTES } from './config.js';
+import { CARTAS, statsCarta } from './cartas.js';
+import { EQUIPOS, dibujarSprite, setTinte, torreLateral, torreRey, escombros, ALTURA_SPRITE, VUELO } from './dibujo.js';
+import { pintarArena, pintarOlas, PALETAS, rrPath } from './arena.js';
+import { Efectos } from './efectos.js';
+
+const TAU = Math.PI * 2;
+const COL_VIDA = ['#3f92ff', '#ff4b4b'];
+const COL_VIDA_O = ['#1c56c4', '#b51d24'];
+const lerp = (a, b, t) => a + (b - a) * t;
+const K = 1.2; // tamaño de las tropas respecto de la casilla
+
+const CAJA_TORRE = { rey: { x0: -72, y0: -142, x1: 72, y1: 62 }, lateral: { x0: -54, y0: -108, x1: 54, y1: 50 } };
+
+export class Render {
+  constructor(canvas) {
+    this.cv = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.fondo = document.createElement('canvas');
+    this.fx = new Efectos();
+    this.vista = new Map();
+    this.cache = {};
+    this.paleta = PALETAS.pampa;
+    this.paletaId = 'pampa';
+    this.t = 0;
+    this.L = null;
+  }
+
+  medir(paletaId, arriba, abajo) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cw = window.innerWidth, ch = window.innerHeight;
+    this.cv.width = Math.round(cw * dpr);
+    this.cv.height = Math.round(ch * dpr);
+    this.cv.style.width = cw + 'px';
+    this.cv.style.height = ch + 'px';
+    const alto = ch - arriba - abajo;
+    const T = Math.min(cw / 18.3, alto / 33.6);
+    const ox = (cw - W * T) / 2;
+    const oy = ch - abajo - H * T - T * 0.35;
+    this.L = { T, ox, oy, cw, ch, dpr };
+    this.paletaId = paletaId;
+    this.paleta = PALETAS[paletaId] || PALETAS.pampa;
+    this.fondo.width = this.cv.width;
+    this.fondo.height = this.cv.height;
+    const f = this.fondo.getContext('2d');
+    f.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pintarArena(f, this.L, this.paleta, 7 + paletaId.length);
+    this.cache = {};
+  }
+
+  X = (x) => this.L.ox + x * this.L.T;
+  Y = (y) => this.L.oy + y * this.L.T;
+
+  aArena(px, py) {
+    return [(px - this.L.ox) / this.L.T, (py - this.L.oy) / this.L.T];
+  }
+
+  reiniciar() { this.fx.limpiar(); this.vista.clear(); }
+
+  // ------------------------------------------------------------------ caché de torres
+
+  torreCache(tipo, team, parte, blanco = false) {
+    const key = tipo + team + parte + (blanco ? 'b' : '');
+    if (this.cache[key]) return this.cache[key];
+    const { T, dpr } = this.L;
+    const caja = CAJA_TORRE[tipo];
+    const k = (T / 32) * dpr;
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil((caja.x1 - caja.x0) * k);
+    cv.height = Math.ceil((caja.y1 - caja.y0) * k);
+    const c = cv.getContext('2d');
+    c.scale(k, k);
+    c.translate(-caja.x0, -caja.y0);
+    if (blanco) setTinte('#ffffff');
+    const a = { eq: EQUIPOS[team], t: 0, golpe: 0, activa: true };
+    if (tipo === 'rey') torreRey(c, a, parte); else torreLateral(c, a, parte);
+    setTinte(null);
+    this.cache[key] = { cv, caja };
+    return this.cache[key];
+  }
+
+  ponerCache(o, sx, sy) {
+    const s = this.L.T / 32;
+    this.ctx.drawImage(o.cv, sx + o.caja.x0 * s, sy + o.caja.y0 * s, (o.caja.x1 - o.caja.x0) * s, (o.caja.y1 - o.caja.y0) * s);
+  }
+
+  // ------------------------------------------------------------------ cuadro
+
+  dibujar(b, alpha, extra = {}) {
+    const ctx = this.ctx;
+    const { T, dpr } = this.L;
+    const X = this.X, Y = this.Y;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.fondo, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    let sx = 0, sy = 0;
+    if (this.fx.sacudon > 0) {
+      const f = this.fx.sacudon * T * 0.35;
+      sx = (Math.random() - 0.5) * f; sy = (Math.random() - 0.5) * f;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(this.fondo, sx * dpr, sy * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
+    }
+    pintarOlas(ctx, this.L, this.t, this.paleta);
+    this.fx.dibujarMarcas(ctx, X, Y, T);
+
+    if (extra.preview) this.zonaProhibida(b, extra.preview);
+
+    // sombras
+    for (const e of b.ents) {
+      if (!e.viva || e.clase === 'torre') continue;
+      const x = lerp(e.px, e.x, alpha), y = lerp(e.py, e.y, alpha);
+      const vuelo = VUELO[e.carta] || 0;
+      ctx.fillStyle = vuelo ? 'rgba(0,0,0,0.16)' : 'rgba(0,0,0,0.26)';
+      const r = e.r * T * (vuelo ? 0.8 : 1.05);
+      ctx.beginPath(); ctx.ellipse(X(x), Y(y) + T * 0.04, r, r * 0.5, 0, 0, TAU); ctx.fill();
+      if (e.desplegando > 0) {
+        const k = 1 - e.desplegando / e.despliegueTotal;
+        ctx.strokeStyle = EQUIPOS[e.team].glow + (0.6 * (1 - k)) + ')';
+        ctx.lineWidth = T * 0.08;
+        ctx.beginPath(); ctx.ellipse(X(x), Y(y), r * 1.3, r * 0.65, 0, 0, TAU); ctx.stroke();
+      }
+    }
+
+    // terrestres y torres, ordenados por profundidad
+    const tierra = [], aire = [];
+    for (const e of b.ents) {
+      if (e.clase === 'torre') tierra.push([e.y + (e.viva ? e.medio * 0.55 : -e.medio), e]);
+      else if (e.viva) (e.aereo ? aire : tierra).push([lerp(e.py, e.y, alpha), e]);
+    }
+    tierra.sort((a, c) => a[0] - c[0]);
+    aire.sort((a, c) => a[0] - c[0]);
+    const barras = [];
+    for (const [, e] of tierra) {
+      if (e.clase === 'torre') this.torre(b, e, barras);
+      else this.unidad(b, e, alpha, barras);
+    }
+    this.proyectiles(b, false);
+    for (const [, e] of aire) this.unidad(b, e, alpha, barras);
+    this.proyectiles(b, true);
+    this.hechizos(b);
+    this.fx.dibujar(ctx, X, Y, T);
+    for (const f of barras) f();
+    if (extra.preview) this.vistaPrevia(b, extra.preview);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  zonaProhibida(b, pv) {
+    const c = CARTAS[pv.carta];
+    if (c.tipo === 'hechizo') return;
+    const ctx = this.ctx, X = this.X, Y = this.Y, T = this.L.T;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,40,50,0.22)';
+    ctx.strokeStyle = 'rgba(255,90,90,0.55)';
+    ctx.lineWidth = Math.max(1, T * 0.06);
+    for (const lado of ['izq', 'der']) {
+      const x0 = lado === 'izq' ? 0 : W / 2;
+      const bolsillo = c.tipo !== 'edificio' && b.enBolsillo(0, x0 + 1, BOLSILLO + 0.5);
+      const hasta = bolsillo ? BOLSILLO : RIO_B;
+      ctx.fillRect(X(x0), Y(0), (W / 2) * T, hasta * T);
+      ctx.beginPath(); ctx.moveTo(X(x0), Y(hasta)); ctx.lineTo(X(x0 + W / 2), Y(hasta)); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  torre(b, e, barras) {
+    const ctx = this.ctx, T = this.L.T;
+    const sx = this.X(e.x), sy = this.Y(e.y);
+    if (!e.viva) {
+      ctx.save(); ctx.translate(sx, sy); ctx.scale(T / 32, T / 32);
+      escombros(ctx, e.medio, e.id);
+      ctx.restore();
+      return;
+    }
+    let v = this.vista.get(e.id);
+    if (!v) { v = { ang: e.mira }; this.vista.set(e.id, v); }
+    let d = e.mira - v.ang;
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    v.ang += d * 0.25;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath(); ctx.ellipse(sx, sy + e.medio * T * 0.75, e.medio * T * 1.08, e.medio * T * 0.42, 0, 0, TAU); ctx.fill();
+    const fondo = this.torreCache(e.tipoTorre, e.team, 'fondo');
+    this.ponerCache(fondo, sx, sy);
+    const dg = b.t - e.ultimoGolpe;
+    const a = { eq: EQUIPOS[e.team], t: this.t, golpe: dg < 0.25 ? 1 - dg / 0.25 : 0, ang: v.ang, activa: e.activa };
+    ctx.save(); ctx.translate(sx, sy); ctx.scale(T / 32, T / 32);
+    if (e.tipoTorre === 'rey') torreRey(ctx, a, 'arma'); else torreLateral(ctx, a, 'arma');
+    ctx.restore();
+    this.ponerCache(this.torreCache(e.tipoTorre, e.team, 'frente'), sx, sy);
+    if (e.flash > 0) {
+      ctx.globalAlpha = Math.min(1, e.flash / 0.12) * 0.45;
+      this.ponerCache(this.torreCache(e.tipoTorre, e.team, 'fondo', true), sx, sy);
+      ctx.globalAlpha = 1;
+    }
+    if (e.tipoTorre === 'rey' && !e.activa) this.zetas(sx + T * 1.9, sy - T * 2.6);
+    barras.push(() => this.barraTorre(e, sx, sy));
+  }
+
+  zetas(x, y) {
+    const ctx = this.ctx, T = this.L.T;
+    ctx.save();
+    ctx.font = `${Math.round(T * 0.6)}px Lilita, system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    for (let i = 0; i < 3; i++) {
+      const k = (this.t * 0.6 + i / 3) % 1;
+      ctx.globalAlpha = Math.sin(k * Math.PI);
+      const s = 0.6 + k * 0.6;
+      ctx.font = `${Math.round(T * 0.5 * s)}px Lilita, system-ui, sans-serif`;
+      ctx.lineWidth = T * 0.1; ctx.strokeStyle = '#24182f';
+      ctx.strokeText('z', x + k * T * 0.9, y - k * T * 1.2);
+      ctx.fillStyle = '#fff'; ctx.fillText('z', x + k * T * 0.9, y - k * T * 1.2);
+    }
+    ctx.restore();
+  }
+
+  barraTorre(e, sx, sy) {
+    const ctx = this.ctx, T = this.L.T;
+    const w = (e.tipoTorre === 'rey' ? 3.0 : 2.4) * T, h = T * 0.36;
+    const arriba = e.team === 0;
+    const y = arriba ? sy - (e.tipoTorre === 'rey' ? 4.7 : 3.55) * T : sy + (e.tipoTorre === 'rey' ? 2.05 : 1.62) * T;
+    const x = sx - w / 2;
+    const k = Math.max(0, e.hp / e.hpMax);
+    ctx.fillStyle = '#24182f';
+    rrPath(ctx, x - 2, y - 2, w + 4, h + 4, h / 2 + 2); ctx.fill();
+    ctx.fillStyle = '#4a3f5c';
+    rrPath(ctx, x, y, w, h, h / 2); ctx.fill();
+    if (k > 0) {
+      ctx.fillStyle = COL_VIDA[e.team];
+      rrPath(ctx, x, y, Math.max(h, w * k), h, h / 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      rrPath(ctx, x + 2, y + 1.5, Math.max(h, w * k) - 4, h * 0.35, h * 0.2); ctx.fill();
+    }
+    ctx.font = `${Math.round(T * 0.42)}px Lilita, system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = Math.max(2, T * 0.12); ctx.strokeStyle = '#24182f';
+    const txt = String(Math.ceil(e.hp));
+    ctx.strokeText(txt, sx, y + h / 2 + 1); ctx.fillStyle = '#fff'; ctx.fillText(txt, sx, y + h / 2 + 1);
+    if (e.tipoTorre === 'rey') {
+      // coronita al costado
+      const cx = x - T * 0.25, cy = y + h / 2;
+      ctx.fillStyle = '#ffd34a'; ctx.strokeStyle = '#24182f'; ctx.lineWidth = Math.max(1.5, T * 0.07);
+      ctx.beginPath();
+      const s = T * 0.3;
+      ctx.moveTo(cx - s, cy + s * 0.6); ctx.lineTo(cx - s, cy - s * 0.5); ctx.lineTo(cx - s * 0.5, cy); ctx.lineTo(cx, cy - s * 0.8); ctx.lineTo(cx + s * 0.5, cy); ctx.lineTo(cx + s, cy - s * 0.5); ctx.lineTo(cx + s, cy + s * 0.6); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+  }
+
+  parametrosAnim(b, u) {
+    let alza = 0;
+    if (u.estado === 'ataque' && u.desplegando <= 0) {
+      const p = u.tAtk / u.cadencia;
+      const w = Math.min(0.85, u.carga / u.cadencia + 0.2);
+      if (p > 1 - w) alza = (p - (1 - w)) / w;
+    }
+    const dg = b.t - u.ultimoGolpe;
+    return { alza, golpe: dg < 0.22 ? 1 - dg / 0.22 : 0 };
+  }
+
+  unidad(b, u, alpha, barras) {
+    const ctx = this.ctx, T = this.L.T;
+    const x = lerp(u.px, u.x, alpha), y = lerp(u.py, u.y, alpha);
+    let v = this.vista.get(u.id);
+    if (!v) { v = { flip: u.team === 0 ? 1 : -1, esp: u.team === 0, semilla: (u.id * 1.37) % 6 }; this.vista.set(u.id, v); }
+    if (Math.abs(u.dirX) > 0.2) v.flip = u.dirX > 0 ? 1 : -1;
+    if (u.clase === 'tropa') v.esp = u.dirY < -0.3;
+    const vuelo = VUELO[u.carta] || 0;
+    let caida = 0, escala = 1;
+    if (u.desplegando > 0) {
+      const edad = u.despliegueTotal - u.desplegando;
+      if (edad < 0.28) { const k = edad / 0.28; caida = (1 - k) * (1 - k) * 2.5; escala = 0.7 + 0.3 * k; }
+    }
+    const sx = this.X(x), sy = this.Y(y) - (vuelo * K + caida) * T;
+    const { alza, golpe } = this.parametrosAnim(b, u);
+    const nada = u.cruzaRio && y > RIO_A + 0.1 && y < RIO_B - 0.1 && !PUENTES.some((p) => Math.abs(x - p.x) < p.w / 2);
+    const a = {
+      eq: EQUIPOS[u.team], anda: u.anda, mov: u.estado === 'mover' && u.desplegando <= 0,
+      alza, golpe, espalda: v.esp, t: this.t, semilla: v.semilla, nada,
+      ang: u.mira,
+    };
+    const s = (T / 32) * escala * K;
+    const pintar = () => {
+      ctx.save();
+      ctx.translate(sx, sy);
+      if (u.clase === 'edificio') ctx.scale(s, s);
+      else ctx.scale(s * v.flip, s);
+      if (nada) { ctx.beginPath(); ctx.rect(-60, -120, 120, 112); ctx.clip(); }
+      dibujarSprite(ctx, u.carta, a);
+      ctx.restore();
+    };
+    if (u.clase === 'edificio') a.ang = u.mira;
+    pintar();
+    if (u.flash > 0) {
+      setTinte('#ffffff');
+      ctx.globalAlpha = Math.min(1, u.flash / 0.12) * 0.7;
+      pintar();
+      ctx.globalAlpha = 1; setTinte(null);
+    }
+    if (u.lentoT > 0) {
+      setTinte('#86dcff');
+      ctx.globalAlpha = 0.42;
+      pintar();
+      ctx.globalAlpha = 1; setTinte(null);
+    }
+    if (nada) {
+      ctx.strokeStyle = 'rgba(230,250,255,0.85)';
+      ctx.lineWidth = Math.max(1.2, T * 0.07);
+      const k = (this.t * 2) % 1;
+      ctx.beginPath(); ctx.ellipse(sx, sy - 8 * s, T * (0.6 + k * 0.4), T * (0.22 + k * 0.12), 0, 0, TAU);
+      ctx.globalAlpha = 1 - k; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    if (u.desplegando > 0 && u.despliegueTotal > 0.5) {
+      // relojito de despliegue
+      const k = 1 - u.desplegando / u.despliegueTotal;
+      const cy = sy - ((ALTURA_SPRITE[u.carta] || 1.3) * K + 0.35) * T;
+      ctx.fillStyle = 'rgba(36,24,47,0.75)';
+      ctx.beginPath(); ctx.arc(sx, cy, T * 0.26, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.moveTo(sx, cy); ctx.arc(sx, cy, T * 0.2, -Math.PI / 2, -Math.PI / 2 + k * TAU); ctx.closePath(); ctx.fill();
+    }
+    if (u.hp < u.hpMax || u.clase === 'edificio') {
+      const alto = (ALTURA_SPRITE[u.carta] || 1.3) * escala * K;
+      barras.push(() => this.barraUnidad(u, sx, sy - alto * T - T * 0.18));
+    }
+  }
+
+  barraUnidad(u, sx, y) {
+    const ctx = this.ctx, T = this.L.T;
+    const w = Math.min(1.7, Math.max(0.75, u.r * 2.3)) * T, h = Math.max(3, T * 0.17);
+    const x = sx - w / 2;
+    const k = Math.max(0, u.hp / u.hpMax);
+    ctx.fillStyle = '#24182f';
+    rrPath(ctx, x - 1.5, y - 1.5, w + 3, h + 3, h / 2 + 1.5); ctx.fill();
+    ctx.fillStyle = COL_VIDA_O[u.team];
+    rrPath(ctx, x, y, w, h, h / 2); ctx.globalAlpha = 0.45; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = COL_VIDA[u.team];
+    rrPath(ctx, x, y, Math.max(h, w * k), h, h / 2); ctx.fill();
+    if (u.nivel > 1 || u.team === 1) {
+      ctx.fillStyle = COL_VIDA_O[u.team];
+      ctx.beginPath(); ctx.arc(x - h * 0.6, y + h / 2, h * 1.05, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#24182f'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.font = `${Math.round(h * 1.5)}px Lilita, system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+      ctx.fillText(String(u.nivel || 1), x - h * 0.6, y + h / 2 + 0.5);
+    }
+  }
+
+  proyectiles(b, aereos) {
+    const ctx = this.ctx, T = this.L.T, X = this.X, Y = this.Y;
+    for (const p of b.proys) {
+      if (!!p.aereoObj !== aereos) continue;
+      const resto = Math.hypot(p.tx - p.x, p.ty - p.y);
+      const k = Math.max(0, Math.min(1, 1 - resto / p.total));
+      const zFin = p.aereoObj ? 1.1 : 0.45;
+      let z = lerp(p.z0, zFin, k);
+      if (p.visual === 'piedra' || p.visual === 'bala') z += Math.sin(k * Math.PI) * (p.visual === 'piedra' ? 1.2 : 0.6);
+      const sx = X(p.x), sy = Y(p.y) - z * T;
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath(); ctx.ellipse(X(p.x), Y(p.y), T * 0.14, T * 0.07, 0, 0, TAU); ctx.fill();
+      const dx = p.tx - p.x, dy = p.ty - p.y;
+      const ang = Math.atan2(dy * T - (zFin - z) * T * 0.3, dx * T);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.strokeStyle = '#24182f';
+      ctx.lineWidth = Math.max(1, T * 0.06);
+      switch (p.visual) {
+        case 'piedra':
+          ctx.fillStyle = '#9b96aa';
+          ctx.beginPath(); ctx.arc(0, 0, T * 0.12, 0, TAU); ctx.fill(); ctx.stroke();
+          break;
+        case 'bala':
+          ctx.fillStyle = '#2d3140';
+          ctx.beginPath(); ctx.arc(0, 0, T * 0.17, 0, TAU); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.beginPath(); ctx.arc(-T * 0.05, -T * 0.05, T * 0.05, 0, TAU); ctx.fill();
+          if (Math.random() < 0.5) this.fx.agregar({ tipo: 'nube', x: p.x, y: p.y, z, vida: 0.3, tam: 0.12, color: 'rgba(220,220,230,' });
+          break;
+        case 'virote':
+          ctx.rotate(ang);
+          ctx.fillStyle = '#d6b37a';
+          ctx.fillRect(-T * 0.45, -T * 0.045, T * 0.7, T * 0.09);
+          ctx.strokeRect(-T * 0.45, -T * 0.045, T * 0.7, T * 0.09);
+          ctx.fillStyle = '#e6edf7';
+          ctx.beginPath(); ctx.moveTo(T * 0.25, -T * 0.1); ctx.lineTo(T * 0.45, 0); ctx.lineTo(T * 0.25, T * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = EQUIPOS[p.team].p;
+          ctx.fillRect(-T * 0.45, -T * 0.09, T * 0.12, T * 0.18);
+          break;
+        case 'hielo': {
+          ctx.rotate(this.t * 10);
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, T * 0.45);
+          g.addColorStop(0, 'rgba(190,245,255,0.8)'); g.addColorStop(1, 'rgba(120,220,255,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, T * 0.45, 0, TAU); ctx.fill();
+          ctx.fillStyle = '#c8f6ff';
+          ctx.beginPath(); ctx.moveTo(0, -T * 0.22); ctx.lineTo(T * 0.12, 0); ctx.lineTo(0, T * 0.22); ctx.lineTo(-T * 0.12, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+          if (Math.random() < 0.6) this.fx.agregar({ tipo: 'cristal', x: p.x, y: p.y, z, vida: 0.3, tam: 0.06, rot: Math.random() * 6, vr: 3 });
+          break;
+        }
+        case 'fuego': {
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, T * 0.5);
+          g.addColorStop(0, 'rgba(255,240,150,0.95)'); g.addColorStop(0.4, 'rgba(255,150,40,0.7)'); g.addColorStop(1, 'rgba(255,80,20,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, T * 0.5, 0, TAU); ctx.fill();
+          ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(0, 0, T * 0.14, 0, TAU); ctx.fill();
+          this.fx.fuego(p.x, p.y, z, 1, 0.18, 0.4);
+          break;
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  hechizos(b) {
+    const ctx = this.ctx, T = this.L.T, X = this.X, Y = this.Y;
+    for (const h of b.hechizos) {
+      const eq = EQUIPOS[h.team];
+      // área objetivo
+      ctx.save();
+      ctx.strokeStyle = eq.glow + '0.8)';
+      ctx.fillStyle = eq.glow + '0.12)';
+      ctx.lineWidth = Math.max(1.5, T * 0.08);
+      ctx.setLineDash([T * 0.3, T * 0.2]);
+      ctx.lineDashOffset = -this.t * T * 2;
+      ctx.beginPath(); ctx.ellipse(X(h.x), Y(h.y), h.s.area * T, h.s.area * T * 0.75, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      if (h.tipo === 'meteorito') {
+        const k = Math.min(1, h.t / h.dur);
+        const gx = lerp(h.x0, h.x, k), gy = lerp(h.y0, h.y, k);
+        const z = (1 - k) * 6 + Math.sin(k * Math.PI) * 2.5;
+        ctx.fillStyle = `rgba(0,0,0,${0.15 + k * 0.25})`;
+        ctx.beginPath(); ctx.ellipse(X(h.x), Y(h.y), T * 0.6 * k + T * 0.2, (T * 0.6 * k + T * 0.2) * 0.55, 0, 0, TAU); ctx.fill();
+        const sx = X(gx), sy = Y(gy) - z * T;
+        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, T * 1.1);
+        g.addColorStop(0, 'rgba(255,230,140,0.9)'); g.addColorStop(0.5, 'rgba(255,120,40,0.45)'); g.addColorStop(1, 'rgba(255,60,20,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, T * 1.1, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#6b4a3a'; ctx.strokeStyle = '#24182f'; ctx.lineWidth = Math.max(1.5, T * 0.08);
+        ctx.beginPath(); ctx.arc(sx, sy, T * 0.48, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#8d6a55'; ctx.beginPath(); ctx.arc(sx - T * 0.15, sy - T * 0.15, T * 0.18, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#ffb03a'; ctx.beginPath(); ctx.arc(sx + T * 0.18, sy + T * 0.1, T * 0.1, 0, TAU); ctx.fill();
+        this.fx.fuego(gx, gy, z, 2, 0.35, 0.6);
+      } else if (h.tipo === 'chispas') {
+        // nube que se arma arriba
+        const k = Math.min(1, h.t / h.s.demora);
+        const sx = X(h.x), sy = Y(h.y) - T * 3.2;
+        ctx.globalAlpha = k;
+        ctx.fillStyle = '#5d5c7e'; ctx.strokeStyle = '#24182f'; ctx.lineWidth = Math.max(1.5, T * 0.07);
+        for (const [dx, dy, r] of [[-1.3, 0.1, 0.8], [1.3, 0.1, 0.8], [-0.5, -0.3, 1], [0.6, -0.35, 0.95], [0, 0.2, 1]]) {
+          ctx.beginPath(); ctx.arc(sx + dx * T * k, sy + dy * T, r * T * (0.5 + 0.5 * k), 0, TAU); ctx.fill(); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  vistaPrevia(b, pv) {
+    const ctx = this.ctx, T = this.L.T, X = this.X, Y = this.Y;
+    const c = CARTAS[pv.carta];
+    const sx = X(pv.x), sy = Y(pv.y);
+    const col = pv.valida ? 'rgba(255,255,255,' : 'rgba(255,70,70,';
+    ctx.save();
+    if (c.tipo === 'hechizo') {
+      const r = c.stats.area * T;
+      ctx.fillStyle = col + '0.18)'; ctx.strokeStyle = col + '0.9)'; ctx.lineWidth = Math.max(2, T * 0.09);
+      ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.75, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    // casilla
+    ctx.fillStyle = col + '0.25)';
+    ctx.fillRect(X(pv.x - 0.5), Y(pv.y - 0.5), T, T);
+    if (c.tipo === 'edificio' || (c.stats.alcance || 0) >= 3) {
+      const r = (c.stats.alcance + c.stats.radio) * T;
+      ctx.strokeStyle = col + '0.55)'; ctx.lineWidth = Math.max(1.5, T * 0.06);
+      ctx.setLineDash([T * 0.25, T * 0.18]);
+      ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.75, 0, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const offs = c.offsets || [[0, 0]];
+    const s = (T / 32) * K;
+    ctx.globalAlpha = 0.75;
+    for (const [ox, oy] of offs) {
+      const x = X(pv.x + ox), y = Y(pv.y + oy) - (VUELO[pv.carta] || 0) * K * T;
+      ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+      if (!pv.valida) setTinte('#ff5a5a');
+      dibujarSprite(ctx, pv.carta, { eq: EQUIPOS[0], anda: 0, mov: false, alza: 0, golpe: 0, espalda: true, t: this.t, semilla: ox + oy, ang: -Math.PI / 2 });
+      setTinte(null);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // ------------------------------------------------------------------ eventos → efectos
+
+  evento(e, b) {
+    const fx = this.fx;
+    switch (e.tipo) {
+      case 'jugar': {
+        const c = CARTAS[e.carta];
+        if (c.tipo === 'hechizo') break;
+        const col = e.team === 0 ? 'rgba(150,200,255,' : 'rgba(255,170,160,';
+        fx.despues(0.26, () => {
+          fx.polvo(e.x, e.y, 'rgba(255,248,230,', 12, 2, e.carta === 'mole' ? 0.5 : 0.32);
+          fx.anillo(e.x, e.y, e.carta === 'mole' ? 2.2 : 1.4, col, 0.5, 0.14);
+          if (e.carta === 'mole') fx.sacudir(0.6);
+        });
+        break;
+      }
+      case 'golpe': {
+        const z = e.aereo ? 1.1 : 0.5;
+        const mx = (e.x * 2 + e.ox) / 3, my = (e.y * 2 + e.oy) / 3;
+        fx.estrella(mx, my, z, '#fff6c0', e.carta === 'mole' || e.carta === 'carpincho' ? 0.75 : 0.5);
+        fx.chispas(mx, my, z, ['#fff6b0', '#ffd34a', '#ffffff'], 5, 2.2, 0.3);
+        if (e.carta === 'mole') { fx.polvo(e.x, e.y, 'rgba(220,210,200,', 8, 2, 0.35); fx.sacudir(0.35); }
+        break;
+      }
+      case 'disparo': {
+        if (e.visual === 'bala') fx.humo(e.x, e.y + (e.clase === 'torre' ? -2.6 : -0.3), 3, 0.25);
+        break;
+      }
+      case 'impacto': {
+        const z = e.aereo ? 1.1 : 0.3;
+        if (e.visual === 'hielo') {
+          fx.hielo(e.x, e.y, z, 12, 2.6);
+          fx.anillo(e.x, e.y, e.area, 'rgba(170,235,255,', 0.45, 0.16);
+          fx.destello(e.x, e.y - z, e.area * 0.8, 'rgba(200,245,255,', 0.25);
+        } else if (e.visual === 'fuego') {
+          fx.fuego(e.x, e.y, z, 12, 0.32, 2.2);
+          fx.anillo(e.x, e.y, e.area, 'rgba(255,170,80,', 0.4, 0.14);
+          fx.destello(e.x, e.y - z, e.area * 0.9, 'rgba(255,200,120,', 0.22);
+          if (!e.aereo) fx.marca(e.x, e.y, e.area * 0.8, 2.5);
+        } else if (e.visual === 'bala') {
+          fx.estrella(e.x, e.y, z, '#ffe9a8', 0.55);
+          fx.humo(e.x, e.y, 3, 0.25);
+        } else if (e.visual === 'virote') {
+          fx.chispas(e.x, e.y, z, ['#fff', '#ffe59a'], 3, 1.6, 0.25);
+        } else {
+          fx.polvo(e.x, e.y, 'rgba(230,225,215,', 4, 1, 0.16);
+        }
+        break;
+      }
+      case 'explosion': {
+        if (e.tipo === 'meteorito') {
+          fx.destello(e.x, e.y, e.area * 1.3, 'rgba(255,220,140,', 0.3);
+          fx.fuego(e.x, e.y, 0.3, 26, 0.55, 4);
+          fx.humo(e.x, e.y, 10, 0.6, true);
+          fx.escombros(e.x, e.y, 10, ['#6b4a3a', '#8d6a55', '#4f3328'], 4.5, 0.18);
+          fx.anillo(e.x, e.y, e.area * 1.1, 'rgba(255,200,120,', 0.5, 0.2);
+          fx.marca(e.x, e.y, e.area * 0.9, 6);
+          fx.sacudir(0.9);
+        } else {
+          fx.escombros(e.x, e.y, 16, ['#b7b3c6', '#8b86a0', '#d8d5e3'], 4, 0.22);
+          fx.polvo(e.x, e.y, 'rgba(220,215,225,', 14, 3, 0.5);
+          fx.anillo(e.x, e.y, e.area, 'rgba(255,255,255,', 0.5, 0.16);
+          fx.sacudir(0.8);
+        }
+        break;
+      }
+      case 'chispazo': {
+        for (let i = 0; i < 16; i++) {
+          const an = Math.random() * TAU, r = Math.sqrt(Math.random()) * e.area;
+          const x = e.x + Math.cos(an) * r, y = e.y + Math.sin(an) * r * 0.75;
+          fx.agregar({ tipo: 'chispa', x, y, z: 2.6 + Math.random(), vz: -9 - Math.random() * 4, g: 0, vida: 0.3, color: i % 2 ? '#fff27a' : '#ffffff', tam: 0.1 });
+          fx.despues(0.25, () => fx.estrella(x, y, 0.1, '#fff6b0', 0.35));
+        }
+        fx.destello(e.x, e.y, e.area, 'rgba(255,250,180,', 0.25);
+        fx.anillo(e.x, e.y, e.area, 'rgba(255,245,170,', 0.35, 0.1);
+        break;
+      }
+      case 'muerte': {
+        const z = e.aereo ? 1 : 0.3;
+        const grande = e.r >= 0.6;
+        fx.humo(e.x, e.y - (e.aereo ? 1 : 0), grande ? 10 : 5, grande ? 0.55 : 0.32);
+        fx.estrella(e.x, e.y, z, '#ffffff', grande ? 0.9 : 0.5);
+        if (e.carta === 'mole') fx.escombros(e.x, e.y, 14, ['#b7b3c6', '#8b86a0'], 3.5, 0.24);
+        if (e.clase === 'edificio') { fx.escombros(e.x, e.y, 10, ['#7a5a3c', '#a07c58', '#4a5068'], 3, 0.18); fx.sacudir(0.3); }
+        break;
+      }
+      case 'torreCae': {
+        const grande = e.tipo === 'rey';
+        fx.destello(e.x, e.y - 1, grande ? 5 : 4, 'rgba(255,230,170,', 0.4);
+        fx.escombros(e.x, e.y, grande ? 40 : 28, ['#b7b3c6', '#8b86a0', '#d8d5e3', EQUIPOS[e.team].p], 6, 0.3);
+        fx.humo(e.x, e.y, grande ? 24 : 16, 0.8, true);
+        fx.fuego(e.x, e.y, 1, 20, 0.6, 3);
+        fx.anillo(e.x, e.y, grande ? 5 : 4, 'rgba(255,255,255,', 0.6, 0.25);
+        fx.sacudir(grande ? 1.6 : 1.2);
+        break;
+      }
+      case 'reyActivo': {
+        fx.texto(e.x + 2.2, e.y + (e.team === 0 ? -1 : 1), 2.4, '¡!', '#ffd34a', 1.1, 1.1);
+        break;
+      }
+    }
+  }
+
+  tick(dt) {
+    this.t += dt;
+    this.fx.actualizar(dt);
+  }
+}
