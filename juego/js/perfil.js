@@ -38,6 +38,7 @@ function base() {
     stats: { victorias: 0, derrotas: 0, empates: 0, coronas: 0, tresCoronas: 0 },
     nuevas: [],
     tutorial: true,
+    defensa: { solo: 0, duo: 0 }, // mejor oleada superada en el modo Defensa
   };
 }
 
@@ -65,6 +66,8 @@ function reparar(p) {
   while (cofres.length < 4) cofres.push(null);
   p.cofres = cofres.map((c) => (c && TIPOS_COFRE[c.tipo] ? c : null));
   p.nuevas = (p.nuevas || []).filter((id) => IDS.includes(id));
+  const d = p.defensa && typeof p.defensa === 'object' ? p.defensa : {};
+  p.defensa = { solo: Math.max(0, Math.floor(+d.solo) || 0), duo: Math.max(0, Math.floor(+d.duo) || 0) };
   for (const k of ['trofeos', 'record', 'oro']) p[k] = Math.max(0, Math.floor(+p[k]) || 0);
   return p;
 }
@@ -244,4 +247,18 @@ export function textoTiempo(seg) {
 
 export function elixirPromedio(mazo = perfil.mazo) {
   return (mazo.reduce((a, id) => a + CARTAS[id].costo, 0) / mazo.length).toFixed(1);
+}
+
+// Fin de una partida de Defensa: récord y un poco de oro por cada oleada superada
+export const ORO_POR_OLEADA = 3;
+export const ORO_MAX_DEFENSA = 60;
+export function registrarDefensa(superadas, duo) {
+  const clave = duo ? 'duo' : 'solo';
+  const antes = perfil.defensa[clave];
+  const record = superadas > antes;
+  if (record) perfil.defensa[clave] = superadas;
+  const oro = Math.min(ORO_MAX_DEFENSA, superadas * ORO_POR_OLEADA);
+  perfil.oro += oro;
+  guardar();
+  return { oro, record, antes, mejor: perfil.defensa[clave] };
 }

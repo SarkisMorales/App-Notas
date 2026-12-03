@@ -378,3 +378,34 @@ button:disabled { filter: grayscale(0.9) brightness(0.8); pointer-events: none; 
 .btn-verde:disabled { filter: grayscale(0.8); opacity: 0.7; }
 .nombre-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(5,10,35,0.45); border: 3px solid var(--c); border-radius: 14px; padding: 8px 10px 8px 14px; }
 .nombre-fila span { font-size: 22px; text-shadow: var(--contorno-fino); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- modo Defensa */
+.fila-modos { display: flex; gap: 10px; width: min(92%, 360px); }
+.fila-modos .btn-amigo { width: auto; flex: 1.1; font-size: 17px; }
+.btn-defensa { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; color: #fff; text-shadow: var(--contorno-fino); font-size: 18px; padding: 7px 0 10px; border: 3px solid var(--c); border-radius: 14px; background: linear-gradient(#b98cff, #6a35c9); box-shadow: inset 0 -5px 0 rgba(0,0,0,0.25), inset 0 3px 0 rgba(255,255,255,0.35), 0 4px 0 var(--c); position: relative; overflow: hidden; }
+.btn-defensa::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.35) 50%, transparent 65%); background-size: 250% 100%; animation: barrido 3.2s ease-in-out infinite; pointer-events: none; }
+@keyframes barrido { 0%, 55% { background-position: 120% 0; } 100% { background-position: -120% 0; } }
+.btn-defensa:active { transform: translateY(3px); box-shadow: inset 0 -3px 0 rgba(0,0,0,0.25), 0 1px 0 var(--c); }
+.btn-defensa .escudo { font-size: 20px; text-shadow: none; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.35)); }
+.def-records { display: flex; justify-content: center; gap: 10px; margin: 4px 0 10px; }
+.def-records span { background: rgba(0,0,0,0.28); border: 2px solid var(--c); border-radius: 10px; padding: 3px 12px 5px; font-size: 15px; }
+.def-records b { color: var(--amarillo); font-size: 19px; margin-left: 4px; }
+.def-nota { font-size: 14px; opacity: 0.85; margin-top: 8px; }
+
+#batalla.defensa .coronas-lado { display: none; }
+#batalla.defensa .tag.rival { background: linear-gradient(rgba(120,50,200,0.9), rgba(70,25,130,0.9)); }
+#batalla.defensa .tag.rival small .ico { display: none; }
+#batalla.defensa .globo.rival { background: #e1f0ff; }
+#batalla.defensa .globo.rival::after { top: auto; bottom: -10px; border-bottom: 0; border-top: 8px solid var(--c); }
+
+.elixir-amigo { position: absolute; right: 10px; z-index: 3; display: flex; align-items: center; gap: 6px; background: rgba(20,12,40,0.78); border: 2px solid var(--c); border-radius: 12px; padding: 3px 8px 4px; font-size: 13px; text-shadow: var(--contorno-fino); pointer-events: none; max-width: 52%; }
+.elixir-amigo span { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #bfe3ff; }
+.ea-barra { width: 64px; height: 9px; border-radius: 5px; background: rgba(255,255,255,0.15); border: 1.5px solid #120a24; overflow: hidden; }
+.ea-barra i { display: block; height: 100%; width: 50%; background: linear-gradient(#f39bff, #b02fd6); transition: width 0.15s linear; }
+.elixir-amigo b { color: #f6b6ff; font-size: 15px; min-width: 12px; text-align: right; }
+
+#buscando.juntos .vs-rojo { background: linear-gradient(160deg, #5ad08a, #1d8a4c); }
+#resultado.defensa .res-lado { display: none; }
+.res-titulo.res-defensa { display: flex; flex-direction: column; align-items: center; line-height: 0.95; font-size: clamp(70px, 24vw, 110px); }
+.res-titulo.res-defensa small { font-size: clamp(22px, 7vw, 30px); color: #fff; }
+.premio.record { color: var(--amarillo); animation: caer 0.5s cubic-bezier(.2,1.6,.4,1) both, latir 1.4s 1s ease-in-out infinite; }

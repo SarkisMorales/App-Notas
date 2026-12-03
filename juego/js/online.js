@@ -5,6 +5,7 @@
 import { H, ELIXIR_MAX, SEG_ELIXIR } from './config.js';
 import { CARTAS, TODAS as IDS, statsCarta } from './cartas.js';
 import { Batalla } from './motor.js';
+import { Defensa } from './defensa.js';
 
 export const NIVEL_AMISTOSO = 3; // en las amistosas todas las cartas juegan a este nivel
 export const PASOS_POR_FOTO = 4; // a 60 pasos por segundo: 15 fotos por segundo
@@ -46,40 +47,48 @@ export function espejarEvento(e) {
 
 // ================================================================ anfitrión
 
-export function foto(B, k, eventos) {
+// esp: en el duelo el invitado ve la arena dada vuelta; en la Defensa los dos la ven igual (mismo lado)
+export function foto(B, k, eventos, esp = true) {
+  const tm = esp ? (t) => 1 - t : (t) => t;
+  const yy = esp ? (y) => H - y : (y) => y;
+  const sg = esp ? -1 : 1;
   const tw = [], u = [], p = [], h = [];
   for (const e of B.ents) {
     if (e.clase === 'torre') {
-      tw.push([1 - e.team, LADOS.indexOf(e.lado), Math.max(0, Math.round(e.hp)), e.activa ? 1 : 0, r2(Math.max(0, e.flash)), r2(e.ultimoGolpe), r2(-e.mira), r2(Math.max(0, e.lentoT)), Math.max(0, EFECTOS.indexOf(e.efecto || ''))]);
+      tw.push([tm(e.team), LADOS.indexOf(e.lado), Math.max(0, Math.round(e.hp)), e.activa ? 1 : 0, r2(Math.max(0, e.flash)), r2(e.ultimoGolpe), r2(sg * e.mira), r2(Math.max(0, e.lentoT)), Math.max(0, EFECTOS.indexOf(e.efecto || ''))]);
     } else if (e.viva) {
       u.push([
-        e.id, IDS.indexOf(e.carta), 1 - e.team, e.nivel, r2(e.x), r2(H - e.y), Math.round(e.hp),
-        ESTADOS.indexOf(e.estado), r2(e.tAtk), r2(Math.max(0, e.desplegando)), r2(e.dirX), r2(-e.dirY),
-        r2(-e.mira), r2(e.anda), r2(Math.max(0, e.lentoT)), r2(Math.max(0, e.flash)), r2(e.ultimoGolpe),
-        Math.max(0, EFECTOS.indexOf(e.efecto || '')), e.cargando ? 1 : 0,
+        e.id, IDS.indexOf(e.carta), tm(e.team), e.nivel, r2(e.x), r2(yy(e.y)), Math.round(e.hp),
+        ESTADOS.indexOf(e.estado), r2(e.tAtk), r2(Math.max(0, e.desplegando)), r2(e.dirX), r2(sg * e.dirY),
+        r2(sg * e.mira), r2(e.anda), r2(Math.max(0, e.lentoT)), r2(Math.max(0, e.flash)), r2(e.ultimoGolpe),
+        Math.max(0, EFECTOS.indexOf(e.efecto || '')), e.cargando ? 1 : 0, Math.round(e.hpMax), e.jefe ? 1 : 0,
       ]);
     }
   }
   for (const q of B.proys) {
-    p.push([q.id, 1 - q.team, r2(q.x), r2(H - q.y), r2(q.tx), r2(H - q.ty), r2(q.z0), r2(q.total), VISUALES.indexOf(q.visual), q.aereoObj ? 1 : 0]);
+    p.push([q.id, tm(q.team), r2(q.x), r2(yy(q.y)), r2(q.tx), r2(yy(q.ty)), r2(q.z0), r2(q.total), VISUALES.indexOf(q.visual), q.aereoObj ? 1 : 0]);
   }
   for (const s of B.hechizos) {
-    h.push([s.id, IDS.indexOf(s.tipo), 1 - s.team, r2(s.x), r2(H - s.y), r2(s.t), r2(s.dur || 0), r2(s.x0), r2(H - s.y0)]);
+    h.push([s.id, IDS.indexOf(s.tipo), tm(s.team), r2(s.x), r2(yy(s.y)), r2(s.t), r2(s.dur || 0), r2(s.x0), r2(yy(s.y0))]);
   }
   const j = B.jug[1];
-  return {
-    t: 's', k, tt: Math.round(B.t * 1000) / 1000, r: r2(B.restante), f: FASES.indexOf(B.fase),
-    el: r2(j.elixir), mn: j.mano, sg: j.cola[0], co: [B.coronas[1], B.coronas[0]],
+  const f = {
+    t: 's', k, tt: Math.round(B.t * 1000) / 1000, r: r2(B.restante), f: FASES.indexOf(B.fase), m: B.multElixir,
+    el: r2(j.elixir), mn: j.mano, sg: j.cola[0], co: esp ? [B.coronas[1], B.coronas[0]] : [...B.coronas],
     tw, u, p, h, ev: eventos,
   };
+  if (B.modo === 'defensa') {
+    f.d = [B.oleada, B.superadas, B.faseOla === 'pausa' ? 0 : 1, r2(B.pausa), B.enemigos, r2(B.jug[0].elixir), B.jefeVivo ? 1 : 0];
+  }
+  return f;
 }
 
 // ================================================================ invitado
 
 export class Vista {
-  constructor({ mazos, niveles }) {
+  constructor({ mazos, niveles, defensa = false }) {
     // batalla "de mentira": tiene las torres, las reglas de dónde se puede tirar y lo que lee el dibujo
-    this.b = new Batalla({ mazos, niveles, semilla: 1 });
+    this.b = defensa ? new Defensa({ mazos, niveles, semilla: 1, jugadores: 2 }) : new Batalla({ mazos, niveles, semilla: 1 });
     this.fotos = [];
     this.pendEventos = [];
     this.desfase = null;
@@ -130,7 +139,7 @@ export class Vista {
   elixirActual(ahora) {
     const f = this.ultima;
     if (!f) return 5;
-    const mult = f.f === 1 ? 3 : f.r <= 60 ? 2 : 1;
+    const mult = f.m || (f.f === 1 ? 3 : f.r <= 60 ? 2 : 1);
     const corre = f.f === 2 ? 0 : Math.max(0, Math.min(1, (ahora - this.llegada) / 1000));
     const gasto = this.gastoPendiente.reduce((a, g) => a + g.costo, 0);
     return Math.max(0, Math.min(ELIXIR_MAX, f.el + (corre * mult) / SEG_ELIXIR) - gasto);
@@ -176,6 +185,15 @@ export class Vista {
     j.mano = [...f.mn];
     j.cola = [f.sg];
     b.jug[1].elixir = 0;
+    if (f.d) {
+      // Defensa: oleada, pausa, enemigos y el elixir del compañero (el anfitrión)
+      [b.oleada, b.superadas] = f.d;
+      b.faseOla = f.d[2] ? 'ataque' : 'pausa';
+      b.pausa = Math.max(0, f.d[3] - (f.d[2] ? 0 : Math.max(0, Math.min(1, (ahora - this.llegada) / 1000))));
+      b.enemigos = f.d[4];
+      b.jug[1].elixir = f.d[5];
+      b.jefeVivo = !!f.d[6];
+    }
 
     // torres
     for (const t of s1.tw) {
@@ -222,6 +240,8 @@ export class Vista {
       u.cargando = !!a1[18];
       u.flash = lerp(a0[15], a1[15], k);
       u.ultimoGolpe = a1[16] <= b.t ? a1[16] : a0[16];
+      if (a1[19]) u.hpMax = a1[19];
+      u.jefe = !!a1[20];
     }
     for (const id of this.unidades.keys()) if (!vivas.has(id)) this.unidades.delete(id);
 

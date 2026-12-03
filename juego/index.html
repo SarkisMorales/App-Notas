@@ -29,7 +29,7 @@
     </div>
     <div class="inicio-arte" id="inicioArte"></div>
     <div class="toca" id="toca">Tocá para jugar</div>
-    <div class="version">v1.5</div>
+    <div class="version">v1.6</div>
   </section>
 
   <!-- ============ LOBBY ============ -->
@@ -54,7 +54,10 @@
       </div>
       <div class="botones-batalla">
         <button class="btn-batalla" id="btnBatalla"><span>¡BATALLA!</span></button>
-        <button class="btn-amigo" id="btnAmigo"><i class="ico" data-ico="amigos"></i> Jugar con un amigo</button>
+        <div class="fila-modos">
+          <button class="btn-amigo" id="btnAmigo"><i class="ico" data-ico="amigos"></i> Con un amigo</button>
+          <button class="btn-defensa" id="btnDefensa"><span class="escudo">🛡️</span> Defensa</button>
+        </div>
       </div>
       <div class="cofres" id="cofres"></div>
     </div>
@@ -117,6 +120,7 @@
     <button class="btn-emote oculto" id="btnEmote" aria-label="Mensajes">💬</button>
     <div class="emotes oculto" id="emotes"></div>
     <div id="globos"></div>
+    <div id="elixirAmigo" class="elixir-amigo oculto"><span id="eaNombre">Amigo</span><div class="ea-barra"><i id="eaRelleno"></i></div><b id="eaNum">5</b></div>
     <div id="panel">
       <div class="mano-fila">
         <div class="siguiente"><small>Siguiente</small><div id="siguiente" class="carta mini"></div></div>

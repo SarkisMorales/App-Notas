@@ -185,6 +185,8 @@ class Sonido {
         [523, 659, 784, 1047].forEach((f, i) => this.osc('square', f, f, 0.14, 0.1, i * 0.08));
         break;
       case 'tic': this.osc('square', 880, 880, 0.07, 0.12); break;
+      case 'portal': if (this.limite(nombre, 0.15)) { this.osc('sine', 160, 520, 0.4, 0.1); this.ruido(0.45, 0.08, 'bandpass', 300, 1400, 3); } break;
+      case 'cuerno': this.osc('sawtooth', 147, 147, 0.55, 0.1); this.osc('sawtooth', 196, 196, 0.7, 0.1, 0.3); this.osc('triangle', 294, 294, 0.7, 0.08, 0.3); break;
       case 'victoria':
         [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => { this.osc('triangle', f, f, 0.35, 0.25, i * 0.13); this.osc('square', f / 2, f / 2, 0.3, 0.05, i * 0.13); });
         break;
@@ -239,6 +241,7 @@ class Sonido {
   // Sonido según lo que pasó en la batalla
   evento(e) {
     switch (e.tipo) {
+      case 'portal': this.play('portal'); break;
       case 'jugar': {
         const hechizo = ['meteorito', 'chispas', 'relampago', 'helada', 'mate', 'fardo'].includes(e.carta);
         this.play(e.carta === 'meteorito' ? 'meteoro' : e.carta === 'fardo' ? 'fardo' : 'tirar');
