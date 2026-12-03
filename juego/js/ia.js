@@ -6,6 +6,9 @@ import { CARTAS, statsCarta, puedeAereo } from './cartas.js';
 import { mulberry32 } from './motor.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+// hechizos que hacen daño (los otros ayudan o congelan)
+const DANINOS = new Set(['chispas', 'meteorito', 'relampago', 'fardo']);
+const golpeDe = (o) => (o.s.dano || 0) * (o.s.pulsos || 1);
 
 export class IA {
   constructor(batalla, team, { habilidad = 0.6, semilla = 7 } = {}) {
@@ -109,6 +112,10 @@ export class IA {
       if (c.tipo === 'hechizo') {
         if (id === 'chispas') sc += L.enjambre >= 3 ? 9 : -20;
         else if (id === 'meteorito') sc += L.unidades.length >= 2 && L.valor >= 4 ? 3 : -20;
+        else if (id === 'relampago') sc += L.enjambre >= 2 ? 7 : L.unidades.some((u) => u.cargando) ? 4 : -20;
+        else if (id === 'fardo') sc += L.enjambre >= 2 && L.tierra >= 2 ? 8 : -20;
+        else if (id === 'helada') sc += L.valor >= 8 && L.frente < 12 ? 2 : -25;
+        else sc -= 30;
       } else {
         if (L.aire && !puedeAereo(id)) sc -= soloAire ? 60 : 6;
         if (L.aire && puedeAereo(id)) sc += 4;
@@ -118,6 +125,7 @@ export class IA {
         if (L.edif && c.tipo === 'edificio') sc += 8;
         if (c.tipo === 'edificio' && !L.edif && !L.tanque) sc -= 3;
         if (c.rol.includes('ataque') || c.rol.includes('tanque')) sc -= 12;
+        if (c.rol.includes('asedio') || c.rol.includes('presion')) sc -= 15;
         if (c.costo > L.valor + 2.5) sc -= 4;
       }
       sc += (this.rng() - 0.5) * (5 - this.hab * 3);
@@ -131,6 +139,8 @@ export class IA {
     const { c, s, slot, id } = o;
     const lider = L.lider;
     if (c.tipo === 'hechizo') {
+      // el fardo rueda hacia el rival: se tira un poco detrás de ellos para que los atropelle
+      if (id === 'fardo') return this.tirar(slot, L.cx, L.cy + (this.team === 1 ? -1.2 : 1.2));
       // apuntar un poco adelante de donde van
       const ade = id === 'meteorito' ? 1.2 : 0.6;
       const dy = this.team === 1 ? -ade : ade;
@@ -159,6 +169,9 @@ export class IA {
     if (!opciones.length) return false;
     const enemigos = this.b.ents.filter((e) => e.viva && e.team !== this.team);
     for (const o of opciones) {
+      if (o.id === 'mate') { if (this.mateAtaque(o)) return true; continue; }
+      if (o.id === 'helada') { if (this.heladaAtaque(o)) return true; continue; }
+      if (!DANINOS.has(o.id)) continue;
       const area = o.s.area;
       // Rematar una torre
       if (o.id === 'meteorito') {
@@ -171,23 +184,53 @@ export class IA {
       for (const e of enemigos) {
         if (e.clase !== 'tropa') continue;
         let v = 0, n = 0, chicos = 0;
+        if (o.id === 'fardo' && e.aereo) continue;
         for (const f of enemigos) {
           if (Math.hypot(f.x - e.x, f.y - e.y) - f.r > area * 0.85) continue;
+          if (o.id === 'fardo' && f.aereo) continue;
           if (f.clase === 'torre') { v += 0.6; continue; }
-          const golpe = o.id === 'chispas' ? o.s.dano * o.s.pulsos : o.s.dano;
+          const golpe = golpeDe(o);
           const mata = f.hp <= golpe;
           v += this.valorUnidad(f) * (mata ? 1 : 0.4);
           n++;
           if (mata) chicos++;
         }
-        if (o.id === 'chispas' && chicos < 3) continue;
+        if ((o.id === 'chispas' || o.id === 'fardo' || o.id === 'relampago') && chicos < 2 + (o.id === 'chispas' ? 1 : 0)) continue;
         if (v > mv) { mv = v; mejor = e; }
       }
       const necesita = o.c.costo + 0.5 + (1 - this.hab) * 1.5;
       if (mejor && mv >= necesita) {
+        if (o.id === 'fardo') return this.tirar(o.slot, mejor.x, mejor.y + (this.team === 1 ? -1.2 : 1.2));
         const ade = o.id === 'meteorito' ? 0.9 : 0.4;
         return this.tirar(o.slot, mejor.x + mejor.dirX * ade, mejor.y + mejor.dirY * ade);
       }
+    }
+    return false;
+  }
+
+  // Mate: apurar a las tropas propias que ya cruzaron y están por pegarle a una torre
+  mateAtaque(o) {
+    const mias = this.b.ents.filter((e) => e.viva && e.team === this.team && e.clase === 'tropa' && this.R(e.y) > 17 && e.desplegando <= 0);
+    let mejor = null, mv = 0;
+    for (const e of mias) {
+      let v = 0;
+      for (const f of mias) if (Math.hypot(f.x - e.x, f.y - e.y) < o.s.area * 0.85) v += this.valorUnidad(f);
+      if (v > mv) { mv = v; mejor = e; }
+    }
+    if (!mejor || mv < 5 + (1 - this.hab) * 2) return false;
+    return this.tirar(o.slot, mejor.x, mejor.y);
+  }
+
+  // Helada: congelar la torre rival cuando mis tropas ya le están pegando
+  heladaAtaque(o) {
+    const rival = 1 - this.team;
+    for (const t of this.b.ents) {
+      if (t.clase !== 'torre' || t.team !== rival || !t.viva) continue;
+      let v = 0;
+      for (const e of this.b.ents) {
+        if (e.viva && e.team === this.team && e.clase === 'tropa' && Math.hypot(e.x - t.x, e.y - t.y) < t.r + 3) v += this.valorUnidad(e);
+      }
+      if (v >= 5.5) return this.tirar(o.slot, t.x, t.y + (this.team === 1 ? -1 : 1));
     }
     return false;
   }
@@ -243,6 +286,12 @@ export class IA {
     // Algo que aguante adelante en el puente
     const frente = pick((o) => o.c.rol.includes('tanqueChico') || o.c.rol.includes('grupo'));
     if (frente) return this.tirar(frente.slot, cx, this.Y(13.5));
+
+    // Edificios de ataque: la catapulta cerca del río, el hormiguero atrás
+    const asedio = pick((o) => o.c.rol.includes('asedio'));
+    if (asedio && this.rng() < 0.7) return this.tirar(asedio.slot, cx + hacia * 1.5, this.Y(13));
+    const presion = pick((o) => o.c.rol.includes('presion'));
+    if (presion && this.rng() < 0.7) return this.tirar(presion.slot, cx + hacia * 2, this.Y(7.5));
 
     const edif = opciones.filter((o) => o.c.tipo !== 'edificio');
     if (!edif.length) return false;

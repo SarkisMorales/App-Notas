@@ -3,7 +3,7 @@
 // El invitado arma con esas fotos una batalla espejada (él abajo, de azul) y la dibuja suavizada.
 
 import { H, ELIXIR_MAX, SEG_ELIXIR } from './config.js';
-import { CARTAS, IDS, statsCarta } from './cartas.js';
+import { CARTAS, TODAS as IDS, statsCarta } from './cartas.js';
 import { Batalla } from './motor.js';
 
 export const NIVEL_AMISTOSO = 3; // en las amistosas todas las cartas juegan a este nivel
@@ -13,7 +13,8 @@ export const PASOS_POR_FOTO = 4; // a 60 pasos por segundo: 15 fotos por segundo
 const RETRASO_MIN = 0.1, RETRASO_MAX = 0.4;
 
 const ESTADOS = ['mover', 'ataque', 'quieto'];
-const VISUALES = ['piedra', 'bala', 'virote', 'hielo', 'fuego'];
+const VISUALES = ['piedra', 'bala', 'virote', 'hielo', 'fuego', 'petardo', 'roca', 'bomba'];
+const EFECTOS = ['', 'lento', 'mate', 'helada', 'aturde'];
 const LADOS = ['izq', 'der', 'centro'];
 const FASES = ['normal', 'extra', 'fin'];
 // eventos que no se saltean aunque lleguen tarde (el resto, si ya pasó el momento, se descarta)
@@ -38,6 +39,7 @@ export function espejarEvento(e) {
   if ('team' in o) o.team = 1 - o.team;
   if ('y' in o) o.y = H - o.y;
   if ('oy' in o) o.oy = H - o.oy;
+  if ('mira' in o) o.mira = -o.mira;
   if ('ganador' in o && o.ganador >= 0) o.ganador = 1 - o.ganador;
   return o;
 }
@@ -54,6 +56,7 @@ export function foto(B, k, eventos) {
         e.id, IDS.indexOf(e.carta), 1 - e.team, e.nivel, r2(e.x), r2(H - e.y), Math.round(e.hp),
         ESTADOS.indexOf(e.estado), r2(e.tAtk), r2(Math.max(0, e.desplegando)), r2(e.dirX), r2(-e.dirY),
         r2(-e.mira), r2(e.anda), r2(Math.max(0, e.lentoT)), r2(Math.max(0, e.flash)), r2(e.ultimoGolpe),
+        Math.max(0, EFECTOS.indexOf(e.efecto || '')), e.cargando ? 1 : 0,
       ]);
     }
   }
@@ -211,6 +214,9 @@ export class Vista {
       u.dirX = a1[10]; u.dirY = a1[11]; u.mira = a1[12];
       u.anda = lerp(a0[13], a1[13], k);
       u.lentoT = a1[14];
+      u.efecto = EFECTOS[a1[17]] || null;
+      u.lentoF = u.efecto === 'mate' ? 1.4 : u.efecto === 'helada' || u.efecto === 'aturde' ? 0 : 0.7;
+      u.cargando = !!a1[18];
       u.flash = lerp(a0[15], a1[15], k);
       u.ultimoGolpe = a1[16] <= b.t ? a1[16] : a0[16];
     }
@@ -245,7 +251,9 @@ export class Vista {
         h = { id: h1[0], tipo, s: statsCarta(tipo, 1) };
         this.hechizos.set(h1[0], h);
       }
-      h.team = h1[2]; h.x = h1[3]; h.y = h1[4];
+      h.team = h1[2];
+      h.x = h0 ? lerp(h0[3], h1[3], k) : h1[3];
+      h.y = h0 ? lerp(h0[4], h1[4], k) : h1[4];
       h.t = h0 ? lerp(h0[5], h1[5], k) : h1[5];
       h.dur = h1[6]; h.x0 = h1[7]; h.y0 = h1[8];
     }

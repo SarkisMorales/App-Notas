@@ -115,7 +115,7 @@ export function armarRival(rng = Math.random) {
   // siempre con un hechizo, algo antiaéreo y algo que ataque torres
   const elegir = (lista) => lista[Math.floor(rng() * lista.length)];
   const mazo = new Set();
-  const hechizos = disponibles.filter((id) => CARTAS[id].tipo === 'hechizo');
+  const hechizos = disponibles.filter((id) => CARTAS[id].tipo === 'hechizo' && CARTAS[id].stats.dano);
   mazo.add(elegir(hechizos));
   const ataque = disponibles.filter((id) => CARTAS[id].rol.includes('ataque') || CARTAS[id].rol.includes('tanque'));
   if (ataque.length && rng() < 0.85) mazo.add(elegir(ataque));

@@ -10,6 +10,7 @@ export class Efectos {
     this.marcas = [];
     this.sacudon = 0;
     this.pendientes = [];
+    this.destelloPantalla = 0;
   }
 
   limpiar() { this.p.length = 0; this.marcas.length = 0; this.pendientes.length = 0; this.sacudon = 0; }
@@ -45,6 +46,7 @@ export class Efectos {
     for (const m of this.marcas) m.edad += dt;
     this.marcas = this.marcas.filter((m) => m.edad < m.vida);
     this.sacudon = Math.max(0, this.sacudon - dt * 2.2);
+    this.destelloPantalla = Math.max(0, this.destelloPantalla - dt);
   }
 
   // ---------------------------------------------------------------- recetas
@@ -197,6 +199,33 @@ export class Efectos {
           ctx.beginPath(); ctx.moveTo(0, -r * 1.4); ctx.lineTo(r * 0.6, 0); ctx.lineTo(0, r * 1.4); ctx.lineTo(-r * 0.6, 0); ctx.closePath();
           ctx.fill(); ctx.stroke();
           ctx.restore(); ctx.globalAlpha = 1;
+          break;
+        }
+        case 'rayo': {
+          // rayo zigzagueante del cielo al piso, con un brillo alrededor
+          const alto = 9 * T;
+          let r = o.semilla;
+          const azar = () => { r = (r * 9301 + 49297) % 233280; return r / 233280; };
+          const pts = [[sx + (azar() - 0.5) * T * 1.5, sy - alto]];
+          for (let i = 1; i < 9; i++) pts.push([sx + (azar() - 0.5) * T * 1.1 * (1 - i / 10), sy - alto + (alto * i) / 9]);
+          pts.push([sx, sy]);
+          const vis = k < 0.15 || (k < 0.5 && Math.floor(o.edad * 40) % 2 === 0) || k < 0.6 ? 1 - k : 0;
+          ctx.save();
+          ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          for (const [w, c] of [[T * 0.5, `rgba(255,250,170,${0.35 * vis})`], [T * 0.2, `rgba(255,250,200,${0.9 * vis})`], [T * 0.08, `rgba(255,255,255,${vis})`]]) {
+            ctx.strokeStyle = c; ctx.lineWidth = w;
+            ctx.beginPath(); for (const [x, y] of pts) ctx.lineTo(x, y); ctx.stroke();
+          }
+          ctx.restore();
+          break;
+        }
+        case 'zarpazo': {
+          ctx.save(); ctx.translate(sx, sy); ctx.rotate(o.rot);
+          ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = Math.max(1.5, T * 0.07); ctx.lineCap = 'round';
+          for (let i = -1; i <= 1; i++) {
+            ctx.beginPath(); ctx.arc(i * T * 0.14, 0, T * (0.32 + k * 0.1), -2.2, -0.9); ctx.stroke();
+          }
+          ctx.restore();
           break;
         }
         case 'texto': {
