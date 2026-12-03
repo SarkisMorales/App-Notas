@@ -1,8 +1,8 @@
 // Conexión directa entre dos celulares (WebRTC con PeerJS) para jugar con amigos.
 // El servidor público de PeerJS solo presenta a los dos celulares; la partida va directo de uno al otro.
 
-export const VERSION_RED = 1;
-const PREFIJO = 'fortines-v1-';
+export const VERSION_RED = 2;
+const PREFIJO = 'fortines-v1-'; // se mantiene para que dos versiones distintas se encuentren y avisen
 const PALABRAS = ['PUMA', 'TORO', 'MATE', 'OMBU', 'LORO', 'GATO', 'LOBO', 'TERO', 'PATO', 'SAPO', 'BUHO', 'RANA', 'PAVA', 'TANGO', 'ASADO', 'CHAJA', 'ZORRO', 'CONDOR', 'YACARE', 'FORTIN'];
 
 let cargando = null;

@@ -46,9 +46,27 @@ export let perfil = cargar();
 function cargar() {
   try {
     const p = JSON.parse(localStorage.getItem(CLAVE));
-    if (p && p.cartas && p.mazo) return { ...base(), ...p };
+    if (p && p.cartas && p.mazo) return reparar({ ...base(), ...p });
   } catch (e) { /* perfil nuevo */ }
   return base();
+}
+
+// Un perfil viejo o roto no tiene que trabar el juego: mazo de 8 cartas válidas y sin repetir, cofres en su lugar.
+function reparar(p) {
+  const b = base();
+  p.stats = { ...b.stats, ...(p.stats || {}) };
+  for (const id of Object.keys(p.cartas)) if (!IDS.includes(id)) delete p.cartas[id];
+  for (const id of Object.keys(b.cartas)) if (!p.cartas[id]) p.cartas[id] = { nivel: 1, cant: 0 };
+  const mazo = [];
+  for (const id of Array.isArray(p.mazo) ? p.mazo : []) if (p.cartas[id] && !mazo.includes(id) && mazo.length < 8) mazo.push(id);
+  for (const id of [...b.mazo, ...IDS]) if (mazo.length < 8 && p.cartas[id] && !mazo.includes(id)) mazo.push(id);
+  p.mazo = mazo;
+  const cofres = Array.isArray(p.cofres) ? p.cofres.slice(0, 4) : [];
+  while (cofres.length < 4) cofres.push(null);
+  p.cofres = cofres.map((c) => (c && TIPOS_COFRE[c.tipo] ? c : null));
+  p.nuevas = (p.nuevas || []).filter((id) => IDS.includes(id));
+  for (const k of ['trofeos', 'record', 'oro']) p[k] = Math.max(0, Math.floor(+p[k]) || 0);
+  return p;
 }
 
 export function guardar() {
@@ -115,7 +133,7 @@ export function armarRival(rng = Math.random) {
   // siempre con un hechizo, algo antiaéreo y algo que ataque torres
   const elegir = (lista) => lista[Math.floor(rng() * lista.length)];
   const mazo = new Set();
-  const hechizos = disponibles.filter((id) => CARTAS[id].tipo === 'hechizo');
+  const hechizos = disponibles.filter((id) => CARTAS[id].tipo === 'hechizo' && CARTAS[id].stats.dano);
   mazo.add(elegir(hechizos));
   const ataque = disponibles.filter((id) => CARTAS[id].rol.includes('ataque') || CARTAS[id].rol.includes('tanque'));
   if (ataque.length && rng() < 0.85) mazo.add(elegir(ataque));

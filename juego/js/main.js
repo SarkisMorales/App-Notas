@@ -68,6 +68,9 @@ function mostrar(id) {
   pantalla = id;
   lienzo.style.visibility = id === 'batalla' ? 'visible' : 'hidden';
   if (id === 'lobby') iniciarRelojLobby(); else detenerRelojLobby();
+  // canción del menú: suena en el lobby y se apaga al ir a la batalla
+  if (id === 'lobby') sonido.iniciarMusicaMenu();
+  else if (id === 'buscando') sonido.pararMusica();
 }
 
 function aviso(html, clase = '') {
@@ -270,7 +273,7 @@ function cartaColeccion(id) {
   if (!info) {
     const el = crearCarta(id, { clase: 'bloqueada' });
     const a = ARENAS[CARTAS[id].arena];
-    el.insertAdjacentHTML('beforeend', `<div class="candado">${ico('candado')}<br>${a.nombre}</div>`);
+    el.insertAdjacentHTML('beforeend', `<div class="candado">${ico('candado')}<span>Arena ${a.id + 1}</span><small>${ico('trofeo')}${a.desde}</small></div>`);
     return el;
   }
   const el = crearCarta(id);
@@ -289,6 +292,7 @@ function pintarCartas() {
   gm.innerHTML = ''; gc.innerHTML = '';
   perfil.mazo.forEach((id, i) => {
     const el = cartaColeccion(id);
+    el.dataset.slot = i;
     el.onclick = () => {
       sonido.play('boton');
       if (modoCambio) {
@@ -300,14 +304,127 @@ function pintarCartas() {
     };
     gm.appendChild(el);
   });
-  const resto = IDS.filter((id) => !perfil.mazo.includes(id));
-  resto.sort((a, b) => (!!perfil.cartas[b] - !!perfil.cartas[a]) || CARTAS[a].arena - CARTAS[b].arena || CARTAS[a].costo - CARTAS[b].costo);
+  const gb = $('grillaBloq');
+  gb.innerHTML = '';
+  const orden = (a, b) => CARTAS[a].arena - CARTAS[b].arena || CARTAS[a].costo - CARTAS[b].costo;
+  const resto = IDS.filter((id) => !perfil.mazo.includes(id)).sort(orden);
+  // Las nuevas primero, así se ven apenas entrás.
+  const nuevas = perfil.nuevas || [];
+  resto.sort((a, b) => nuevas.includes(b) - nuevas.includes(a));
   for (const id of resto) {
     const el = cartaColeccion(id);
     el.onclick = () => { sonido.play('boton'); if (!modoCambio) detalleCarta(id); };
-    gc.appendChild(el);
+    (perfil.cartas[id] ? gc : gb).appendChild(el);
   }
+  $('tituloBloq').classList.toggle('oculto', !gb.children.length);
+  $('pistaMazo').classList.toggle('oculto', !!perfil.sabeArrastrar);
+  const tengo = IDS.filter((id) => perfil.cartas[id]).length;
+  $('contColeccion').textContent = `${tengo}/${IDS.length} cartas`;
   $('elixirProm').textContent = elixirPromedio();
+}
+
+// Mantener apretada una carta y arrastrarla: de la colección a un lugar del mazo, o entre lugares del mazo.
+// Un toque corto sigue abriendo la carta, y deslizar sin esperar mueve la lista.
+function editorMazo() {
+  const pag = $('pagCartas');
+  let ini = null, arr = null, timer = null, scrollAuto = 0;
+  const destinoEn = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    return el && el.closest('#grillaMazo .carta');
+  };
+  const marcar = (d) => {
+    for (const c of $('grillaMazo').children) c.classList.toggle('destino', c === d && c !== arr?.origen);
+  };
+  const mover = (x, y) => {
+    arr.x = x; arr.y = y;
+    arr.el.style.left = x + 'px';
+    arr.el.style.top = y + 'px';
+    marcar(destinoEn(x, y));
+    const r = pag.getBoundingClientRect();
+    scrollAuto = y < r.top + 70 ? -9 : y > r.bottom - 50 ? 9 : 0;
+  };
+  const bucle = () => {
+    if (!arr) return;
+    if (scrollAuto) { pag.scrollTop += scrollAuto; marcar(destinoEn(arr.x, arr.y)); }
+    requestAnimationFrame(bucle);
+  };
+  const empezar = () => {
+    timer = null;
+    if (!ini || !ini.el.isConnected) { ini = null; return; }
+    salirModoCambio();
+    const w = ini.el.getBoundingClientRect().width;
+    arr = { ...ini, el: crearCarta(ini.id, { clase: 'flotante' }), origen: ini.el };
+    arr.el.style.width = Math.round(w * 1.05) + 'px';
+    document.body.appendChild(arr.el);
+    ini.el.classList.add('levantada');
+    $('grillaMazo').classList.add('soltando');
+    sonido.play('carta');
+    try { navigator.vibrate?.(12); } catch (e) { /* nada */ }
+    mover(ini.x, ini.y);
+    requestAnimationFrame(bucle);
+  };
+  const limpiar = () => {
+    clearTimeout(timer); timer = null; ini = null;
+    if (!arr) return;
+    arr.el.remove();
+    arr.origen.classList.remove('levantada');
+    $('grillaMazo').classList.remove('soltando');
+    marcar(null);
+    arr = null; scrollAuto = 0;
+  };
+  const soltar = (x, y) => {
+    const d = destinoEn(x, y);
+    const a = arr;
+    limpiar();
+    if (!d || d === a.origen) return;
+    const j = +d.dataset.slot;
+    if (a.slot >= 0) [perfil.mazo[a.slot], perfil.mazo[j]] = [perfil.mazo[j], perfil.mazo[a.slot]];
+    else perfil.mazo[j] = a.id;
+    perfil.sabeArrastrar = true;
+    guardar();
+    sonido.play('mejora');
+    pintarCartas();
+    const nueva = $('grillaMazo').children[j];
+    if (nueva) nueva.classList.add('entra-mazo');
+  };
+  const agarrar = (target, x, y) => {
+    const el = target.closest && target.closest('.carta');
+    if (!el || el.classList.contains('bloqueada') || !el.dataset.id) return;
+    ini = { el, id: el.dataset.id, slot: el.dataset.slot !== undefined ? +el.dataset.slot : -1, x, y };
+    timer = setTimeout(empezar, 260);
+  };
+  pag.addEventListener('touchstart', (e) => {
+    limpiar();
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    agarrar(e.target, t.clientX, t.clientY);
+  }, { passive: true });
+  pag.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    if (arr) { e.preventDefault(); mover(t.clientX, t.clientY); return; }
+    if (ini && Math.hypot(t.clientX - ini.x, t.clientY - ini.y) > 8) { clearTimeout(timer); timer = null; ini = null; }
+  }, { passive: false });
+  pag.addEventListener('touchend', (e) => {
+    if (arr) { e.preventDefault(); const t = e.changedTouches[0]; soltar(t.clientX, t.clientY); return; }
+    limpiar();
+  }, { passive: false });
+  pag.addEventListener('touchcancel', limpiar);
+  pag.addEventListener('contextmenu', (e) => e.preventDefault());
+  // con mouse (computadora)
+  pag.addEventListener('mousedown', (e) => { if (e.button === 0 && !e.sourceCapabilities?.firesTouchEvents) agarrar(e.target, e.clientX, e.clientY); });
+  window.addEventListener('mousemove', (e) => {
+    if (arr) mover(e.clientX, e.clientY);
+    else if (ini && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 8) empezar();
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (arr) {
+      soltar(e.clientX, e.clientY);
+      // que el click que viene después no abra la carta
+      const comer = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      window.addEventListener('click', comer, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', comer, { capture: true }), 60);
+    } else limpiar();
+  });
 }
 
 function salirModoCambio() {
@@ -335,20 +452,31 @@ function detalleCarta(id) {
       filas += filaStat('Daño por oleada', s.dano, sg('dano'));
       filas += filaStat('Oleadas', s.pulsos);
       filas += filaStat('Daño total', s.dano * s.pulsos, s2 ? s2.dano * s2.pulsos : undefined);
-    } else {
-      filas += filaStat('Daño', s.dano, sg('dano'));
-      filas += filaStat('Empuje', `${s.empuje} casillas`);
-    }
-    filas += filaStat('Daño a torres', `${Math.round(FACTOR_TORRE * 100)}%`);
-    filas += filaStat('Radio', `${s.area} casillas`);
-    filas += filaStat('Objetivos', 'Aire y tierra');
+    } else if (s.dano) filas += filaStat('Daño', s.dano, sg('dano'));
+    if (s.empuje) filas += filaStat('Empuje', `${s.empuje} casillas`);
+    if (s.aturde) filas += filaStat('Aturde', `${s.aturde} s`);
+    if (s.congela) filas += filaStat('Congela', `${s.congela} s`);
+    if (s.factor) filas += filaStat('Más rápido', `+${Math.round((s.factor - 1) * 100)}% · ${s.dur} s`);
+    if (s.dano) filas += filaStat('Daño a torres', `${Math.round(FACTOR_TORRE * 100)}%`);
+    if (s.recorrido) filas += filaStat('Recorrido', `${s.recorrido} casillas`);
+    else filas += filaStat('Radio', `${s.area} casillas`);
+    filas += filaStat('Objetivos', id === 'fardo' ? 'Tierra' : id === 'mate' ? 'Tus tropas' : 'Aire y tierra');
+  } else if (s.genera) {
+    const h = statsCarta(s.genera.carta, nivel);
+    filas += filaStat('Vida', s.hp, sg('hp'));
+    filas += filaStat('Saca', `${s.genera.cant} ${CARTAS[s.genera.carta].plural} cada ${s.genera.cada} s`);
+    filas += filaStat('Vida de cada una', h.hp);
+    filas += filaStat('Daño de cada una', h.dano);
+    filas += filaStat('Dura', `${s.vida} s`);
+    filas += filaStat('Despliegue', `${s.despliegue ?? 1} s`);
   } else {
     filas += filaStat('Vida', s.hp, sg('hp'));
     filas += filaStat('Daño', s.dano, sg('dano'));
     filas += filaStat('Daño por segundo', Math.round(s.dano / s.cadencia), s2 ? Math.round(s2.dano / s2.cadencia) : undefined);
     filas += filaStat('Vel. de ataque', `${s.cadencia} s`);
     filas += filaStat('Objetivos', TEXTO_OBJETIVOS[s.objetivos]);
-    filas += filaStat('Alcance', s.alcance < 1.5 ? 'Cuerpo a cuerpo' : `${s.alcance} casillas`);
+    filas += filaStat('Alcance', s.alcance < 1.5 ? 'Cuerpo a cuerpo' : s.alcanceMin ? `${s.alcanceMin} a ${s.alcance} casillas` : `${s.alcance} casillas`);
+    if (s.embestida) filas += filaStat('Al galope', `Daño x${s.embestida.mult}`);
     if (c.tipo === 'tropa') filas += filaStat('Velocidad', textoVel(s.vel));
     if (c.cantidad) filas += filaStat('Cantidad', `x${c.cantidad}`);
     if (s.area) filas += filaStat('Daño en área', `${s.area} casillas`);
@@ -416,14 +544,15 @@ function pintarPerfil() {
   const actual = arenaActual();
   for (const a of ARENAS) {
     const fila = document.createElement('div');
-    fila.className = `arena-fila ${a.id > actual.id ? 'bloq' : ''}`;
+    fila.className = `arena-fila p-${a.paleta} ${a.id > actual.id ? 'bloq' : ''} ${a.id === actual.id ? 'actual' : ''}`;
     const cv = document.createElement('canvas');
     cv.width = 172; cv.height = 120;
     pintarMiniArena(cv, a.paleta, false);
     fila.appendChild(cv);
     const cartas = IDS.filter((id) => CARTAS[id].arena === a.id && a.id > 0);
-    fila.insertAdjacentHTML('beforeend', `<div class="af-txt"><small>Arena ${a.id + 1} · ${ico('trofeo')} ${a.desde}</small><span>${a.nombre}</span></div>` +
-      `<div class="af-cartas">${cartas.map((id) => `<img src="${imgCarta(id)}" alt="">`).join('')}</div>`);
+    const marca = a.id === actual.id ? '<em class="af-marca">Estás acá</em>' : a.id > actual.id ? `<em class="af-marca bloq">${ico('candado')}</em>` : '';
+    fila.insertAdjacentHTML('beforeend', `<div class="af-txt"><small>Arena ${a.id + 1} · ${ico('trofeo')} ${a.desde}</small><span>${a.nombre}</span>` +
+      (cartas.length ? `<div class="af-cartas">${cartas.map((id) => `<img class="r-${CARTAS[id].rareza}" src="${imgCarta(id)}" alt="">`).join('')}</div>` : '<div class="af-nota">Cartas iniciales</div>') + `</div>${marca}`);
     cont.appendChild(fila);
   }
 }
@@ -442,14 +571,16 @@ function abrirCofreUI(slot) {
   escena.appendChild(cv);
   pie.textContent = 'Tocá para abrir';
   const items = [{ oro: res.oro }, ...res.premios];
-  let i = -1;
+  let i = -1, esperando = false;
   capa.onclick = () => {
+    if (esperando) return; // mientras se abre la tapa, un segundo toque no saltea el primer premio
     if (i === -1) {
       sonido.play('cofre');
       escena.innerHTML = '';
       escena.appendChild(lienzoCofre(res.tipo, 300, 250, { abierto: 1 }));
       i = 0;
-      setTimeout(() => mostrarItem(), 380);
+      esperando = true;
+      setTimeout(() => { esperando = false; mostrarItem(); }, 380);
       pie.textContent = '';
       return;
     }
@@ -482,7 +613,9 @@ function abrirCofreUI(slot) {
 // ================================================================ batalla
 
 function buscarRival() {
+  if (pantalla !== 'lobby') return; // un doble toque no arma dos partidas
   sonido.play('boton');
+  modo = 'ia';
   rival = armarRival();
   mostrar('buscando');
   const cap = $('buscando');
@@ -497,7 +630,7 @@ function buscarRival() {
     $('vsTexto').textContent = 'VS';
     sonido.play('doble');
   }, 1100);
-  setTimeout(() => empezarBatalla(), 2700);
+  setTimeout(() => { if (pantalla === 'buscando' && modo === 'ia') empezarBatalla(); }, 2700);
 }
 
 function medirBatalla() {
@@ -551,7 +684,8 @@ function empezarBatalla(cfg = null) {
   ultimo = performance.now();
   aviso('¡A PELEAR!');
   sonido.iniciarMusica();
-  requestAnimationFrame(bucle);
+  const id = ++bucleId;
+  requestAnimationFrame((t) => bucle(t, id));
 }
 
 function armarMano() {
@@ -641,9 +775,11 @@ function procesarEventos() {
   B.eventos.length = 0;
 }
 
-function bucle(ahora) {
-  if (pantalla !== 'batalla') return;
-  requestAnimationFrame(bucle);
+// Cada partida tiene su propio bucle: si por algo arrancara otra, el bucle viejo se corta solo.
+let bucleId = 0;
+function bucle(ahora, id) {
+  if (pantalla !== 'batalla' || id !== bucleId) return;
+  requestAnimationFrame((t) => bucle(t, id));
   const dt = Math.min(0.05, Math.max(0, (ahora - ultimo) / 1000));
   ultimo = ahora;
   if (modo === 'invitado') {
@@ -858,7 +994,13 @@ function configurarControles() {
     }
   });
   $('btnPausa').addEventListener('click', () => { sonido.play('boton'); pausar(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && modo === 'ia') pausar(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && modo === 'ia') pausar();
+    // la música no sigue sonando con el juego cerrado
+    if (sonido.ctx) { if (document.hidden) sonido.ctx.suspend(); else if (pantalla !== 'inicio') sonido.ctx.resume(); }
+  });
+  // Safari a veces deja el audio en pausa: cualquier toque lo despierta
+  document.addEventListener('pointerdown', () => { if (sonido.ctx && sonido.ctx.state !== 'running') sonido.ctx.resume(); });
   $('btnEmote').addEventListener('click', () => { sonido.play('boton'); $('emotes').classList.toggle('oculto'); });
   window.addEventListener('resize', () => { if (pantalla === 'batalla') medirBatalla(); });
 }
@@ -1266,9 +1408,14 @@ function ajustes() {
     <div class="ajuste">Sonidos <button class="interruptor ${sonido.activo ? 'si' : ''}" id="swSonido"></button></div>
     <div class="ajuste">Música <button class="interruptor ${sonido.musicaActiva ? 'si' : ''}" id="swMusica"></button></div>
     <div class="ajuste" style="border:0">Cómo se juega</div>
-    <p style="text-align:left;font-size:15px">Arrastrá cartas a tu lado de la arena (abajo). Cada carta gasta elixir, que se recarga solo.
-    Las tropas avanzan por su carril, cruzan los puentes y atacan. Tirá una torre lateral para ganar una corona; tirando la del rey ganás al instante.
-    Ganás si tenés más coronas cuando se termina el tiempo. Si hay empate, viene la muerte súbita.</p>
+    <ul class="reglas">
+      <li><b>Arrastrá cartas</b> a tu lado de la arena. Cada una gasta elixir, que se recarga solo.</li>
+      <li>Las tropas avanzan por su carril, <b>cruzan los puentes</b> y atacan lo que encuentran.</li>
+      <li>Cada torre lateral que tirás es <b>una corona</b>. Si tirás la del rey, ganás al instante.</li>
+      <li>Al terminar el tiempo gana el que tiene más coronas. Si hay empate, <b>muerte súbita</b>.</li>
+      <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo.</li>
+    </ul>
+    <div class="ajuste-version">Fortines v1.4</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
   caja.querySelector('#swMusica').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternarMusica()); sonido.play('boton'); };
@@ -1299,17 +1446,26 @@ function bloquearZoom() {
   const frenar = (e) => e.preventDefault();
   for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, frenar, { passive: false });
   document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
-  let ultimoToque = -1e9;
+  // Doble toque = zoom en Safari. Solo cuenta como doble toque si fueron dos toques cortos, quietos y cerca
+  // (no un deslizamiento): ahí se frena el zoom y el segundo toque se convierte en click a mano.
+  let inicio = null, ultimo = null;
+  document.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    inicio = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, ts: e.timeStamp } : null;
+  }, { passive: true });
   document.addEventListener('touchend', (e) => {
-    const ahora = e.timeStamp;
+    const t = e.changedTouches[0];
+    const toque = inicio && e.touches.length === 0 && e.timeStamp - inicio.ts < 300 && Math.hypot(t.clientX - inicio.x, t.clientY - inicio.y) < 12
+      ? { x: t.clientX, y: t.clientY, ts: e.timeStamp } : null;
+    inicio = null;
     const enCampo = e.target.closest && e.target.closest('input, textarea');
-    // dos toques seguidos = zoom en Safari; el segundo toque se convierte en click a mano
-    if (!enCampo && ahora - ultimoToque < 350 && e.changedTouches.length === 1) {
+    if (toque && ultimo && !enCampo && toque.ts - ultimo.ts < 350 && Math.hypot(toque.x - ultimo.x, toque.y - ultimo.y) < 45) {
       e.preventDefault();
-      const boton = e.target.closest && e.target.closest('button');
-      if (boton) boton.click();
+      if (e.target.click) e.target.click();
+      ultimo = null;
+      return;
     }
-    ultimoToque = ahora;
+    ultimo = toque;
   }, { passive: false });
   document.addEventListener('dblclick', frenar, { passive: false });
   // red de seguridad: si la pantalla quedó agrandada, volver a escala 1
@@ -1358,6 +1514,7 @@ async function iniciar() {
   $('btnAmigo').addEventListener('click', menuAmigo);
   $('btnCambiarNombre').addEventListener('click', () => { sonido.play('boton'); pedirNombre(() => { cerrarModal(); pintarPerfil(); }, true); });
   armarEmotes();
+  editorMazo();
   $('btnAjustes').addEventListener('click', ajustes);
   $('cancelarCambio').addEventListener('click', () => { sonido.play('boton'); salirModoCambio(); });
   // para probar: ?batalla abre directo una partida

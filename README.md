@@ -218,7 +218,9 @@ y se instala igual (Safari → Compartir → Agregar a pantalla de inicio). Func
   Cada arena desbloquea cartas nuevas.
 - Las victorias dan **cofres** (madera, plata y oro) con oro y cartas. Se abre uno a la vez.
 - Con cartas repetidas y oro **mejorás** cada carta (hasta nivel 9, +10 % de vida y daño por nivel).
-- En **Cartas** armás tu mazo de 8 y ves todas las estadísticas de cada una.
+- En **Cartas** armás tu mazo de 8: **mantené apretada una carta y arrastrala** a un lugar del mazo
+  (o entre lugares del mazo para ordenarlo). Tocándola ves todas sus estadísticas.
+- En la pantalla principal suena una canción propia, estilo chacarera. Se apaga desde ⚙️ Ajustes → Música.
 - El progreso se guarda en el celular. Se puede borrar desde ⚙️ Ajustes.
 
 ## Cartas
@@ -237,6 +239,18 @@ y se instala igual (Safari → Compartir → Agregar a pantalla de inicio). Func
 | Búho | 4 | Volador que tira fuego en área (Quebrada Roja) |
 | Hechicera | 5 | Ataque de hielo que ralentiza (Glaciar Austral) |
 | Mole | 6 | Tanque gigante que solo ataca edificios; al morir explota (Glaciar Austral) |
+| Pomberitos | 1 | Tres duendecitos baratos para distraer |
+| Fardo | 2 | Hechizo: un fardo de pasto que rueda y aplasta a las tropas de tierra |
+| Tatú | 3 | Tira petardos en área desde lejos |
+| Cóndor | 3 | Volador resistente que pega a tierra y aire |
+| Yaguareté | 4 | Felino de mucho daño por golpe (Quebrada Roja) |
+| Granadero | 5 | Jinete que, después de galopar un trecho, pega el doble (Quebrada Roja) |
+| Hormiguero | 5 | Edificio que saca dos hormigas cada 4 segundos (Quebrada Roja) |
+| Relámpago | 2 | Hechizo rápido en área que aturde medio segundo (Quebrada Roja) |
+| Catapulta | 4 | Edificio de muy largo alcance; no le pega a lo que tiene muy cerca (Glaciar Austral) |
+| Globo | 5 | Volador que tira bombas solo a edificios; al caer explota (Glaciar Austral) |
+| Mate | 2 | Hechizo: tus tropas en el área van 40 % más rápido por 6 s (Glaciar Austral) |
+| Helada | 4 | Hechizo: congela todo en el área por 3 s (Glaciar Austral) |
 
 ## Estructura
 

@@ -1,6 +1,6 @@
 /* Service worker del juego: lo guarda en el celular para jugar sin internet.
    Cambiá VERSION cada vez que publiques cambios. */
-const VERSION = 'fortines-v3';
+const VERSION = 'fortines-v5';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -28,7 +28,8 @@ const ARCHIVOS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ARCHIVOS)));
+  // cache: 'reload' para no guardar copias viejas que haya dejado el navegador
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ARCHIVOS.map((u) => new Request(u, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
@@ -41,11 +42,12 @@ self.addEventListener('activate', (e) => {
 });
 
 // Primero la red (para ver siempre lo último); si no hay internet, lo guardado.
+// 'no-cache' le pregunta siempre al servidor si cambió: así nunca se mezclan archivos de dos versiones.
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(req)
+    fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const copia = res.clone();
