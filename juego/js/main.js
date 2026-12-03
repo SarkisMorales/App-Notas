@@ -1293,6 +1293,41 @@ function bienvenida() {
 
 // ================================================================ arranque
 
+// Safari en iPhone ignora "user-scalable=no": hay que frenar a mano el zoom con dos dedos y con doble toque.
+// Si igual se llega a agrandar, se vuelve al tamaño normal solo.
+function bloquearZoom() {
+  const frenar = (e) => e.preventDefault();
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, frenar, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+  let ultimoToque = -1e9;
+  document.addEventListener('touchend', (e) => {
+    const ahora = e.timeStamp;
+    const enCampo = e.target.closest && e.target.closest('input, textarea');
+    // dos toques seguidos = zoom en Safari; el segundo toque se convierte en click a mano
+    if (!enCampo && ahora - ultimoToque < 350 && e.changedTouches.length === 1) {
+      e.preventDefault();
+      const boton = e.target.closest && e.target.closest('button');
+      if (boton) boton.click();
+    }
+    ultimoToque = ahora;
+  }, { passive: false });
+  document.addEventListener('dblclick', frenar, { passive: false });
+  // red de seguridad: si la pantalla quedó agrandada, volver a escala 1
+  const meta = document.querySelector('meta[name=viewport]');
+  const base = meta.content;
+  const vv = window.visualViewport;
+  if (vv) {
+    let arreglando = false;
+    vv.addEventListener('resize', () => {
+      if (vv.scale <= 1.01 || arreglando) return;
+      arreglando = true;
+      meta.content = base.replace('initial-scale=1', 'initial-scale=0.99');
+      requestAnimationFrame(() => { meta.content = base; window.scrollTo(0, 0); arreglando = false; });
+    });
+  }
+}
+bloquearZoom();
+
 async function iniciar() {
   ponerIconos();
   for (const id of document.querySelectorAll('.coronas i')) id.innerHTML = ICONOS.corona;
