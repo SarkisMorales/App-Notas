@@ -42,7 +42,25 @@ export class IA {
     const umbral = b.multElixir > 1 ? Math.min(this.umbral, 6 + this.rng() * 2) : this.umbral;
     if (this.yo.elixir >= umbral || this.yo.elixir >= 9.6) {
       if (this.atacar()) this.umbral = this.nuevoUmbral();
+      else if (this.yo.elixir >= 9.6) this.ciclarHechizo();
     }
+  }
+
+  // Con el elixir lleno y solo hechizos en la mano: usarlos igual en vez de quedarse trabado
+  ciclarHechizo() {
+    const o = this.manoJugable().find((x) => x.c.tipo === 'hechizo');
+    if (!o) return false;
+    const rival = 1 - this.team;
+    if (o.id === 'mate') {
+      const mia = this.b.ents.find((e) => e.viva && e.team === this.team && e.clase !== 'torre' && e.desplegando <= 0);
+      if (mia) return this.tirar(o.slot, mia.x, mia.y);
+      return false;
+    }
+    // el resto, a la torre rival más golpeada
+    const torres = this.b.ents.filter((e) => e.clase === 'torre' && e.team === rival && e.viva && (e.tipoTorre !== 'rey' || !this.b.ents.some((t) => t.clase === 'torre' && t.team === rival && t.viva && t.tipoTorre !== 'rey')));
+    if (!torres.length) return false;
+    const t = torres.reduce((a, x) => (x.hp < a.hp ? x : a));
+    return this.tirar(o.slot, t.x, t.y);
   }
 
   manoJugable() {
@@ -217,7 +235,7 @@ export class IA {
       for (const f of mias) if (Math.hypot(f.x - e.x, f.y - e.y) < o.s.area * 0.85) v += this.valorUnidad(f);
       if (v > mv) { mv = v; mejor = e; }
     }
-    if (!mejor || mv < 5 + (1 - this.hab) * 2) return false;
+    if (!mejor || mv < (this.yo.elixir >= 8 ? 3 : 5) + (1 - this.hab) * 2) return false;
     return this.tirar(o.slot, mejor.x, mejor.y);
   }
 
@@ -230,7 +248,7 @@ export class IA {
       for (const e of this.b.ents) {
         if (e.viva && e.team === this.team && e.clase === 'tropa' && Math.hypot(e.x - t.x, e.y - t.y) < t.r + 3) v += this.valorUnidad(e);
       }
-      if (v >= 5.5) return this.tirar(o.slot, t.x, t.y + (this.team === 1 ? -1 : 1));
+      if (v >= (this.yo.elixir >= 8 ? 3.5 : 5.5)) return this.tirar(o.slot, t.x, t.y + (this.team === 1 ? -1 : 1));
     }
     return false;
   }

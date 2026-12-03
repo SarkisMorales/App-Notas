@@ -571,14 +571,16 @@ function abrirCofreUI(slot) {
   escena.appendChild(cv);
   pie.textContent = 'Tocá para abrir';
   const items = [{ oro: res.oro }, ...res.premios];
-  let i = -1;
+  let i = -1, esperando = false;
   capa.onclick = () => {
+    if (esperando) return; // mientras se abre la tapa, un segundo toque no saltea el primer premio
     if (i === -1) {
       sonido.play('cofre');
       escena.innerHTML = '';
       escena.appendChild(lienzoCofre(res.tipo, 300, 250, { abierto: 1 }));
       i = 0;
-      setTimeout(() => mostrarItem(), 380);
+      esperando = true;
+      setTimeout(() => { esperando = false; mostrarItem(); }, 380);
       pie.textContent = '';
       return;
     }
@@ -611,7 +613,9 @@ function abrirCofreUI(slot) {
 // ================================================================ batalla
 
 function buscarRival() {
+  if (pantalla !== 'lobby') return; // un doble toque no arma dos partidas
   sonido.play('boton');
+  modo = 'ia';
   rival = armarRival();
   mostrar('buscando');
   const cap = $('buscando');
@@ -626,7 +630,7 @@ function buscarRival() {
     $('vsTexto').textContent = 'VS';
     sonido.play('doble');
   }, 1100);
-  setTimeout(() => empezarBatalla(), 2700);
+  setTimeout(() => { if (pantalla === 'buscando' && modo === 'ia') empezarBatalla(); }, 2700);
 }
 
 function medirBatalla() {
@@ -680,7 +684,8 @@ function empezarBatalla(cfg = null) {
   ultimo = performance.now();
   aviso('¡A PELEAR!');
   sonido.iniciarMusica();
-  requestAnimationFrame(bucle);
+  const id = ++bucleId;
+  requestAnimationFrame((t) => bucle(t, id));
 }
 
 function armarMano() {
@@ -770,9 +775,11 @@ function procesarEventos() {
   B.eventos.length = 0;
 }
 
-function bucle(ahora) {
-  if (pantalla !== 'batalla') return;
-  requestAnimationFrame(bucle);
+// Cada partida tiene su propio bucle: si por algo arrancara otra, el bucle viejo se corta solo.
+let bucleId = 0;
+function bucle(ahora, id) {
+  if (pantalla !== 'batalla' || id !== bucleId) return;
+  requestAnimationFrame((t) => bucle(t, id));
   const dt = Math.min(0.05, Math.max(0, (ahora - ultimo) / 1000));
   ultimo = ahora;
   if (modo === 'invitado') {
@@ -1408,7 +1415,7 @@ function ajustes() {
       <li>Al terminar el tiempo gana el que tiene más coronas. Si hay empate, <b>muerte súbita</b>.</li>
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo.</li>
     </ul>
-    <div class="ajuste-version">Fortines v1.3</div>
+    <div class="ajuste-version">Fortines v1.4</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
   caja.querySelector('#swMusica').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternarMusica()); sonido.play('boton'); };

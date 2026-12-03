@@ -228,7 +228,35 @@ export class Render {
       ctx.globalAlpha = 1;
     }
     if (e.tipoTorre === 'rey' && !e.activa) this.zetas(sx + T * 1.9, sy - T * 2.6);
+    if (e.lentoT > 0 && e.lentoF === 0) this.torreQuieta(e, sx, sy);
     barras.push(() => this.barraTorre(e, sx, sy));
+  }
+
+  // Torre congelada por la helada (bloque de hielo) o aturdida por el relámpago (estrellitas)
+  torreQuieta(e, sx, sy) {
+    const ctx = this.ctx, T = this.L.T;
+    const alto = (e.altura + 0.9) * T, w = e.medio * 2.05 * T;
+    ctx.save();
+    if (e.efecto === 'aturde') {
+      const cy = sy - alto;
+      for (let i = 0; i < 4; i++) {
+        const an = this.t * 5 + (i * TAU) / 4;
+        const x = sx + Math.cos(an) * T * 0.8, y = cy + Math.sin(an) * T * 0.25;
+        ctx.fillStyle = '#fff27a'; ctx.strokeStyle = '#24182f'; ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let k = 0; k < 10; k++) { const a2 = (k / 10) * TAU, r = (k % 2 ? 0.07 : 0.17) * T; ctx.lineTo(x + Math.cos(a2) * r, y + Math.sin(a2) * r); }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = 'rgba(190,240,255,0.42)'; ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = Math.max(1.5, T * 0.08);
+      rrPath(ctx, sx - w / 2, sy - alto, w, alto + e.medio * T * 0.55, T * 0.35); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(sx - w * 0.3, sy - alto * 0.82); ctx.lineTo(sx - w * 0.12, sy - alto * 0.95);
+      ctx.moveTo(sx + w * 0.22, sy - alto * 0.4); ctx.lineTo(sx + w * 0.34, sy - alto * 0.55);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   zetas(x, y) {

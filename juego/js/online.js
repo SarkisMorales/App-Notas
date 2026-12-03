@@ -50,7 +50,7 @@ export function foto(B, k, eventos) {
   const tw = [], u = [], p = [], h = [];
   for (const e of B.ents) {
     if (e.clase === 'torre') {
-      tw.push([1 - e.team, LADOS.indexOf(e.lado), Math.max(0, Math.round(e.hp)), e.activa ? 1 : 0, r2(Math.max(0, e.flash)), r2(e.ultimoGolpe), r2(-e.mira)]);
+      tw.push([1 - e.team, LADOS.indexOf(e.lado), Math.max(0, Math.round(e.hp)), e.activa ? 1 : 0, r2(Math.max(0, e.flash)), r2(e.ultimoGolpe), r2(-e.mira), r2(Math.max(0, e.lentoT)), Math.max(0, EFECTOS.indexOf(e.efecto || ''))]);
     } else if (e.viva) {
       u.push([
         e.id, IDS.indexOf(e.carta), 1 - e.team, e.nivel, r2(e.x), r2(H - e.y), Math.round(e.hp),
@@ -187,6 +187,9 @@ export class Vista {
       torre.flash = t[4];
       torre.ultimoGolpe = t[5] <= b.t ? t[5] : torre.ultimoGolpe;
       torre.mira = t[6];
+      torre.lentoT = t[7] || 0;
+      torre.efecto = EFECTOS[t[8]] || null;
+      torre.lentoF = torre.efecto === 'helada' || torre.efecto === 'aturde' ? 0 : 1;
     }
 
     // tropas y edificios

@@ -191,13 +191,20 @@ export class Batalla {
     this.chequearTiempo();
   }
 
+  // el lento, la helada o el mate se gastan aunque la tropa todavía se esté desplegando
+  pasarEfecto(e, dt) {
+    if (e.lentoT <= 0) return;
+    e.lentoT -= dt;
+    if (e.lentoT <= 0) { e.lentoT = 0; e.lentoF = 1; e.efecto = null; }
+  }
+
   actTropa(u, dt) {
-    if (u.desplegando > 0) { u.desplegando -= dt; return; }
+    if (u.desplegando > 0) { u.desplegando -= dt; this.pasarEfecto(u, dt); return; }
     this.combate(u, dt, true);
   }
 
   actEdificio(e, dt) {
-    if (e.desplegando > 0) { e.desplegando -= dt; return; }
+    if (e.desplegando > 0) { e.desplegando -= dt; this.pasarEfecto(e, dt); return; }
     e.hp -= (e.hpMax / e.vida) * dt;
     if (e.genera) {
       const f = e.lentoT > 0 ? e.lentoF : 1;
@@ -213,15 +220,12 @@ export class Batalla {
       }
     }
     if (e.dano > 0) this.combate(e, dt, false);
-    else if (e.lentoT > 0) {
-      e.lentoT -= dt;
-      if (e.lentoT <= 0) { e.lentoT = 0; e.lentoF = 1; e.efecto = null; }
-    }
+    else this.pasarEfecto(e, dt);
   }
 
   // Efectos que cambian la velocidad: lento (<1), apurado (>1) o congelado/aturdido (0)
   aplicarEfecto(e, factor, dur, tipo) {
-    if (e.lentoT > 0 && e.lentoF === 0 && factor !== 0 && e.lentoT > dur * 0.5) return; // un congelado no se cura con otro efecto
+    if (e.lentoT > 0 && e.lentoF === 0 && factor !== 0) return; // un congelado no se cura con otro efecto
     e.lentoT = Math.max(factor === e.lentoF ? e.lentoT : 0, dur);
     e.lentoF = factor;
     e.efecto = tipo;
@@ -260,10 +264,7 @@ export class Batalla {
 
   combate(u, dt, movil) {
     const f = u.lentoT > 0 ? u.lentoF : 1;
-    if (u.lentoT > 0) {
-      u.lentoT -= dt;
-      if (u.lentoT <= 0) { u.lentoT = 0; u.lentoF = 1; u.efecto = null; }
-    }
+    this.pasarEfecto(u, dt);
     u.tBusca -= dt;
     let o = u.obj;
     if (o && !this.puedeAtacar(u, o)) o = u.obj = null;
@@ -306,7 +307,10 @@ export class Batalla {
     const L = Math.hypot(dx, dy);
     if (L < 0.01) return;
     dx /= L; dy /= L;
-    if (!u.aereo) [dx, dy] = this.esquivar(u, dx, dy, o);
+    if (!u.aereo) {
+      [dx, dy] = this.esquivar(u, dx, dy, o);
+      [dx, dy] = this.rodear(u, dx, dy, dt, f);
+    }
     let vel = u.vel;
     if (u.embestida && f > 0) {
       if (u.cargando) vel = u.embestida.vel;
@@ -355,6 +359,44 @@ export class Batalla {
     return [clamp(u.x, b.x - lim, b.x + lim) * 0.3 + b.x * 0.7, entradaY];
   }
 
+  // Si una tropa de tierra lleva un rato sin avanzar (encerrada entre una torre y un edificio, por ejemplo),
+  // sale un momento de costado hacia el centro de la arena; si vuelve a trabarse, prueba para el otro lado.
+  rodear(u, dx, dy, dt, f) {
+    if (this.t - (u.ultMover ?? -9) > 0.1) { u.ux = u.x; u.uy = u.y; u.chequeo = 0.5; u.atasco = 0; }
+    u.ultMover = this.t;
+    u.chequeo -= dt;
+    if (u.chequeo <= 0) {
+      u.chequeo = 0.5;
+      const avance = Math.hypot(u.x - u.ux, u.y - u.uy);
+      u.atasco = f > 0 && avance < u.vel * f * 0.5 * 0.25 ? u.atasco + 1 : 0;
+      u.ux = u.x; u.uy = u.y;
+      if (u.atasco >= 2 && !(u.rodeo > 0)) {
+        u.rodeos = (u.rodeos || 0) + 1;
+        const haciaCentro = W / 2 - u.x >= 0 ? 1 : -1;
+        u.rodeoLado = u.rodeos % 2 ? haciaCentro : -haciaCentro;
+        u.rodeo = 1.1;
+        u.atasco = 0;
+      }
+    }
+    if (!(u.rodeo > 0)) return [dx, dy];
+    u.rodeo -= dt;
+    // de las dos perpendiculares, la que va para el lado elegido
+    let px = -dy, py = dx;
+    if (Math.sign(px || 1) !== u.rodeoLado) { px = -px; py = -py; }
+    // y alejarse de las torres y edificios que la encierran
+    let ax = 0, ay = 0;
+    for (const e of this.ents) {
+      if (!e.viva || (e.clase !== 'torre' && e.clase !== 'edificio')) continue;
+      const wx = u.x - e.x, wy = u.y - e.y;
+      const d = Math.hypot(wx, wy) || 1;
+      if (d > e.r + u.r + 1.2) continue;
+      ax += wx / d; ay += wy / d;
+    }
+    const nx = dx * 0.2 + px * 0.6 + ax * 1.2, ny = dy * 0.2 + py * 0.6 + ay * 1.2;
+    const L = Math.hypot(nx, ny) || 1;
+    return [nx / L, ny / L];
+  }
+
   // Desvía el rumbo para rodear torres y edificios que no son su objetivo
   esquivar(u, dx, dy, obj) {
     for (const e of this.ents) {
@@ -393,6 +435,7 @@ export class Batalla {
       for (let j = i + 1; j < n; j++) {
         const b = tropas[j];
         if (a.aereo !== b.aereo) continue;
+        if (a.team !== b.team && a.objetivos === 'edificios' && b.objetivos === 'edificios') continue;
         let dx = b.x - a.x, dy = b.y - a.y;
         const R = (a.r + b.r) * 0.92;
         if (Math.abs(dx) > R || Math.abs(dy) > R) continue;
