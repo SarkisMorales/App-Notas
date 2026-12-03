@@ -1,6 +1,8 @@
 // Arranque del juego: pantallas, menú, mazo, cofres y el bucle de la batalla.
 
 import { W, H, MEDIO, DUR_NORMAL, FACTOR_TORRE } from './config.js';
+import { Sala, normalizarCodigo, textoError, VERSION_RED } from './red.js';
+import { Vista, foto, espejarEvento, nivelesAmistosos, mazoValido, PASOS_POR_FOTO, NIVEL_AMISTOSO } from './online.js';
 import { CARTAS, RAREZAS, IDS, statsCarta, TEXTO_OBJETIVOS, textoVel, MAX_NIVEL } from './cartas.js';
 import { Batalla } from './motor.js';
 import { IA } from './ia.js';
@@ -32,6 +34,16 @@ let modoCambio = null;
 let relojLobby = null;
 let cartaHUDSig = null;
 let iaDemo = null; // con ?demo la computadora juega por vos (para probar)
+
+// ---- partidas con amigos
+let modo = 'ia'; // ia | anfitrion (corre la batalla) | invitado (la ve y manda jugadas)
+let sala = null, amigo = null, vista = null;
+let fotoK = 0, pasosRed = 0, salidaEventos = [], jugadaN = 0;
+let revancha = { yo: false, otro: false };
+let paletaBatalla = 'pampa';
+let ultimoEmote = 0;
+const MAZO_BASE = ['escudero', 'honderos', 'ratas', 'gauchos', 'torreta', 'abejas', 'chispas', 'meteorito'];
+const EMOTES = ['👍 ¡Buena!', '😱 ¡Uy!', '😂 Jajaja', '😤 ¡Vamos!', '🙏 ¡Perdón!', '👋 ¡Hola!'];
 
 // ================================================================ utilidades de UI
 
@@ -161,6 +173,7 @@ function nivelRey() { return Math.min(13, 1 + Math.floor((perfil.stats.victorias
 let miniArenaPintada = null;
 function actualizarLobby() {
   $('lobbyTrofeos').textContent = perfil.trofeos;
+  $('lobbyNombre').textContent = perfil.nombre || 'Vos';
   $('lobbyOro').textContent = perfil.oro;
   $('lobbyNivel').textContent = nivelRey();
   const a = arenaActual();
@@ -390,6 +403,7 @@ function detalleCarta(id) {
 }
 
 function pintarPerfil() {
+  $('perfilNombre').textContent = perfil.nombre && perfil.nombre !== 'Vos' ? perfil.nombre : 'Sin nombre';
   const st = perfil.stats;
   const total = st.victorias + st.derrotas + st.empates;
   $('stats').innerHTML = [
@@ -477,6 +491,7 @@ function buscarRival() {
   $('vsRival').textContent = rival.nombre;
   $('vsRivalTrofeos').textContent = rival.trofeos;
   $('vsYoTrofeos').textContent = perfil.trofeos;
+  $('vsYoNombre').textContent = 'Vos';
   setTimeout(() => {
     cap.classList.add('listo');
     $('vsTexto').textContent = 'VS';
@@ -488,17 +503,35 @@ function buscarRival() {
 function medirBatalla() {
   const sa = seguridad();
   const panelH = $('panel').offsetHeight || 170;
-  R.medir(arenaActual().paleta, sa.arriba + 6, panelH);
+  R.medir(paletaBatalla, sa.arriba + 6, panelH);
   const L = R.L;
   document.querySelector('.coronas-lado').style.top = (L.oy + MEDIO * L.T) + 'px';
   $('toast').style.bottom = panelH + 14 + 'px';
   $('tutorial').style.bottom = panelH + 14 + 'px';
+  $('btnEmote').style.bottom = panelH + 12 + 'px';
+  $('emotes').style.bottom = panelH + 64 + 'px';
 }
 
-function empezarBatalla() {
-  B = new Batalla({ mazos: [perfil.mazo, rival.mazo], niveles: [nivelesMazo(), rival.niveles] });
-  rivalIA = new IA(B, 1, { habilidad: rival.habilidad, semilla: (Math.random() * 1e9) | 0 });
-  iaDemo = new URLSearchParams(location.search).has('demo') ? new IA(B, 0, { habilidad: 0.8, semilla: 5 }) : null;
+function empezarBatalla(cfg = null) {
+  if (!cfg) modo = 'ia';
+  paletaBatalla = cfg ? cfg.paleta : arenaActual().paleta;
+  vista = null; rivalIA = null; iaDemo = null;
+  if (modo === 'invitado') {
+    vista = new Vista({ mazos: cfg.mazos, niveles: cfg.mazos.map(nivelesAmistosos) });
+    B = vista.b;
+  } else if (modo === 'anfitrion') {
+    B = new Batalla({ mazos: cfg.mazos, niveles: cfg.mazos.map(nivelesAmistosos), semilla: cfg.semilla });
+    fotoK = 0; pasosRed = 0; salidaEventos = [];
+  } else {
+    B = new Batalla({ mazos: [perfil.mazo, rival.mazo], niveles: [nivelesMazo(), rival.niveles] });
+    rivalIA = new IA(B, 1, { habilidad: rival.habilidad, semilla: (Math.random() * 1e9) | 0 });
+    iaDemo = new URLSearchParams(location.search).has('demo') ? new IA(B, 0, { habilidad: 0.8, semilla: 5 }) : null;
+  }
+  const online = modo !== 'ia';
+  for (const id of ['senal', 'btnEmote']) $(id).classList.toggle('oculto', !online);
+  $('emotes').classList.add('oculto');
+  $('lag').classList.add('oculto');
+  $('globos').innerHTML = '';
   R.reiniciar();
   $('nombreRival').textContent = rival.nombre;
   $('trofeosRival').textContent = rival.trofeos;
@@ -513,7 +546,7 @@ function empezarBatalla() {
   mostrar('batalla');
   armarMano();
   medirBatalla();
-  $('tutorial').classList.toggle('oculto', !perfil.tutorial);
+  $('tutorial').classList.toggle('oculto', !perfil.tutorial || online);
   acumulado = 0;
   ultimo = performance.now();
   aviso('¡A PELEAR!');
@@ -558,8 +591,11 @@ function hud() {
   const hijos = $('mano').children;
   for (let i = 0; i < 4; i++) {
     const el = hijos[i];
-    if (el) el.classList.toggle('cara', CARTAS[j.mano[i]].costo > j.elixir);
+    if (!el) continue;
+    el.classList.toggle('cara', CARTAS[j.mano[i]].costo > j.elixir);
+    el.classList.toggle('pendiente', !!vista && (!vista.ultima || vista.slotsPendientes.has(i)));
   }
+  if (modo !== 'ia') hudRed();
   $('reloj').textContent = formatoTiempo(B.restante);
   const rel = $('reloj').parentElement;
   rel.classList.toggle('urgente', B.restante <= 30 && B.fase !== 'fin');
@@ -581,6 +617,7 @@ function hud() {
 }
 
 function procesarEventos() {
+  if (modo === 'anfitrion') for (const e of B.eventos) salidaEventos.push(espejarEvento(e));
   for (const e of B.eventos) {
     R.evento(e, B);
     sonido.evento(e);
@@ -609,14 +646,26 @@ function bucle(ahora) {
   requestAnimationFrame(bucle);
   const dt = Math.min(0.05, Math.max(0, (ahora - ultimo) / 1000));
   ultimo = ahora;
+  if (modo === 'invitado') {
+    // el invitado no simula: dibuja lo que manda el anfitrión
+    const k = vista.actualizar(ahora);
+    procesarEventos();
+    R.tick(dt);
+    R.dibujar(B, k, { preview });
+    hud();
+    vigilarConexion();
+    if (finEn && ahora >= finEn) { finEn = 0; mostrarResultado(); }
+    return;
+  }
   if (!pausado) {
     acumulado += dt;
     let n = 0;
     while (acumulado >= PASO && n < 5) {
-      rivalIA.paso(PASO);
+      if (rivalIA) rivalIA.paso(PASO);
       if (iaDemo) iaDemo.paso(PASO);
       B.paso(PASO);
       procesarEventos();
+      if (modo === 'anfitrion' && ++pasosRed % PASOS_POR_FOTO === 0) enviarFoto();
       acumulado -= PASO;
       n++;
     }
@@ -625,6 +674,7 @@ function bucle(ahora) {
   }
   R.dibujar(B, Math.min(1, acumulado / PASO), { preview });
   hud();
+  vigilarConexion();
   if (finEn && ahora >= finEn) { finEn = 0; mostrarResultado(); }
 }
 
@@ -633,14 +683,27 @@ function finalizar() {
   elegida = null;
   sonido.pararMusica();
   const g = B.ganador;
+  $('emotes').classList.add('oculto');
+  $('lag').classList.add('oculto');
+  const extra = textoMotivo(B.motivo, g);
   setTimeout(() => {
     sonido.play(g === 0 ? 'victoria' : g === 1 ? 'derrota' : 'empate');
-    aviso(g === 0 ? '¡VICTORIA!' : g === 1 ? 'DERROTA' : 'EMPATE', g === 1 ? 'naranja' : '');
+    aviso((g === 0 ? '¡VICTORIA!' : g === 1 ? 'DERROTA' : 'EMPATE') + (extra ? `<small>${extra}</small>` : ''), g === 1 ? 'naranja' : '');
   }, 600);
   finEn = performance.now() + 3000;
 }
 
+function textoMotivo(motivo, g) {
+  if (motivo === 'desconexion') return 'Se cortó la conexión con tu amigo';
+  if (motivo === 'rendicion') return g === 0 ? (modo === 'ia' ? 'Tu rival se rindió' : 'Tu amigo se rindió') : 'Te rendiste';
+  return '';
+}
+
 function mostrarResultado() {
+  if (modo !== 'ia') { mostrarResultadoAmistoso(); return; }
+  $('btnRevancha').classList.add('oculto');
+  $('resEstado').textContent = '';
+  $('btnAceptar').textContent = 'Aceptar';
   const g = B.ganador;
   const r = registrarResultado(g, B.coronas);
   if (perfil.tutorial) { perfil.tutorial = false; guardar(); }
@@ -674,6 +737,7 @@ function mostrarResultado() {
 }
 
 function pausar() {
+  if (modo !== 'ia') { menuRendirse(); return; }
   if (pantalla !== 'batalla' || B.fase === 'fin' || pausado) return;
   pausado = true;
   cancelarArrastre();
@@ -701,6 +765,7 @@ function pausar() {
 function intentar(slot, cx, cy) {
   const [ax, ay] = R.aArena(cx, cy);
   const [x, y] = B.ajustarCasilla(ax, ay);
+  if (modo === 'invitado') return intentarInvitado(slot, x, y);
   const r = B.jugar(0, slot, x, y);
   if (r === 'ok') {
     elegida = null;
@@ -739,6 +804,7 @@ function configurarControles() {
     if (!el || pantalla !== 'batalla' || !B || B.fase === 'fin' || pausado) return;
     e.preventDefault();
     const slot = +el.dataset.slot;
+    if (vista && vista.slotsPendientes.has(slot)) return;
     drag = { slot, id: B.jug[0].mano[slot], x0: e.clientX, y0: e.clientY, moviendo: false, el, pid: e.pointerId };
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
     sonido.play('carta');
@@ -792,8 +858,404 @@ function configurarControles() {
     }
   });
   $('btnPausa').addEventListener('click', () => { sonido.play('boton'); pausar(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && modo === 'ia') pausar(); });
+  $('btnEmote').addEventListener('click', () => { sonido.play('boton'); $('emotes').classList.toggle('oculto'); });
   window.addEventListener('resize', () => { if (pantalla === 'batalla') medirBatalla(); });
+}
+
+// ================================================================ jugar con amigos
+
+function pedirNombre(seguir, forzar = false) {
+  if (!forzar && perfil.nombre && perfil.nombre !== 'Vos') { seguir(); return; }
+  const { caja } = modal(`<h2>¿Cómo te llamás?</h2><p>Es el nombre que va a ver tu amigo.</p>
+    <input class="campo" id="campoNombre" maxlength="12" placeholder="Tu nombre" autocomplete="off" enterkeyhint="done">
+    <p class="error-sala" id="nombreError"></p>
+    <div class="botonera"><button class="btn-amarillo" id="btnNombreOk">Listo</button></div>`);
+  const campo = caja.querySelector('#campoNombre');
+  if (perfil.nombre && perfil.nombre !== 'Vos') campo.value = perfil.nombre;
+  setTimeout(() => campo.focus(), 80);
+  const ok = () => {
+    const n = campo.value.replace(/\s+/g, ' ').trim().slice(0, 12);
+    if (!n || n.toLowerCase() === 'vos') { caja.querySelector('#nombreError').textContent = 'Poné un nombre para que tu amigo te reconozca.'; campo.focus(); return; }
+    sonido.play('boton');
+    perfil.nombre = n;
+    guardar();
+    actualizarLobby();
+    seguir();
+  };
+  caja.querySelector('#btnNombreOk').onclick = ok;
+  campo.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+}
+
+function menuAmigo() {
+  sonido.play('boton');
+  pedirNombre(() => {
+    const { caja } = modal(`<h2>Jugar con un amigo</h2>
+      <p>Batalla amistosa en vivo, cada uno desde su celular. No se ganan ni se pierden trofeos, y para que sea parejo todas las cartas juegan a nivel ${NIVEL_AMISTOSO}.</p>
+      <div class="botonera"><button class="btn-amarillo" id="btnCrearSala">Crear sala</button></div>
+      <div class="botonera"><button class="btn-azul" id="btnTengoCodigo">Tengo un código</button></div>`);
+    caja.querySelector('#btnCrearSala').onclick = crearSala;
+    caja.querySelector('#btnTengoCodigo').onclick = () => pedirCodigo();
+  });
+}
+
+function nuevaSala() {
+  cerrarSala();
+  const s = new Sala();
+  sala = s;
+  amigo = null;
+  revancha = { yo: false, otro: false };
+  s.alConectar = () => {
+    if (sala !== s) return;
+    s.enviar({ t: 'hola', v: VERSION_RED, nombre: perfil.nombre, trofeos: perfil.trofeos, mazo: perfil.mazo });
+    const espera = document.getElementById('salaEspera');
+    if (espera) espera.textContent = '¡Tu amigo entró! Preparando la batalla…';
+  };
+  s.alMensaje = (m) => { if (sala === s) mensajeRed(m); };
+  s.alCortar = () => { if (sala === s) seCorto(); };
+  s.alError = (e) => { if (sala === s) errorSala(e); };
+  return s;
+}
+
+function cerrarSala(avisar = false) {
+  const s = sala;
+  sala = null;
+  if (!s) return;
+  if (avisar) { s.enviar({ t: 'chau' }); setTimeout(() => s.cerrar(), 400); } else s.cerrar();
+}
+
+async function crearSala() {
+  sonido.play('boton');
+  const s = nuevaSala();
+  const { caja } = modal(`<h2 data-sala>Tu sala</h2><p id="salaEstado">Creando la sala…</p>
+    <div class="codigo-sala" id="salaCodigo">· · ·</div>
+    <div class="botonera"><button class="btn-verde" id="btnCompartir" disabled>Mandar invitación</button></div>
+    <p class="esperando"><span class="ruedita"></span> <span id="salaEspera">Conectando…</span></p>
+    <div class="botonera"><button class="btn-gris btn-chico" id="btnCancelarSala">Cancelar</button></div>`, { cerrable: false });
+  caja.querySelector('#btnCancelarSala').onclick = () => { sonido.play('boton'); cerrarSala(true); cerrarModal(); };
+  try {
+    const codigo = await s.crear();
+    if (sala !== s) { s.cerrar(); return; }
+    caja.querySelector('#salaCodigo').textContent = codigo;
+    caja.querySelector('#salaEstado').textContent = 'Pasale este código a tu amigo o mandale la invitación:';
+    if (!s.conectada) caja.querySelector('#salaEspera').textContent = 'Esperando a tu amigo…';
+    const b = caja.querySelector('#btnCompartir');
+    b.disabled = false;
+    b.onclick = () => compartirSala(codigo, caja);
+  } catch (e) {
+    if (sala === s) errorSala(e);
+  }
+}
+
+function linkSala(codigo) {
+  const u = new URL(location.href);
+  u.search = `?sala=${codigo}`;
+  u.hash = '';
+  return u.href;
+}
+
+async function compartirSala(codigo, caja) {
+  sonido.play('boton');
+  const url = linkSala(codigo);
+  const texto = `¡Te desafío a un duelo en Fortines! Entrá con este link (código ${codigo}):`;
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Fortines: Duelo de Torres', text: texto, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const estado = caja.querySelector('#salaEstado');
+  try {
+    await navigator.clipboard.writeText(`${texto} ${url}`);
+    estado.textContent = '¡Invitación copiada! Pegala en WhatsApp.';
+  } catch (e) {
+    estado.innerHTML = 'Mandale este link a tu amigo:<br><small style="user-select:text;-webkit-user-select:text;word-break:break-all"></small>';
+    estado.querySelector('small').textContent = url;
+  }
+}
+
+function pedirCodigo(pre = '') {
+  sonido.play('boton');
+  const { caja } = modal(`<h2>Entrar a una sala</h2><p>Escribí el código que te pasó tu amigo.</p>
+    <input class="campo codigo" id="campoCodigo" maxlength="12" placeholder="PUMA-482" autocomplete="off" autocapitalize="characters" enterkeyhint="go">
+    <p class="error-sala" id="codigoError"></p>
+    <div class="botonera"><button class="btn-amarillo" id="btnEntrar">Entrar</button></div>`);
+  const campo = caja.querySelector('#campoCodigo');
+  campo.value = pre;
+  setTimeout(() => campo.focus(), 80);
+  const ok = () => {
+    const c = normalizarCodigo(campo.value);
+    if (!c) { caja.querySelector('#codigoError').textContent = 'El código es una palabra y tres números, por ejemplo PUMA-482.'; campo.focus(); return; }
+    unirseSala(c);
+  };
+  caja.querySelector('#btnEntrar').onclick = ok;
+  campo.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+}
+
+async function unirseSala(codigo) {
+  sonido.play('boton');
+  const s = nuevaSala();
+  const { caja } = modal(`<h2 data-sala>Sala ${codigo}</h2>
+    <p class="esperando"><span class="ruedita"></span> <span id="salaEspera">Conectando con tu amigo…</span></p>
+    <div class="botonera"><button class="btn-gris btn-chico" id="btnCancelarSala">Cancelar</button></div>`, { cerrable: false });
+  caja.querySelector('#btnCancelarSala').onclick = () => { sonido.play('boton'); cerrarSala(true); cerrarModal(); };
+  try {
+    await s.unirse(codigo);
+  } catch (e) {
+    if (sala === s) errorSala(e, codigo);
+  }
+}
+
+function errorSala(e, codigo = null) {
+  cerrarSala();
+  if (pantalla !== 'lobby') { mostrar('lobby'); irPagina('pagBatalla'); }
+  const { caja } = modal(`<h2>No se pudo conectar</h2><p>${textoError(e && e.type)}</p>
+    <div class="botonera"><button class="btn-amarillo" id="btnReintentar">Probar de nuevo</button></div>`);
+  caja.querySelector('#btnReintentar').onclick = () => (codigo ? unirseSala(codigo) : menuAmigo());
+}
+
+function mensajeRed(m) {
+  switch (m.t) {
+    case 'hola':
+      if (m.v !== VERSION_RED) { errorSala({ type: 'version' }); return; }
+      amigo = {
+        nombre: String(m.nombre || 'Tu amigo').slice(0, 12),
+        trofeos: Math.max(0, Math.floor(+m.trofeos) || 0),
+        mazo: mazoValido(m.mazo) ? [...m.mazo] : [...MAZO_BASE],
+      };
+      if (sala.anfitrion) empezarAmistosa();
+      break;
+    case 'inicio':
+      if (!sala.anfitrion && amigo && Array.isArray(m.mazos) && m.mazos.every(mazoValido)) prepararVS(m);
+      break;
+    case 's':
+      if (modo === 'invitado' && vista && pantalla === 'batalla') vista.recibir(m, performance.now());
+      break;
+    case 'r':
+      if (modo === 'invitado' && vista) {
+        vista.respuesta(m);
+        if (m.res === 'elixir') { toast('¡Te falta elixir!'); sonido.play('error'); }
+        else if (m.res === 'zona') { toast('No podés tirarla ahí'); sonido.play('error'); }
+      }
+      break;
+    case 'j':
+      if (modo === 'anfitrion') jugadaAmigo(m);
+      break;
+    case 'rendirse':
+      if (modo === 'anfitrion' && pantalla === 'batalla' && B && B.fase !== 'fin') B.terminar(0, 'rendicion');
+      break;
+    case 'rev':
+      revancha.otro = true;
+      pintarRevancha();
+      if (sala.anfitrion && revancha.yo) empezarAmistosa();
+      break;
+    case 'emo':
+      if (pantalla === 'batalla') mostrarGlobo(1, m.i);
+      break;
+    case 'chau':
+      seCorto();
+      break;
+    case 'llena':
+      errorSala({ type: 'llena' });
+      break;
+  }
+}
+
+// el anfitrión arma la batalla y le avisa al amigo
+function empezarAmistosa() {
+  const cfg = { t: 'inicio', semilla: (Math.random() * 1e9) | 0, paleta: arenaActual().paleta, mazos: [perfil.mazo, amigo.mazo] };
+  sala.enviar({ ...cfg, mazos: [amigo.mazo, perfil.mazo] });
+  prepararVS(cfg);
+}
+
+function prepararVS(cfg) {
+  if (!sala || !amigo) return;
+  cerrarModal();
+  revancha = { yo: false, otro: false };
+  modo = sala.anfitrion ? 'anfitrion' : 'invitado';
+  rival = { nombre: amigo.nombre, trofeos: amigo.trofeos };
+  mostrar('buscando');
+  const cap = $('buscando');
+  cap.classList.remove('listo');
+  $('vsTexto').textContent = 'Amistosa';
+  $('vsRival').textContent = amigo.nombre;
+  $('vsRivalTrofeos').textContent = amigo.trofeos;
+  $('vsYoNombre').textContent = perfil.nombre;
+  $('vsYoTrofeos').textContent = perfil.trofeos;
+  setTimeout(() => { cap.classList.add('listo'); $('vsTexto').textContent = 'VS'; sonido.play('doble'); }, 400);
+  const s = sala;
+  setTimeout(() => {
+    if (sala !== s || !s.conectada || pantalla !== 'buscando') return;
+    empezarBatalla(cfg);
+  }, 2400);
+}
+
+function enviarFoto() {
+  if (!sala) return;
+  fotoK++;
+  sala.enviar(foto(B, fotoK, salidaEventos));
+  salidaEventos = [];
+}
+
+// jugada que manda el invitado (viene con la arena dada vuelta)
+function jugadaAmigo(m) {
+  let res = 'fin';
+  const x = +m.x, y = +m.y, slot = m.s | 0;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || slot < 0 || slot > 3) res = 'carta';
+  else if (pantalla === 'batalla' && B && B.fase !== 'fin') {
+    res = B.jug[1].mano[slot] !== m.c ? 'carta' : B.jugar(1, slot, x, H - y);
+  }
+  sala.enviar({ t: 'r', n: m.n, res, k: fotoK + 1 });
+}
+
+function intentarInvitado(slot, x, y) {
+  if (B.fase === 'fin' || vista.slotsPendientes.has(slot) || !vista.ultima) return false;
+  const id = B.jug[0].mano[slot];
+  const c = CARTAS[id];
+  if (!c) return false;
+  if (B.jug[0].elixir < c.costo) { toast('¡Te falta elixir!'); sonido.play('error'); return false; }
+  if (!B.zonaValida(0, id, x, y)) { toast('No podés tirarla ahí'); sonido.play('error'); return false; }
+  jugadaN++;
+  vista.anotarJugada(jugadaN, slot, c.costo);
+  sala.enviar({ t: 'j', n: jugadaN, s: slot, c: id, x, y });
+  R.fx.anillo(x, y, c.tipo === 'hechizo' ? c.stats.area : 1, 'rgba(150,200,255,', 0.35, 0.1);
+  elegida = null;
+  if (perfil.tutorial) $('tutorial').classList.add('oculto');
+  for (const el of $('mano').children) el.classList.remove('elegida');
+  return true;
+}
+
+function hudRed() {
+  const el = $('senal');
+  if (!sala) { el.className = 'senal b1'; $('senalTxt').textContent = ''; return; }
+  const p = sala.ping, sil = sala.silencio;
+  const barras = sil > 2.5 ? 1 : p < 130 ? 3 : p < 280 ? 2 : 1;
+  el.className = `senal b${barras}`;
+  $('senalTxt').textContent = sil > 2.5 ? '…' : p ? `${p} ms` : '';
+}
+
+function vigilarConexion() {
+  if (modo === 'ia' || !B || B.fase === 'fin' || pantalla !== 'batalla') return;
+  const sil = sala ? sala.silencio : Infinity;
+  $('lag').classList.toggle('oculto', sil < 2.5);
+  if (sil > 12) cortarPartida();
+}
+
+// se perdió el amigo en plena batalla: gana el que queda
+function cortarPartida() {
+  if (!B || B.fase === 'fin') return;
+  cerrarSala();
+  if (modo === 'anfitrion') B.terminar(0, 'desconexion');
+  else {
+    B.fase = 'fin'; B.ganador = 0; B.motivo = 'desconexion';
+    B.eventos.push({ tipo: 'fin', ganador: 0, motivo: 'desconexion' });
+  }
+}
+
+function seCorto() {
+  if (pantalla === 'batalla' && modo !== 'ia' && B && B.fase !== 'fin') { cortarPartida(); return; }
+  cerrarSala();
+  if (pantalla === 'resultado' && modo !== 'ia') { pintarRevancha(); return; }
+  if (pantalla === 'buscando') {
+    mostrar('lobby'); irPagina('pagBatalla');
+    modal('<h2>Se cortó</h2><p>Se perdió la conexión con tu amigo antes de empezar.</p>');
+    return;
+  }
+  if (pantalla === 'lobby' && !$('modal').classList.contains('oculto') && $('modalCaja').querySelector('[data-sala]')) {
+    modal('<h2>Se cortó</h2><p>Tu amigo se fue de la sala.</p><div class="botonera"><button class="btn-amarillo" data-cerrar>Bueno</button></div>');
+  }
+}
+
+function menuRendirse() {
+  if (pantalla !== 'batalla' || !B || B.fase === 'fin') return;
+  const { caja } = modal(`<h2>Batalla amistosa</h2><p>La batalla sigue mientras tanto.</p>
+    <div class="botonera"><button class="btn-amarillo" data-cerrar>Volver</button></div>
+    <div class="botonera"><button class="btn-rojo" id="btnRendirse">Rendirse</button></div>`);
+  caja.querySelector('#btnRendirse').onclick = () => {
+    cerrarModal();
+    if (!B || B.fase === 'fin') return;
+    if (modo === 'anfitrion') B.terminar(1, 'rendicion');
+    else if (sala && sala.conectada) sala.enviar({ t: 'rendirse' });
+    else cortarPartida();
+  };
+}
+
+function armarEmotes() {
+  const cont = $('emotes');
+  cont.innerHTML = '';
+  EMOTES.forEach((txt, i) => {
+    const b = document.createElement('button');
+    b.textContent = txt;
+    b.onclick = () => {
+      cont.classList.add('oculto');
+      const ahora = performance.now();
+      if (ahora - ultimoEmote < 1500) return;
+      ultimoEmote = ahora;
+      if (sala) sala.enviar({ t: 'emo', i });
+      mostrarGlobo(0, i);
+    };
+    cont.appendChild(b);
+  });
+}
+
+function mostrarGlobo(team, i) {
+  const txt = EMOTES[i | 0];
+  if (!txt || !R.L) return;
+  const cont = $('globos');
+  for (const g of cont.querySelectorAll(`.globo.t${team}`)) g.remove();
+  const g = document.createElement('div');
+  g.className = `globo t${team} ${team ? 'rival' : ''}`;
+  g.textContent = txt;
+  // arriba de la torre del rey propia, o abajo de la del rival
+  g.style.left = R.X(9) + 'px';
+  g.style.top = (team === 0 ? R.Y(26.6) : R.Y(5.6) + 46) + 'px';
+  cont.appendChild(g);
+  if (team === 1) sonido.play('carta');
+  setTimeout(() => g.remove(), 2500);
+}
+
+function mostrarResultadoAmistoso() {
+  const g = B.ganador;
+  mostrar('resultado');
+  const t = $('resTitulo');
+  t.textContent = g === 0 ? '¡GANASTE!' : g === 1 ? 'PERDISTE' : 'EMPATE';
+  t.className = `res-titulo ${g === 1 ? 'perdiste' : g === -1 ? 'empate' : ''}`;
+  $('resRival').textContent = amigo ? amigo.nombre : 'Tu amigo';
+  for (const team of [0, 1]) {
+    const cont = $(`resCoronas${team}`);
+    cont.innerHTML = [0, 1, 2].map((i) => `<i class="${i < B.coronas[team] ? 'si' : ''}" style="animation-delay:${0.3 + i * 0.25}s">${ICONOS.corona}</i>`).join('');
+  }
+  const motivo = textoMotivo(B.motivo, g);
+  $('resPremios').innerHTML = `<div class="premio" style="animation-delay:.6s">${ico('amigos')} Batalla amistosa</div>`;
+  if (motivo) $('resPremios').insertAdjacentHTML('beforeend', `<div class="premio" style="animation-delay:.75s;font-size:17px">${motivo}</div>`);
+  $('btnAceptar').textContent = 'Salir';
+  $('btnAceptar').onclick = () => {
+    sonido.play('boton');
+    cerrarSala(true);
+    modo = 'ia';
+    $('btnRevancha').classList.add('oculto');
+    $('btnAceptar').textContent = 'Aceptar';
+    mostrar('lobby');
+    irPagina('pagBatalla');
+  };
+  $('btnRevancha').onclick = () => {
+    if (!sala || !sala.conectada || revancha.yo) return;
+    sonido.play('boton');
+    revancha.yo = true;
+    sala.enviar({ t: 'rev' });
+    pintarRevancha();
+    if (sala.anfitrion && revancha.otro) empezarAmistosa();
+  };
+  pintarRevancha();
+}
+
+function pintarRevancha() {
+  if (pantalla !== 'resultado' || modo === 'ia') return;
+  const b = $('btnRevancha'), t = $('resEstado');
+  const conectada = !!(sala && sala.conectada);
+  b.classList.toggle('oculto', !conectada);
+  b.disabled = revancha.yo;
+  if (!conectada) t.textContent = 'Tu amigo se fue de la sala.';
+  else if (revancha.yo) { t.textContent = 'Esperando a tu amigo…'; b.textContent = 'Revancha'; }
+  else if (revancha.otro) { t.textContent = '¡Tu amigo quiere la revancha!'; b.textContent = '¡Aceptar revancha!'; }
+  else { t.textContent = ''; b.textContent = 'Revancha'; }
 }
 
 // ================================================================ ajustes
@@ -838,23 +1300,36 @@ async function iniciar() {
   desbloquearPorArena();
   pintarPortada();
   configurarControles();
+  // ?sala=PUMA-482: vino de una invitación de un amigo
+  const q = new URLSearchParams(location.search);
+  let salaLink = normalizarCodigo(q.get('sala'));
+  if (salaLink) {
+    $('toca').textContent = 'Tocá para entrar a la sala de tu amigo';
+    history.replaceState(null, '', location.pathname);
+  }
   $('inicio').addEventListener('click', () => {
     sonido.desbloquear();
     sonido.play('boton');
     mostrar('lobby');
     irPagina('pagBatalla');
-    if (perfil.tutorial && !perfil.stats.victorias && !perfil.stats.derrotas) bienvenida();
+    if (salaLink) {
+      const c = salaLink;
+      salaLink = null;
+      pedirNombre(() => unirseSala(c));
+    } else if (perfil.tutorial && !perfil.stats.victorias && !perfil.stats.derrotas) bienvenida();
   });
   for (const b of document.querySelectorAll('.nav-abajo button')) b.addEventListener('click', () => { sonido.play('boton'); irPagina(b.dataset.pag); });
   $('btnBatalla').addEventListener('click', buscarRival);
+  $('btnAmigo').addEventListener('click', menuAmigo);
+  $('btnCambiarNombre').addEventListener('click', () => { sonido.play('boton'); pedirNombre(() => { cerrarModal(); pintarPerfil(); }, true); });
+  armarEmotes();
   $('btnAjustes').addEventListener('click', ajustes);
   $('cancelarCambio').addEventListener('click', () => { sonido.play('boton'); salirModoCambio(); });
   // para probar: ?batalla abre directo una partida
-  const q = new URLSearchParams(location.search);
   if (q.has('batalla')) { mostrar('lobby'); rival = armarRival(); empezarBatalla(); }
   else if (q.has('lobby')) { mostrar('lobby'); irPagina(q.get('lobby') || 'pagBatalla'); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival };
+  window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; } };
 }
 
 iniciar();
