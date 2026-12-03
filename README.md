@@ -174,3 +174,67 @@ Cuando se publiquen cambios, la app los descarga sola la próxima vez que la abr
 | `icons/` | Íconos de la app |
 
 Para probarla en la computadora: `python3 -m http.server` dentro de la carpeta y abrir `http://localhost:8000`.
+
+---
+
+# Fortines: Duelo de Torres (juego)
+
+En la carpeta `juego/` hay un juego de cartas y torres en tiempo real, para jugar en el celular contra la computadora.
+Se publica junto con las notas: queda en `https://<tu-usuario>.github.io/App-Notas/juego/`
+y se instala igual (Safari → Compartir → Agregar a pantalla de inicio). Funciona sin internet.
+
+## Cómo se juega
+
+- Cada jugador tiene **3 torres**: 2 laterales y la del rey en el medio.
+- Arrastrá una carta a tu lado de la arena (o tocá la carta y después el lugar). Cada carta cuesta **elixir**,
+  que se recarga solo hasta 10. En el último minuto se carga **el doble**; en la prórroga, **el triple**.
+- Si tirás una torre lateral, podés soltar tropas también en esa parte del lado rival.
+- Cada torre derribada es una **corona**; la del rey vale la victoria directa (3 coronas).
+- A los 3 minutos gana quien tenga más coronas. Si hay empate, sigue **1 minuto de muerte súbita**:
+  la primera torre que caiga define. Si nadie tira nada, se comparan las torres más golpeadas de cada uno:
+  gana quien tenga la suya con más vida.
+- La torre del rey arranca dormida: se despierta si la golpeás o si cae una de sus laterales.
+
+## Progreso
+
+- Ganando sumás **trofeos** y subís de arena: *Pampa Verde* (0), *Quebrada Roja* (150) y *Glaciar Austral* (400).
+  Cada arena desbloquea cartas nuevas.
+- Las victorias dan **cofres** (madera, plata y oro) con oro y cartas. Se abre uno a la vez.
+- Con cartas repetidas y oro **mejorás** cada carta (hasta nivel 9, +10 % de vida y daño por nivel).
+- En **Cartas** armás tu mazo de 8 y ves todas las estadísticas de cada una.
+- El progreso se guarda en el celular. Se puede borrar desde ⚙️ Ajustes.
+
+## Cartas
+
+| Carta | Elixir | Qué hace |
+| --- | --- | --- |
+| Escudero | 3 | Caballero resistente, pega cuerpo a cuerpo |
+| Honderos | 3 | Dos tiradores a distancia, pegan a tierra y aire |
+| Ratas | 2 | Tres ratas rápidas y frágiles |
+| Gauchos | 5 | Tres gauchos con facón, mucho daño |
+| Torreta | 3 | Cañón fijo que defiende y distrae |
+| Abejas | 3 | Enjambre volador de seis |
+| Chispas | 3 | Hechizo de rayos en área, tres pulsos |
+| Meteorito | 4 | Hechizo de mucho daño en área, empuja |
+| Carpincho | 4 | Cruza el río nadando y va directo a las torres (Quebrada Roja) |
+| Búho | 4 | Volador que tira fuego en área (Quebrada Roja) |
+| Hechicera | 5 | Ataque de hielo que ralentiza (Glaciar Austral) |
+| Mole | 6 | Tanque gigante que solo ataca edificios; al morir explota (Glaciar Austral) |
+
+## Estructura
+
+| Archivo | Para qué sirve |
+| --- | --- |
+| `juego/index.html`, `juego/estilos.css` | Pantallas y diseño |
+| `juego/js/motor.js` | Reglas de la batalla: elixir, tiempo, torres, tropas, hechizos |
+| `juego/js/ia.js` | El rival (defiende, contraataca, usa hechizos) |
+| `juego/js/cartas.js`, `juego/js/config.js` | Estadísticas de cartas y torres |
+| `juego/js/render.js`, `dibujo.js`, `arena.js`, `efectos.js` | Dibujos, arena y efectos |
+| `juego/js/audio.js` | Sonidos y música (generados por código, sin archivos) |
+| `juego/js/perfil.js`, `juego/js/main.js` | Progreso, cofres, menús y controles |
+| `juego/sw.js` | Permite jugar sin internet |
+
+Todo lo visual está dibujado por código: no usa imágenes ni personajes de otros juegos.
+La tipografía es [Lilita One](https://fonts.google.com/specimen/Lilita+One) (licencia SIL Open Font License).
+
+Para probarlo en la computadora: `python3 -m http.server` en la carpeta del repo y abrir `http://localhost:8000/juego/`.

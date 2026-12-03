@@ -1,0 +1,556 @@
+// Motor de la batalla: reglas, movimiento, combate, elixir, tiempo y coronas.
+// No dibuja nada: el render lee el estado y los "eventos" que deja cada paso.
+
+import {
+  W, H, MEDIO, RIO_A, RIO_B, PUENTES, DUR_NORMAL, DUR_EXTRA, DOBLE_EN, MULT_EXTRA,
+  ELIXIR_MAX, ELIXIR_INICIAL, SEG_ELIXIR, FACTOR_TORRE, BOLSILLO, TORRES, posicionesTorres,
+} from './config.js';
+import { CARTAS, statsCarta } from './cartas.js';
+
+export function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+export class Batalla {
+  constructor({ mazos, niveles = [{}, {}], semilla = (Math.random() * 1e9) | 0 }) {
+    this.rng = mulberry32(semilla);
+    this.t = 0;
+    this.fase = 'normal'; // normal | extra | fin
+    this.restante = DUR_NORMAL;
+    this.ents = [];
+    this.proys = [];
+    this.hechizos = [];
+    this.eventos = [];
+    this.coronas = [0, 0];
+    this.ganador = null;
+    this.motivo = '';
+    this.sigId = 1;
+    this.avisoDoble = false;
+    this.stats = [{ jugadas: 0, elixirGastado: 0, danoTorres: 0 }, { jugadas: 0, elixirGastado: 0, danoTorres: 0 }];
+    this.jug = [0, 1].map((e) => this.crearJugador(mazos[e], niveles[e] || {}));
+    for (const e of [0, 1]) for (const p of posicionesTorres(e)) this.crearTorre(e, p);
+  }
+
+  ev(tipo, datos = {}) {
+    this.eventos.push({ tipo, ...datos });
+  }
+
+  crearJugador(mazo, niveles) {
+    const m = [...mazo];
+    for (let i = m.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      [m[i], m[j]] = [m[j], m[i]];
+    }
+    return { elixir: ELIXIR_INICIAL, mano: m.slice(0, 4), cola: m.slice(4), niveles };
+  }
+
+  get multElixir() {
+    if (this.fase === 'extra') return MULT_EXTRA;
+    return this.restante <= DOBLE_EN ? 2 : 1;
+  }
+
+  crearTorre(team, p) {
+    const d = TORRES[p.tipo];
+    this.ents.push({
+      id: this.sigId++, team, clase: 'torre', tipoTorre: p.tipo, lado: p.lado,
+      x: p.x, y: p.y, px: p.x, py: p.y, r: d.radio, medio: d.medio,
+      hp: d.hp, hpMax: d.hp, dano: d.dano, cadencia: d.cadencia, carga: d.carga, alcance: d.alcance,
+      objetivos: 'ambos', proyectil: d.proyectil, altura: d.altura, aereo: false, masa: 999,
+      activa: p.tipo !== 'rey', obj: null, tAtk: 0, tBusca: 0, flash: 0, lentoT: 0, lentoF: 1,
+      estado: 'quieto', viva: true, ultimoGolpe: -9,
+      mira: team === 0 ? -Math.PI / 2 : Math.PI / 2,
+    });
+  }
+
+  crearUnidad(team, id, nivel, x, y, extraDespliegue = 0) {
+    const c = CARTAS[id];
+    const s = statsCarta(id, nivel);
+    const desp = (s.despliegue ?? 1) + extraDespliegue;
+    const u = {
+      id: this.sigId++, team, clase: c.tipo === 'edificio' ? 'edificio' : 'tropa', carta: id, nivel,
+      x, y, px: x, py: y, r: s.radio, masa: s.masa || 5, aereo: !!s.aereo, cruzaRio: !!s.cruzaRio,
+      hp: s.hp, hpMax: s.hp, dano: s.dano, cadencia: s.cadencia, carga: s.carga, alcance: s.alcance,
+      vel: s.vel || 0, objetivos: s.objetivos, vision: s.vision || 5.5, area: s.area || 0,
+      lento: s.lento || null, proyectil: s.proyectil || null, dmgMuerte: s.dmgMuerte || null,
+      vida: s.vida || 0, desplegando: desp, despliegueTotal: desp,
+      estado: 'mover', obj: null, tAtk: 0, tBusca: 0, lentoT: 0, lentoF: 1, flash: 0,
+      anda: this.rng() * 6, dirX: 0, dirY: team === 0 ? -1 : 1, viva: true, nacio: this.t,
+      ultimoGolpe: -9, mira: team === 0 ? -Math.PI / 2 : Math.PI / 2,
+    };
+    this.ents.push(u);
+    return u;
+  }
+
+  ajustarCasilla(x, y) {
+    return [clamp(Math.floor(x) + 0.5, 0.5, W - 0.5), clamp(Math.floor(y) + 0.5, 0.5, H - 0.5)];
+  }
+
+  torre(team, lado) {
+    return this.ents.find((e) => e.clase === 'torre' && e.team === team && e.lado === lado);
+  }
+
+  // ¿Se puede tirar esta carta en (x, y)?
+  zonaValida(team, id, x, y) {
+    const c = CARTAS[id];
+    if (!c) return false;
+    if (x < 0 || x > W || y < 0 || y > H) return false;
+    if (c.tipo === 'hechizo') return true;
+    if (y > RIO_A && y < RIO_B) return false;
+    for (const t of this.ents) {
+      if (t.clase !== 'torre' || !t.viva) continue;
+      if (Math.abs(x - t.x) < t.medio && Math.abs(y - t.y) < t.medio) return false;
+    }
+    const propia = team === 0 ? y > RIO_B : y < RIO_A;
+    if (propia) return true;
+    if (c.tipo === 'edificio') return false;
+    return this.enBolsillo(team, x, y);
+  }
+
+  enBolsillo(team, x, y) {
+    const lado = x < W / 2 ? 'izq' : 'der';
+    const t = this.torre(1 - team, lado);
+    if (!t || t.viva) return false;
+    return team === 0 ? y >= BOLSILLO : y <= H - BOLSILLO;
+  }
+
+  jugar(team, slot, x, y) {
+    if (this.fase === 'fin') return 'fin';
+    const j = this.jug[team];
+    const id = j.mano[slot];
+    if (!id) return 'carta';
+    const c = CARTAS[id];
+    if (j.elixir < c.costo) return 'elixir';
+    [x, y] = this.ajustarCasilla(x, y);
+    if (!this.zonaValida(team, id, x, y)) return 'zona';
+    j.elixir -= c.costo;
+    j.mano[slot] = j.cola.shift();
+    j.cola.push(id);
+    this.stats[team].jugadas++;
+    this.stats[team].elixirGastado += c.costo;
+    const nivel = j.niveles[id] || 1;
+    if (c.tipo === 'hechizo') {
+      this.lanzarHechizo(team, id, nivel, x, y);
+    } else {
+      const offs = c.offsets || [[0, 0]];
+      offs.forEach(([ox, oy], i) => {
+        const yy = team === 0 ? oy : -oy;
+        this.crearUnidad(team, id, nivel, clamp(x + ox, 0.3, W - 0.3), clamp(y + yy, 0.3, H - 0.3), i * 0.04);
+      });
+    }
+    this.ev('jugar', { team, carta: id, x, y });
+    return 'ok';
+  }
+
+  lanzarHechizo(team, id, nivel, x, y) {
+    const s = statsCarta(id, nivel);
+    const rey = this.torre(team, 'centro');
+    const h = { tipo: id, team, x, y, t: 0, s, pulso: 0, fin: false, x0: rey.x, y0: rey.y - (team === 0 ? 1 : -1) * 2 };
+    if (id === 'meteorito') h.dur = 0.45 + Math.hypot(x - rey.x, y - rey.y) / s.velViaje;
+    this.hechizos.push(h);
+    this.ev('hechizo', { tipo: id, team, x, y, dur: h.dur || 0, area: s.area });
+  }
+
+  // ---------------------------------------------------------------- paso de simulación
+
+  paso(dt) {
+    if (this.fase === 'fin') return;
+    this.t += dt;
+    this.restante -= dt;
+    if (!this.avisoDoble && this.fase === 'normal' && this.restante <= DOBLE_EN) {
+      this.avisoDoble = true;
+      this.ev('doble');
+    }
+    const m = this.multElixir;
+    for (const j of this.jug) j.elixir = Math.min(ELIXIR_MAX, j.elixir + (dt * m) / SEG_ELIXIR);
+
+    for (const e of this.ents) {
+      e.px = e.x; e.py = e.y;
+      if (e.flash > 0) e.flash -= dt;
+    }
+    for (const e of this.ents) {
+      if (!e.viva) continue;
+      if (e.clase === 'torre') { if (e.activa) this.combate(e, dt, false); }
+      else if (e.clase === 'edificio') this.actEdificio(e, dt);
+      else this.actTropa(e, dt);
+    }
+    this.colisiones();
+    this.actProyectiles(dt);
+    this.actHechizos(dt);
+    this.limpiarMuertos();
+    this.chequearTiempo();
+  }
+
+  actTropa(u, dt) {
+    if (u.desplegando > 0) { u.desplegando -= dt; return; }
+    this.combate(u, dt, true);
+  }
+
+  actEdificio(e, dt) {
+    if (e.desplegando > 0) { e.desplegando -= dt; return; }
+    e.hp -= (e.hpMax / e.vida) * dt;
+    this.combate(e, dt, false);
+  }
+
+  puedeAtacar(u, e) {
+    if (!e.viva || e.team === u.team) return false;
+    if (u.objetivos === 'edificios') return e.clase !== 'tropa';
+    if (e.aereo) return u.objetivos === 'ambos';
+    return true;
+  }
+
+  buscar(u, vis) {
+    let mejor = null, md = Infinity;
+    for (const e of this.ents) {
+      if (!this.puedeAtacar(u, e)) continue;
+      const d = Math.hypot(e.x - u.x, e.y - u.y) - u.r - e.r;
+      if (d > vis) continue;
+      if (d < md) { md = d; mejor = e; }
+    }
+    return mejor;
+  }
+
+  torreCarril(u) {
+    const rival = 1 - u.team;
+    const lado = u.x < W / 2 ? 'izq' : 'der';
+    const t = this.torre(rival, lado);
+    if (t && t.viva) return t;
+    const rey = this.torre(rival, 'centro');
+    return rey && rey.viva ? rey : null;
+  }
+
+  combate(u, dt, movil) {
+    const f = u.lentoT > 0 ? u.lentoF : 1;
+    if (u.lentoT > 0) u.lentoT -= dt;
+    u.tBusca -= dt;
+    let o = u.obj;
+    if (o && !this.puedeAtacar(u, o)) o = u.obj = null;
+    if (u.estado !== 'ataque' && u.tBusca <= 0) {
+      u.tBusca = 0.25;
+      const n = this.buscar(u, movil ? u.vision : u.alcance);
+      if (n) u.obj = o = n;
+      else if (movil && o && o.clase === 'tropa') o = u.obj = null;
+    }
+    if (!o && movil) o = u.obj = this.torreCarril(u);
+    if (!o) { u.estado = 'quieto'; return; }
+
+    const dx = o.x - u.x, dy = o.y - u.y;
+    const d = Math.hypot(dx, dy) - u.r - o.r;
+    const margen = u.estado === 'ataque' ? 0.3 : 0;
+    if (d <= u.alcance + margen) {
+      if (u.estado !== 'ataque') {
+        u.estado = 'ataque';
+        u.tAtk = Math.max(0, u.cadencia - u.carga);
+      }
+      if (u.clase === 'tropa') { const L = Math.hypot(dx, dy) || 1; u.dirX = dx / L; u.dirY = dy / L; }
+      u.mira = Math.atan2(dy, dx);
+      u.tAtk += dt * f;
+      if (u.tAtk >= u.cadencia) {
+        u.tAtk -= u.cadencia;
+        this.atacar(u, o);
+      }
+      return;
+    }
+    if (!movil) { u.obj = null; u.estado = 'quieto'; return; }
+    u.estado = 'mover';
+    this.moverHacia(u, o, dt, f);
+  }
+
+  moverHacia(u, o, dt, f) {
+    const [gx, gy] = this.ruta(u, o.x, o.y);
+    let dx = gx - u.x, dy = gy - u.y;
+    const L = Math.hypot(dx, dy);
+    if (L < 0.01) return;
+    dx /= L; dy /= L;
+    if (!u.aereo) [dx, dy] = this.esquivar(u, dx, dy, o);
+    const paso = u.vel * f * dt;
+    u.x += dx * paso;
+    u.y += dy * paso;
+    u.dirX = dx; u.dirY = dy;
+    u.anda += paso * 3.2;
+  }
+
+  mejorPuente(x, gx) {
+    let mejor = PUENTES[0], mc = Infinity;
+    for (const b of PUENTES) {
+      const c = Math.abs(x - b.x) + Math.abs(gx - b.x);
+      if (c < mc) { mc = c; mejor = b; }
+    }
+    return mejor;
+  }
+
+  // Punto intermedio para llegar a (gx, gy): las tropas de tierra cruzan el río por los puentes
+  ruta(u, gx, gy) {
+    if (u.aereo || u.cruzaRio) return [gx, gy];
+    const ladoG = gy < MEDIO ? 0 : 1;
+    const enRio = u.y > RIO_A - 0.05 && u.y < RIO_B + 0.05;
+    if (enRio) {
+      const b = this.mejorPuente(u.x, u.x);
+      const lim = b.w / 2 - 0.35;
+      return [clamp(u.x, b.x - lim, b.x + lim), ladoG === 0 ? RIO_A - 0.6 : RIO_B + 0.6];
+    }
+    const ladoU = u.y < MEDIO ? 0 : 1;
+    if (ladoU === ladoG) return [gx, gy];
+    const b = this.mejorPuente(u.x, gx);
+    const lim = b.w / 2 - 0.35;
+    const entradaY = ladoU === 0 ? RIO_A - 0.5 : RIO_B + 0.5;
+    if (Math.abs(u.x - b.x) <= lim && Math.abs(u.y - entradaY) < 0.8) {
+      return [clamp(u.x, b.x - lim, b.x + lim), ladoG === 0 ? RIO_A - 0.6 : RIO_B + 0.6];
+    }
+    return [clamp(u.x, b.x - lim, b.x + lim) * 0.3 + b.x * 0.7, entradaY];
+  }
+
+  // Desvía el rumbo para rodear torres y edificios que no son su objetivo
+  esquivar(u, dx, dy, obj) {
+    for (const e of this.ents) {
+      if (!e.viva || e === obj || (e.clase !== 'torre' && e.clase !== 'edificio')) continue;
+      const wx = e.x - u.x, wy = e.y - u.y;
+      const t = wx * dx + wy * dy;
+      if (t <= 0 || t > 3) continue;
+      const cx = u.x + dx * t - e.x, cy = u.y + dy * t - e.y;
+      const cd = Math.hypot(cx, cy);
+      const R = e.r + u.r + 0.2;
+      if (cd >= R) continue;
+      let nx, ny;
+      if (cd < 1e-3) {
+        const s = u.x < e.x ? -1 : 1;
+        nx = s; ny = 0;
+      } else { nx = cx / cd; ny = cy / cd; }
+      const k = ((R - cd) / R) * 1.6;
+      dx += nx * k; dy += ny * k;
+      const L = Math.hypot(dx, dy) || 1;
+      dx /= L; dy /= L;
+    }
+    return [dx, dy];
+  }
+
+  colisiones() {
+    const tropas = [];
+    const fijos = [];
+    for (const e of this.ents) {
+      if (!e.viva) continue;
+      if (e.clase === 'tropa') tropas.push(e);
+      else fijos.push(e);
+    }
+    const n = tropas.length;
+    for (let i = 0; i < n; i++) {
+      const a = tropas[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = tropas[j];
+        if (a.aereo !== b.aereo) continue;
+        let dx = b.x - a.x, dy = b.y - a.y;
+        const R = (a.r + b.r) * 0.92;
+        if (Math.abs(dx) > R || Math.abs(dy) > R) continue;
+        let d = Math.hypot(dx, dy);
+        if (d >= R) continue;
+        if (d < 1e-4) { dx = (this.rng() - 0.5) * 0.01; dy = 0.005; d = Math.hypot(dx, dy); }
+        const sol = (R - d) * 0.5;
+        const ma = a.masa * (a.estado === 'ataque' ? 3 : 1);
+        const mb = b.masa * (b.estado === 'ataque' ? 3 : 1);
+        const ka = mb / (ma + mb), kb = ma / (ma + mb);
+        const nx = dx / d, ny = dy / d;
+        a.x -= nx * sol * ka * 2; a.y -= ny * sol * ka * 2;
+        b.x += nx * sol * kb * 2; b.y += ny * sol * kb * 2;
+      }
+    }
+    for (const a of tropas) {
+      if (!a.aereo) {
+        for (const f of fijos) {
+          const dx = a.x - f.x, dy = a.y - f.y;
+          const R = a.r + f.r;
+          if (Math.abs(dx) > R || Math.abs(dy) > R) continue;
+          const d = Math.hypot(dx, dy);
+          if (d >= R) continue;
+          if (d < 1e-4) { a.x += 0.01; continue; }
+          a.x = f.x + (dx / d) * R;
+          a.y = f.y + (dy / d) * R;
+        }
+        if (!a.cruzaRio) this.salirDelRio(a);
+      }
+      a.x = clamp(a.x, a.r * 0.6, W - a.r * 0.6);
+      a.y = clamp(a.y, a.r * 0.6, H - a.r * 0.6);
+    }
+  }
+
+  salirDelRio(u) {
+    if (!(u.y > RIO_A && u.y < RIO_B)) return;
+    const b = this.mejorPuente(u.x, u.x);
+    const lim = b.w / 2;
+    if (Math.abs(u.x - b.x) <= lim) return;
+    const dA = u.y - RIO_A, dB = RIO_B - u.y, dL = Math.abs(u.x - b.x) - lim;
+    const m = Math.min(dA, dB, dL);
+    if (m === dL) u.x = b.x + Math.sign(u.x - b.x) * lim;
+    else if (m === dA) u.y = RIO_A;
+    else u.y = RIO_B;
+  }
+
+  // ---------------------------------------------------------------- daño
+
+  atacar(u, o) {
+    u.ultimoGolpe = this.t;
+    if (u.proyectil) {
+      const z = u.clase === 'torre' ? u.altura : u.aereo ? 1.1 : 0.6;
+      this.proys.push({
+        team: u.team, x: u.x, y: u.y, x0: u.x, y0: u.y, z0: z, obj: o, tx: o.x, ty: o.y,
+        vel: u.proyectil.vel, visual: u.proyectil.visual, dano: u.dano, area: u.area,
+        objetivos: u.objetivos, lento: u.lento, aereoObj: o.aereo, fin: false,
+        total: Math.max(0.5, Math.hypot(o.x - u.x, o.y - u.y)),
+      });
+      this.ev('disparo', { team: u.team, x: u.x, y: u.y, visual: u.proyectil.visual, clase: u.clase });
+    } else {
+      this.danar(o, u.dano, u.team);
+      this.ev('golpe', { team: u.team, x: o.x, y: o.y, carta: u.carta, aereo: o.aereo, ox: u.x, oy: u.y });
+    }
+  }
+
+  danar(v, cant, deTeam) {
+    if (!v.viva) return;
+    v.hp -= cant;
+    v.flash = 0.12;
+    if (v.clase === 'torre') {
+      this.stats[1 - v.team].danoTorres += Math.min(cant, Math.max(0, v.hp + cant));
+      if (v.tipoTorre === 'rey' && !v.activa) this.activarRey(v.team);
+    }
+  }
+
+  activarRey(team) {
+    const rey = this.torre(team, 'centro');
+    if (rey && rey.viva && !rey.activa) {
+      rey.activa = true;
+      this.ev('reyActivo', { team, x: rey.x, y: rey.y });
+    }
+  }
+
+  areaDano(team, x, y, area, dano, objetivos, { factorTorre = 1, lento = null, empuje = 0 } = {}) {
+    for (const e of this.ents) {
+      if (!e.viva || e.team === team) continue;
+      if (objetivos === 'tierra' && e.aereo) continue;
+      if (objetivos === 'edificios' && e.clase === 'tropa') continue;
+      const dd = Math.hypot(e.x - x, e.y - y);
+      if (dd - e.r > area) continue;
+      this.danar(e, dano * (e.clase === 'torre' ? factorTorre : 1), team);
+      if (lento && e.clase !== 'torre') { e.lentoT = lento.dur; e.lentoF = lento.factor; }
+      if (empuje && e.clase === 'tropa') {
+        const k = (empuje * (1 - Math.min(1, dd / (area + 0.5)) * 0.5)) / Math.sqrt(Math.max(1, e.masa / 4));
+        const L = dd || 1;
+        e.x += ((e.x - x) / L) * k;
+        e.y += ((e.y - y) / L) * k;
+      }
+    }
+  }
+
+  actProyectiles(dt) {
+    for (const p of this.proys) {
+      if (p.obj && p.obj.viva) { p.tx = p.obj.x; p.ty = p.obj.y; }
+      const dx = p.tx - p.x, dy = p.ty - p.y;
+      const d = Math.hypot(dx, dy);
+      const s = p.vel * dt;
+      if (d <= s + 0.05) {
+        p.x = p.tx; p.y = p.ty; p.fin = true;
+        if (p.area > 0) {
+          this.areaDano(p.team, p.tx, p.ty, p.area, p.dano, p.objetivos === 'ambos' ? 'ambos' : 'tierra', { lento: p.lento });
+        } else if (p.obj && p.obj.viva) {
+          this.danar(p.obj, p.dano, p.team);
+          if (p.lento) { p.obj.lentoT = p.lento.dur; p.obj.lentoF = p.lento.factor; }
+        }
+        this.ev('impacto', { team: p.team, x: p.tx, y: p.ty, visual: p.visual, area: p.area, aereo: p.aereoObj });
+      } else {
+        p.x += (dx / d) * s;
+        p.y += (dy / d) * s;
+      }
+    }
+    this.proys = this.proys.filter((p) => !p.fin);
+  }
+
+  actHechizos(dt) {
+    for (const h of this.hechizos) {
+      h.t += dt;
+      if (h.tipo === 'meteorito') {
+        if (h.t >= h.dur) {
+          this.areaDano(h.team, h.x, h.y, h.s.area, h.s.dano, 'ambos', { factorTorre: FACTOR_TORRE, empuje: h.s.empuje });
+          this.ev('explosion', { x: h.x, y: h.y, area: h.s.area, tipo: 'meteorito', team: h.team });
+          h.fin = true;
+        }
+      } else if (h.tipo === 'chispas') {
+        while (h.pulso < h.s.pulsos && h.t >= h.s.demora + h.pulso * h.s.intervalo) {
+          this.areaDano(h.team, h.x, h.y, h.s.area, h.s.dano, 'ambos', { factorTorre: FACTOR_TORRE });
+          this.ev('chispazo', { x: h.x, y: h.y, area: h.s.area, n: h.pulso, team: h.team });
+          h.pulso++;
+        }
+        if (h.pulso >= h.s.pulsos) h.fin = true;
+      }
+    }
+    this.hechizos = this.hechizos.filter((h) => !h.fin);
+  }
+
+  limpiarMuertos() {
+    let alguna = false;
+    for (const e of this.ents) {
+      if (!e.viva || e.hp > 0) continue;
+      e.viva = false; e.hp = 0; alguna = true;
+      if (e.clase === 'torre') {
+        const rival = 1 - e.team;
+        this.ev('torreCae', { team: e.team, tipo: e.tipoTorre, x: e.x, y: e.y, lado: e.lado });
+        if (e.tipoTorre === 'rey') {
+          this.coronas[rival] = 3;
+          this.ev('corona', { team: rival, total: 3 });
+          this.terminar(rival, 'rey');
+        } else {
+          this.coronas[rival]++;
+          this.ev('corona', { team: rival, total: this.coronas[rival] });
+          this.activarRey(e.team);
+        }
+      } else {
+        this.ev('muerte', { team: e.team, x: e.x, y: e.y, carta: e.carta, aereo: e.aereo, r: e.r, clase: e.clase });
+        if (e.dmgMuerte) {
+          this.areaDano(e.team, e.x, e.y, e.dmgMuerte.area, e.dmgMuerte.dano, 'tierra');
+          this.ev('explosion', { x: e.x, y: e.y, area: e.dmgMuerte.area, tipo: 'rocas', team: e.team });
+        }
+      }
+    }
+    if (alguna) {
+      this.ents = this.ents.filter((e) => e.viva || e.clase === 'torre');
+      for (const e of this.ents) if (e.obj && !e.obj.viva) e.obj = null;
+    }
+    if (this.fase === 'extra' && this.coronas[0] !== this.coronas[1]) {
+      this.terminar(this.coronas[0] > this.coronas[1] ? 0 : 1, 'muerteSubita');
+    }
+  }
+
+  chequearTiempo() {
+    if (this.fase === 'normal' && this.restante <= 0) {
+      if (this.coronas[0] !== this.coronas[1]) {
+        this.terminar(this.coronas[0] > this.coronas[1] ? 0 : 1, 'tiempo');
+      } else {
+        this.fase = 'extra';
+        this.restante = DUR_EXTRA;
+        this.ev('extra');
+      }
+    } else if (this.fase === 'extra' && this.restante <= 0) {
+      // Desempate: gana el que tenga su torre más golpeada con más vida
+      const peor = (team) => Math.min(...this.ents.filter((e) => e.clase === 'torre' && e.team === team && e.viva).map((e) => e.hp));
+      const a = peor(0), b = peor(1);
+      this.terminar(Math.abs(a - b) < 1 ? -1 : a > b ? 0 : 1, 'desempate');
+    }
+  }
+
+  terminar(ganador, motivo) {
+    if (this.fase === 'fin') return;
+    this.fase = 'fin';
+    this.ganador = ganador;
+    this.motivo = motivo;
+    this.restante = Math.max(0, this.restante);
+    this.ev('fin', { ganador, motivo });
+  }
+
+  // Vida de las torres (para la pantalla final y el desempate)
+  resumenTorres(team) {
+    return this.ents.filter((e) => e.clase === 'torre' && e.team === team).map((e) => ({ tipo: e.tipoTorre, lado: e.lado, hp: Math.max(0, e.hp), hpMax: e.hpMax }));
+  }
+}
