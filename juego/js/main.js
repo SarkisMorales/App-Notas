@@ -8,7 +8,7 @@ import { Batalla } from './motor.js';
 import { IA } from './ia.js';
 import { Render } from './render.js';
 import { sonido } from './audio.js';
-import { retrato, lienzoCofre, dibujarSprite, EQUIPOS, torreLateral, torreRey } from './dibujo.js';
+import { retrato, animarRetrato, lienzoCofre, dibujarSprite, EQUIPOS, torreLateral, torreRey } from './dibujo.js';
 import { pintarArena, PALETAS } from './arena.js';
 import { ICONOS, ponerIconos, ico } from './iconos.js';
 import {
@@ -49,8 +49,20 @@ const EMOTES = ['👍 ¡Buena!', '😱 ¡Uy!', '😂 Jajaja', '😤 ¡Vamos!', '
 
 const RETRATOS = {};
 function imgCarta(id) {
-  if (!RETRATOS[id]) RETRATOS[id] = retrato(id, CARTAS[id].rareza, 160, 200).toDataURL();
+  if (!RETRATOS[id]) RETRATOS[id] = retrato(id, CARTAS[id].rareza, 240, 300).toDataURL();
   return RETRATOS[id];
+}
+
+// Cambia el dibujo fijo de una carta por uno animado (la tropa respira, camina y ataca)
+function cartaViva(cont, id, w = 240, h = 300) {
+  const img = cont?.querySelector('.arte');
+  if (!img) return;
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  cv.className = 'arte';
+  cv.getContext('2d').drawImage(img, 0, 0, w, h);
+  img.replaceWith(cv);
+  animarRetrato(cv, id, CARTAS[id].rareza);
 }
 
 function crearCarta(id, { costo = true, clase = '' } = {}) {
@@ -503,11 +515,12 @@ function detalleCarta(id) {
     pie = `Se desbloquea en ${ARENAS[c.arena].nombre} (${ARENAS[c.arena].desde} trofeos)`;
   }
   const { caja, cerrar } = modal(`
-    <div class="det-cab"><div class="carta r-${c.rareza}" style="width:96px"><img class="arte" src="${imgCarta(id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div>
+    <div class="det-cab"><div class="carta r-${c.rareza}"><img class="arte" src="${imgCarta(id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div>
       <div class="det-info"><div class="det-nombre">${c.nombre}</div><div class="det-rareza" style="color:${rar.color}">${rar.nombre} · ${c.tipo === 'hechizo' ? 'Hechizo' : c.tipo === 'edificio' ? 'Edificio' : 'Tropa'}</div><div class="det-nivel">${pie}</div></div></div>
     <p class="det-desc">${c.desc}</p>
     <div class="tabla-stats">${filas}</div>
     <div class="botonera">${botones}</div>`);
+  cartaViva(caja.querySelector('.det-cab .carta'), id, 288, 360);
   if (perfil.nuevas?.includes(id)) { perfil.nuevas = perfil.nuevas.filter((x) => x !== id); guardar(); }
   const bm = caja.querySelector('#btnMejorar');
   if (bm) bm.onclick = () => {
@@ -605,6 +618,7 @@ function abrirCofreUI(slot) {
       sonido.play('carta-sale');
       const c = CARTAS[it.id];
       escena.innerHTML = `<div class="premio-grande"><div class="carta r-${c.rareza}"><img class="arte" src="${imgCarta(it.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div>${it.nueva ? '<div class="nueva">¡Nueva!</div>' : ''}</div><div class="pg-cant">x${it.cant}</div><div class="pg-nombre">${c.nombre}</div></div>`;
+      cartaViva(escena.querySelector('.premio-grande .carta'), it.id, 300, 375);
     }
     pie.textContent = i < items.length ? `Quedan ${items.length - i}` : 'Tocá para ver todo';
   }
@@ -726,7 +740,9 @@ function hud() {
   for (let i = 0; i < 4; i++) {
     const el = hijos[i];
     if (!el) continue;
-    el.classList.toggle('cara', CARTAS[j.mano[i]].costo > j.elixir);
+    const cara = CARTAS[j.mano[i]].costo > j.elixir;
+    if (!cara && el.classList.contains('cara')) { el.classList.remove('lista'); void el.offsetWidth; el.classList.add('lista'); }
+    el.classList.toggle('cara', cara);
     el.classList.toggle('pendiente', !!vista && (!vista.ultima || vista.slotsPendientes.has(i)));
   }
   if (modo !== 'ia') hudRed();
@@ -777,11 +793,25 @@ function procesarEventos() {
 
 // Cada partida tiene su propio bucle: si por algo arrancara otra, el bucle viejo se corta solo.
 let bucleId = 0;
+// Si el teléfono no llega a dibujar fluido, se apaga el sombreado de las tropas (es lo más caro)
+const fluidez = { cuadros: 0, lentos: 0 };
+function vigilarFluidez(dtReal) {
+  if (!R.conVolumen) return;
+  fluidez.cuadros++;
+  if (dtReal > 0.022) fluidez.lentos++;
+  if (fluidez.cuadros >= 150) {
+    if (fluidez.lentos > 60) R.conVolumen = false;
+    fluidez.cuadros = 0; fluidez.lentos = 0;
+  }
+}
+
 function bucle(ahora, id) {
   if (pantalla !== 'batalla' || id !== bucleId) return;
   requestAnimationFrame((t) => bucle(t, id));
-  const dt = Math.min(0.05, Math.max(0, (ahora - ultimo) / 1000));
+  const dtReal = (ahora - ultimo) / 1000;
+  const dt = Math.min(0.05, Math.max(0, dtReal));
   ultimo = ahora;
+  if (B.t > 2 && !pausado && !document.hidden) vigilarFluidez(dtReal);
   if (modo === 'invitado') {
     // el invitado no simula: dibuja lo que manda el anfitrión
     const k = vista.actualizar(ahora);
@@ -1415,7 +1445,7 @@ function ajustes() {
       <li>Al terminar el tiempo gana el que tiene más coronas. Si hay empate, <b>muerte súbita</b>.</li>
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo.</li>
     </ul>
-    <div class="ajuste-version">Fortines v1.4</div>
+    <div class="ajuste-version">Fortines v1.5</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
   caja.querySelector('#swMusica').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternarMusica()); sonido.play('boton'); };
