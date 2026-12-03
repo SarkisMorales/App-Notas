@@ -28,8 +28,8 @@
       <div class="logo-sub">Duelo de Torres</div>
     </div>
     <div class="inicio-arte" id="inicioArte"></div>
-    <div class="toca">Tocá para jugar</div>
-    <div class="version">v1.0</div>
+    <div class="toca" id="toca">Tocá para jugar</div>
+    <div class="version">v1.1</div>
   </section>
 
   <!-- ============ LOBBY ============ -->
@@ -37,7 +37,7 @@
     <header class="barra-top">
       <div class="perfil-chip">
         <div class="nivel-chip" id="lobbyNivel">1</div>
-        <div><div class="perfil-nombre">Vos</div><div class="perfil-trofeos"><i class="ico" data-ico="trofeo"></i><b id="lobbyTrofeos">0</b></div></div>
+        <div><div class="perfil-nombre" id="lobbyNombre">Vos</div><div class="perfil-trofeos"><i class="ico" data-ico="trofeo"></i><b id="lobbyTrofeos">0</b></div></div>
       </div>
       <div class="recurso"><i class="ico" data-ico="oro"></i><b id="lobbyOro">0</b></div>
       <button class="btn-redondo" id="btnAjustes" aria-label="Ajustes"><i class="ico" data-ico="engranaje"></i></button>
@@ -52,7 +52,10 @@
         <div class="ct-barra"><div class="ct-relleno" id="ctRelleno"></div></div>
         <div class="ct-texto" id="ctTexto"></div>
       </div>
-      <button class="btn-batalla" id="btnBatalla"><span>¡BATALLA!</span></button>
+      <div class="botones-batalla">
+        <button class="btn-batalla" id="btnBatalla"><span>¡BATALLA!</span></button>
+        <button class="btn-amigo" id="btnAmigo"><i class="ico" data-ico="amigos"></i> Jugar con un amigo</button>
+      </div>
       <div class="cofres" id="cofres"></div>
     </div>
 
@@ -66,6 +69,7 @@
 
     <div class="pagina oculto" id="pagPerfil">
       <div class="seccion-titulo">Tu perfil</div>
+      <div class="nombre-fila"><span id="perfilNombre">Vos</span><button class="btn-azul btn-chico" id="btnCambiarNombre">Cambiar nombre</button></div>
       <div class="stats" id="stats"></div>
       <div class="seccion-titulo">Arenas</div>
       <div class="lista-arenas" id="listaArenas"></div>
@@ -86,7 +90,7 @@
     </div>
     <div class="vs-centro"><span id="vsTexto">Buscando rival…</span></div>
     <div class="vs-mitad vs-azul">
-      <div class="vs-nombre">Vos</div>
+      <div class="vs-nombre" id="vsYoNombre">Vos</div>
       <div class="vs-trofeos"><i class="ico" data-ico="trofeo"></i><b id="vsYoTrofeos">0</b></div>
     </div>
   </section>
@@ -94,7 +98,7 @@
   <!-- ============ BATALLA ============ -->
   <section id="batalla" class="capa oculto">
     <div class="hud-arriba">
-      <div class="tag rival"><span id="nombreRival">Rival</span><small><i class="ico" data-ico="trofeo"></i><b id="trofeosRival">0</b></small></div>
+      <div class="tag rival"><span id="nombreRival">Rival</span><small><i class="ico" data-ico="trofeo"></i><b id="trofeosRival">0</b></small><small class="senal oculto" id="senal"><i></i><i></i><i></i><span id="senalTxt"></span></small></div>
       <div class="reloj"><small id="relojEtiqueta">Tiempo restante</small><b id="reloj">3:00</b></div>
     </div>
     <div class="coronas-lado">
@@ -106,6 +110,10 @@
     <div id="cuenta" class="cuenta"></div>
     <div id="tutorial" class="tutorial oculto">Arrastrá una carta a tu lado de la arena</div>
     <div id="toast" class="toast"></div>
+    <div id="lag" class="lag oculto"><span class="ruedita"></span> Esperando a tu amigo…</div>
+    <button class="btn-emote oculto" id="btnEmote" aria-label="Mensajes">💬</button>
+    <div class="emotes oculto" id="emotes"></div>
+    <div id="globos"></div>
     <div id="panel">
       <div class="mano-fila">
         <div class="siguiente"><small>Siguiente</small><div id="siguiente" class="carta mini"></div></div>
@@ -132,7 +140,11 @@
       <div class="res-nombre">Vos</div>
     </div>
     <div class="res-premios" id="resPremios"></div>
-    <button class="btn-amarillo" id="btnAceptar">Aceptar</button>
+    <div class="res-estado" id="resEstado"></div>
+    <div class="botonera">
+      <button class="btn-verde oculto" id="btnRevancha">Revancha</button>
+      <button class="btn-amarillo" id="btnAceptar">Aceptar</button>
+    </div>
   </section>
 
   <!-- ============ MODALES ============ -->

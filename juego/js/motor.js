@@ -151,7 +151,7 @@ export class Batalla {
   lanzarHechizo(team, id, nivel, x, y) {
     const s = statsCarta(id, nivel);
     const rey = this.torre(team, 'centro');
-    const h = { tipo: id, team, x, y, t: 0, s, pulso: 0, fin: false, x0: rey.x, y0: rey.y - (team === 0 ? 1 : -1) * 2 };
+    const h = { id: this.sigId++, tipo: id, team, x, y, t: 0, s, pulso: 0, fin: false, x0: rey.x, y0: rey.y - (team === 0 ? 1 : -1) * 2 };
     if (id === 'meteorito') h.dur = 0.45 + Math.hypot(x - rey.x, y - rey.y) / s.velViaje;
     this.hechizos.push(h);
     this.ev('hechizo', { tipo: id, team, x, y, dur: h.dur || 0, area: s.area });
@@ -397,7 +397,7 @@ export class Batalla {
     if (u.proyectil) {
       const z = u.clase === 'torre' ? u.altura : u.aereo ? 1.1 : 0.6;
       this.proys.push({
-        team: u.team, x: u.x, y: u.y, x0: u.x, y0: u.y, z0: z, obj: o, tx: o.x, ty: o.y,
+        id: this.sigId++, team: u.team, x: u.x, y: u.y, x0: u.x, y0: u.y, z0: z, obj: o, tx: o.x, ty: o.y,
         vel: u.proyectil.vel, visual: u.proyectil.visual, dano: u.dano, area: u.area,
         objetivos: u.objetivos, lento: u.lento, aereoObj: o.aereo, fin: false,
         total: Math.max(0.5, Math.hypot(o.x - u.x, o.y - u.y)),

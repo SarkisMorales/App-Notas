@@ -179,7 +179,8 @@ Para probarla en la computadora: `python3 -m http.server` dentro de la carpeta y
 
 # Fortines: Duelo de Torres (juego)
 
-En la carpeta `juego/` hay un juego de cartas y torres en tiempo real, para jugar en el celular contra la computadora.
+En la carpeta `juego/` hay un juego de cartas y torres en tiempo real, para jugar en el celular contra la computadora
+o **contra un amigo, cada uno desde su celular**.
 Se publica junto con las notas: queda en `https://<tu-usuario>.github.io/App-Notas/juego/`
 y se instala igual (Safari → Compartir → Agregar a pantalla de inicio). Funciona sin internet.
 
@@ -194,6 +195,22 @@ y se instala igual (Safari → Compartir → Agregar a pantalla de inicio). Func
   la primera torre que caiga define. Si nadie tira nada, se comparan las torres más golpeadas de cada uno:
   gana quien tenga la suya con más vida.
 - La torre del rey arranca dormida: se despierta si la golpeás o si cae una de sus laterales.
+
+## Jugar con un amigo (online)
+
+1. Uno toca **Jugar con un amigo → Crear sala**. Aparece un código (por ejemplo `PUMA-482`).
+2. Toca **Mandar invitación** y se la pasa por WhatsApp. El amigo abre el link y entra directo
+   (o toca **Tengo un código** y lo escribe).
+3. Juegan en vivo. Cada uno ve su lado abajo, de azul. Hay mensajes rápidos con el botón 💬.
+4. Al terminar se puede pedir **revancha**.
+
+- Las amistosas no dan ni quitan trofeos, y para que sea parejo todas las cartas juegan a nivel 3.
+- Si alguien se desconecta en plena batalla, gana el que quedó. El botón de pausa permite rendirse.
+- Es **gratis y sin servidor propio**: los celulares se conectan directo entre sí (WebRTC).
+  Para encontrarse usan el servidor público y gratuito de [PeerJS](https://peerjs.com),
+  que también da un "relevo" por si la red del celular no deja la conexión directa.
+- Los dos tienen que tener internet y estar conectados al mismo tiempo. Con wifi anda mejor.
+- El que crea la sala hace de "árbitro": su celular corre la batalla y le manda al otro lo que pasa.
 
 ## Progreso
 
@@ -232,6 +249,8 @@ y se instala igual (Safari → Compartir → Agregar a pantalla de inicio). Func
 | `juego/js/render.js`, `dibujo.js`, `arena.js`, `efectos.js` | Dibujos, arena y efectos |
 | `juego/js/audio.js` | Sonidos y música (generados por código, sin archivos) |
 | `juego/js/perfil.js`, `juego/js/main.js` | Progreso, cofres, menús y controles |
+| `juego/js/red.js`, `juego/js/online.js` | Partidas con amigos: salas, conexión y sincronización |
+| `juego/js/vendor/peerjs.min.js` | Biblioteca PeerJS (licencia MIT) para conectar los celulares |
 | `juego/sw.js` | Permite jugar sin internet |
 
 Todo lo visual está dibujado por código: no usa imágenes ni personajes de otros juegos.
