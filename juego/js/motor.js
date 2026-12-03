@@ -123,9 +123,10 @@ export class Batalla {
     return team === 0 ? y >= BOLSILLO : y <= H - BOLSILLO;
   }
 
-  jugar(team, slot, x, y) {
+  // quien: qué jugador tira la carta (en la Defensa los dos juegan para el mismo equipo)
+  jugar(team, slot, x, y, quien = team) {
     if (this.fase === 'fin') return 'fin';
-    const j = this.jug[team];
+    const j = this.jug[quien];
     const id = j.mano[slot];
     if (!id) return 'carta';
     const c = CARTAS[id];
@@ -135,8 +136,8 @@ export class Batalla {
     j.elixir -= c.costo;
     j.mano[slot] = j.cola.shift();
     j.cola.push(id);
-    this.stats[team].jugadas++;
-    this.stats[team].elixirGastado += c.costo;
+    this.stats[quien].jugadas++;
+    this.stats[quien].elixirGastado += c.costo;
     const nivel = j.niveles[id] || 1;
     if (c.tipo === 'hechizo') {
       this.lanzarHechizo(team, id, nivel, x, y);
@@ -147,7 +148,7 @@ export class Batalla {
         this.crearUnidad(team, id, nivel, clamp(x + ox, 0.3, W - 0.3), clamp(y + yy, 0.3, H - 0.3), i * 0.04);
       });
     }
-    this.ev('jugar', { team, carta: id, x, y });
+    this.ev('jugar', { team, p: quien, carta: id, x, y });
     return 'ok';
   }
 

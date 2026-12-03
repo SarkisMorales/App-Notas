@@ -11,16 +11,17 @@ const DANINOS = new Set(['chispas', 'meteorito', 'relampago', 'fardo']);
 const golpeDe = (o) => (o.s.dano || 0) * (o.s.pulsos || 1);
 
 export class IA {
-  constructor(batalla, team, { habilidad = 0.6, semilla = 7 } = {}) {
+  constructor(batalla, team, { habilidad = 0.6, semilla = 7, jugador = team } = {}) {
     this.b = batalla;
     this.team = team;
+    this.quien = jugador; // en la Defensa los dos jugadores son del mismo equipo
     this.hab = habilidad; // 0 = torpe, 1 = muy buena
     this.rng = mulberry32(semilla);
     this.t = 1.2 + this.rng() * 1.5;
     this.umbral = this.nuevoUmbral();
   }
 
-  get yo() { return this.b.jug[this.team]; }
+  get yo() { return this.b.jug[this.quien]; }
 
   // y "relativa": distancia desde mi fondo (mi rey está en ry = 3, el río en ry = 15..17)
   Y(ry) { return this.team === 1 ? ry : H - ry; }
@@ -47,7 +48,17 @@ export class IA {
   }
 
   // Con el elixir lleno y solo hechizos en la mano: usarlos igual en vez de quedarse trabado
+  // Modo Defensa: no hay torres que atacar; arma una línea propia frente al puente más cargado
+  reforzar(opciones) {
+    const o = opciones.sort((a, b) => b.c.costo - a.c.costo)[0];
+    let izq = 0, der = 0;
+    for (const e of this.b.ents) if (e.team !== this.team && e.viva) { if (e.x < W / 2) izq++; else der++; }
+    const x = izq === der ? CARRILES[this.rng() < 0.5 ? 0 : 1] : CARRILES[izq > der ? 0 : 1];
+    return this.tirar(o.slot, x, this.Y(12));
+  }
+
   ciclarHechizo() {
+    if (this.b.modo === 'defensa') return false;
     const o = this.manoJugable().find((x) => x.c.tipo === 'hechizo');
     if (!o) return false;
     const rival = 1 - this.team;
@@ -290,6 +301,7 @@ export class IA {
   atacar() {
     const opciones = this.manoJugable().filter((o) => o.c.tipo !== 'hechizo');
     if (!opciones.length) return false;
+    if (this.b.modo === 'defensa') return this.reforzar(opciones);
     const carril = this.carrilDebil();
     const cx = CARRILES[carril];
     const hacia = carril === 0 ? 1 : -1; // hacia el centro
@@ -330,7 +342,7 @@ export class IA {
       const xx = clamp(x + dx, 0.5, W - 0.5);
       const yy = clamp(y + dy, 0.5, H - 0.5);
       const [ax, ay] = this.b.ajustarCasilla(xx, yy);
-      if (this.b.zonaValida(this.team, id, ax, ay)) return this.b.jugar(this.team, slot, ax, ay) === 'ok';
+      if (this.b.zonaValida(this.team, id, ax, ay)) return this.b.jugar(this.team, slot, ax, ay, this.quien) === 'ok';
     }
     return false;
   }

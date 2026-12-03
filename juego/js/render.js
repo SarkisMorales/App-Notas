@@ -169,6 +169,7 @@ export class Render {
     this.fx.dibujarMarcas(ctx, X, Y, T);
 
     if (extra.preview) this.zonaProhibida(b, extra.preview);
+    if (b.portales) this.portales(b);
 
     // sombras
     for (const e of b.ents) {
@@ -178,6 +179,13 @@ export class Render {
       ctx.fillStyle = vuelo ? 'rgba(0,0,0,0.16)' : 'rgba(0,0,0,0.26)';
       const r = e.r * T * (vuelo ? 0.8 : 1.05);
       ctx.beginPath(); ctx.ellipse(X(x), Y(y) + T * 0.04, r, r * 0.5, 0, 0, TAU); ctx.fill();
+      if (e.jefe) {
+        // aura del jefe: anillo rojo y dorado que late
+        const p = 0.5 + 0.5 * Math.sin(this.t * 5 + e.id);
+        ctx.strokeStyle = `rgba(255,${120 + p * 90},60,${0.45 + p * 0.35})`;
+        ctx.lineWidth = T * (0.08 + p * 0.05);
+        ctx.beginPath(); ctx.ellipse(X(x), Y(y) + T * 0.04, r * (1.35 + p * 0.15), r * (0.68 + p * 0.08), 0, 0, TAU); ctx.stroke();
+      }
       if (e.desplegando > 0) {
         const k = 1 - e.desplegando / e.despliegueTotal;
         ctx.strokeStyle = EQUIPOS[e.team].glow + (0.6 * (1 - k)) + ')';
@@ -212,6 +220,68 @@ export class Render {
     if (this.fx.destelloPantalla > 0) {
       ctx.fillStyle = `rgba(255,255,235,${this.fx.destelloPantalla * 2.2})`;
       ctx.fillRect(0, 0, this.L.cw || 9999, this.L.ch || 9999);
+    }
+  }
+
+  // Modo Defensa: tres portales donde estarían las torres rivales, de donde salen las oleadas
+  portales(b) {
+    const ctx = this.ctx, T = this.L.T, t = this.t;
+    const activo = b.faseOla === 'ataque' ? 1 : 0.5;
+    if (!this.brilloPortal) this.brilloPortal = {};
+    for (const lado of Object.keys(b.portales)) {
+      const p = b.portales[lado];
+      const big = lado === 'centro' ? 1.2 : 1;
+      const br = this.brilloPortal[lado] || 0;
+      const rx = T * 1.15 * big * (1 + br * 0.12), ry = rx * 0.6;
+      const sx = this.X(p.x), sy = this.Y(p.y);
+      ctx.save();
+      ctx.translate(sx, sy);
+      // resplandor
+      const g = ctx.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx * 1.9);
+      g.addColorStop(0, `rgba(200,100,255,${0.3 * activo + br * 0.45})`);
+      g.addColorStop(1, 'rgba(200,100,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(0, 0, rx * 1.9, ry * 1.9, 0, 0, TAU); ctx.fill();
+      // aro de piedra
+      ctx.fillStyle = '#24182f';
+      ctx.beginPath(); ctx.ellipse(0, 0, rx * 1.12, ry * 1.14, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#5b4a6e';
+      ctx.beginPath(); ctx.ellipse(0, -ry * 0.04, rx * 1.05, ry * 1.04, 0, 0, TAU); ctx.fill();
+      // remolino
+      const g2 = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+      g2.addColorStop(0, `rgba(255,235,255,${0.75 + br * 0.25})`);
+      g2.addColorStop(0.22, '#d266ff');
+      g2.addColorStop(0.62, '#5a1c9c');
+      g2.addColorStop(1, '#1c0933');
+      ctx.fillStyle = g2;
+      ctx.beginPath(); ctx.ellipse(0, 0, rx * 0.94, ry * 0.92, 0, 0, TAU); ctx.fill();
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(0, 0, rx * 0.94, ry * 0.92, 0, 0, TAU); ctx.clip();
+      ctx.scale(1, 0.6);
+      ctx.rotate(t * (1.2 + activo * 1.4) * (lado === 'der' ? -1 : 1));
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 4; k++) {
+        ctx.strokeStyle = k % 2 ? `rgba(255,190,255,${0.35 + 0.3 * activo})` : `rgba(140,60,220,${0.5 + 0.3 * activo})`;
+        ctx.lineWidth = T * (k % 2 ? 0.07 : 0.13);
+        ctx.beginPath();
+        for (let i = 0; i <= 14; i++) {
+          const f = i / 14, r = rx * (0.12 + f * 0.86), a = (k * TAU) / 4 + f * 2.6;
+          if (i) ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); else ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+      // runas que giran alrededor
+      ctx.fillStyle = `rgba(255,200,255,${0.4 + 0.4 * activo})`;
+      for (let i = 0; i < 6; i++) {
+        const a = t * 0.6 + (i * TAU) / 6;
+        ctx.beginPath(); ctx.arc(Math.cos(a) * rx * 1.08, Math.sin(a) * ry * 1.1, T * 0.06, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+      if (Math.random() < 0.12 * activo + br * 0.3) {
+        const an = Math.random() * TAU;
+        this.fx.agregar({ tipo: 'chispa', x: p.x + Math.cos(an) * 0.8 * big, y: p.y + Math.sin(an) * 0.45 * big, z: 0.1, vz: 1.2 + Math.random() * 1.5, vida: 0.9, color: Math.random() < 0.5 ? '#e7a6ff' : '#ffffff', tam: 0.06 });
+      }
     }
   }
 
@@ -522,8 +592,14 @@ export class Render {
 
   barraUnidad(u, sx, y) {
     const ctx = this.ctx, T = this.L.T;
-    const w = Math.min(1.7, Math.max(0.75, u.r * 2.3)) * T, h = Math.max(3, T * 0.17);
+    const w = Math.min(1.7, Math.max(0.75, u.r * 2.3)) * T * (u.jefe ? 1.45 : 1), h = Math.max(3, T * (u.jefe ? 0.22 : 0.17));
     const x = sx - w / 2;
+    if (u.jefe) {
+      ctx.font = `${Math.round(h * 1.9)}px Lilita, system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#24182f'; ctx.strokeText('JEFE', sx, y - 2);
+      ctx.fillStyle = '#ffcf3a'; ctx.fillText('JEFE', sx, y - 2);
+    }
     const k = Math.max(0, u.hp / u.hpMax);
     ctx.fillStyle = '#24182f';
     rrPath(ctx, x - 1.5, y - 1.5, w + 3, h + 3, h / 2 + 1.5); ctx.fill();
@@ -759,6 +835,19 @@ export class Render {
   evento(e, b) {
     const fx = this.fx;
     switch (e.tipo) {
+      case 'portal': {
+        if (!this.brilloPortal) this.brilloPortal = {};
+        this.brilloPortal[e.lado] = 1;
+        fx.destello(e.x, e.y, e.jefe ? 2.6 : 1.6, 'rgba(215,130,255,', 0.3);
+        fx.anillo(e.x, e.y, e.jefe ? 2.4 : 1.4, 'rgba(230,160,255,', 0.45, 0.14);
+        fx.chispas(e.x, e.y, 0.3, ['#f0c4ff', '#ffffff', '#b04dff'], e.jefe ? 18 : 8, 3, 0.45);
+        if (e.jefe) { fx.sacudir(0.5); fx.texto(e.x, e.y, 2.6, '¡JEFE!', '#ffcf3a', 1.4, 1); }
+        break;
+      }
+      case 'olaFin': {
+        for (const t of b.ents) if (t.clase === 'torre' && t.viva) fx.chispas(t.x, t.y, 2, ['#fff6b0', '#ffffff', '#8dff8a'], 10, 3, 0.6);
+        break;
+      }
       case 'jugar': {
         const c = CARTAS[e.carta];
         if (c.tipo === 'hechizo') break;
@@ -948,6 +1037,7 @@ export class Render {
 
   tick(dt) {
     this.t += dt;
+    if (this.brilloPortal) for (const k in this.brilloPortal) this.brilloPortal[k] = Math.max(0, this.brilloPortal[k] - dt * 1.6);
     for (const f of this.fantasmas) f.t += dt;
     this.fantasmas = this.fantasmas.filter((f) => f.t < 0.38);
     this.fx.actualizar(dt);
