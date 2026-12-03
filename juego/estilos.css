@@ -150,11 +150,18 @@ button:disabled { filter: grayscale(0.9) brightness(0.8); pointer-events: none; 
 
 /* ================================================================ CARTAS */
 .carta { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; position: relative; aspect-ratio: 4 / 5; border-radius: 10px; border: 3px solid var(--c); background: #2a3a5c; box-shadow: 0 3px 0 rgba(0,0,0,0.45); overflow: visible; transition: transform 0.12s, filter 0.15s; }
-.carta .arte { pointer-events: none; -webkit-user-drag: none; -webkit-touch-callout: none; position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 7px; display: block; box-shadow: inset 0 0 0 2px var(--rar, #9fb4cf); }
-.carta::after { content: ''; position: absolute; inset: 0; border-radius: 7px; box-shadow: inset 0 0 0 2.5px var(--rar, #9fb4cf), inset 0 -8px 12px rgba(0,0,0,0.25); pointer-events: none; }
-.carta.r-comun { --rar: #a8c0e0; }
-.carta.r-especial { --rar: #ffa53a; }
-.carta.r-epica { --rar: #c96bff; }
+.carta .arte { pointer-events: none; -webkit-user-drag: none; -webkit-touch-callout: none; position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); border-radius: 5px; display: block; }
+/* marco de metal según la rareza, con brillo arriba y sombra abajo */
+.carta { background: var(--marco, linear-gradient(160deg, #eef5ff, #a8c0e0 40%, #5f7499)); }
+.carta::after { content: ''; position: absolute; inset: 3px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px rgba(20,12,40,0.55), inset 0 -10px 14px rgba(0,0,0,0.28); background: linear-gradient(rgba(255,255,255,0.2), rgba(255,255,255,0) 30%); pointer-events: none; }
+.carta.r-comun { --rar: #a8c0e0; --marco: linear-gradient(160deg, #f2f7ff, #a8c0e0 40%, #5c7298); }
+.carta.r-especial { --rar: #ffa53a; --marco: linear-gradient(160deg, #fff3bf, #ffb04a 40%, #b4560a); }
+.carta.r-epica { --rar: #c96bff; --marco: linear-gradient(160deg, #f8dcff, #c96bff 40%, #5f2299); box-shadow: 0 3px 0 rgba(0,0,0,0.45), 0 0 10px rgba(201,107,255,0.55); }
+/* destello que cruza las cartas especiales y épicas */
+.carta.r-especial::before, .carta.r-epica::before { content: ''; position: absolute; inset: 3px; border-radius: 5px; z-index: 1; pointer-events: none; background: linear-gradient(105deg, rgba(255,255,255,0) 42%, rgba(255,255,255,0.5) 50%, rgba(255,255,255,0) 58%) no-repeat; background-size: 300% 100%; background-position: 130% 0; animation: destello 4.5s ease-in-out infinite; }
+.carta.r-epica::before { animation-duration: 3.2s; background-image: linear-gradient(105deg, rgba(255,240,255,0) 40%, rgba(255,240,255,0.6) 50%, rgba(255,240,255,0) 60%); }
+@keyframes destello { 0% { background-position: 130% 0; } 35%, 100% { background-position: -30% 0; } }
+.carta.bloqueada::before { display: none; }
 .costo { position: absolute; top: -9px; left: -9px; width: min(46%, 42px); aspect-ratio: 1; display: grid; place-items: center; z-index: 2; pointer-events: none; }
 .costo .ico { position: absolute; inset: 0; width: 100%; height: 100%; }
 .costo b { position: relative; font-weight: normal; font-size: clamp(13px, 4.6vw, 21px); text-shadow: var(--contorno-fino); margin-top: 12%; }
@@ -164,10 +171,10 @@ button:disabled { filter: grayscale(0.9) brightness(0.8); pointer-events: none; 
 .carta .prog.lista i { background: linear-gradient(#8ff07a, #2fa83a); }
 .carta .prog span { position: relative; display: block; text-align: center; font-size: 10px; line-height: 9px; text-shadow: var(--contorno-fino); }
 .carta .prog.lista span::before { content: '▲ '; }
-.carta.bloqueada { border-color: #2b2f45; box-shadow: 0 3px 0 rgba(0,0,0,0.35); }
+.carta.bloqueada { border-color: #2b2f45; box-shadow: 0 3px 0 rgba(0,0,0,0.35); --marco: linear-gradient(160deg, #6a7290, #3e4560); }
 .carta.bloqueada .arte, .carta.bloqueada .costo { filter: grayscale(1) brightness(0.42); }
 .carta.bloqueada::after { box-shadow: inset 0 0 0 2.5px #59627e; }
-.carta.bloqueada .candado { border-radius: 7px; background: radial-gradient(circle at 50% 45%, rgba(10,14,32,0.15), rgba(10,14,32,0.55)); }
+.carta.bloqueada .candado { border-radius: 5px; inset: 3px; background: radial-gradient(circle at 50% 45%, rgba(10,14,32,0.15), rgba(10,14,32,0.55)); }
 .carta .candado { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; text-align: center; font-size: 13px; line-height: 1.05; text-shadow: var(--contorno-fino); z-index: 3; }
 .carta .candado > .ico { width: 26px; height: 26px; margin-bottom: 2px; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.5)); }
 .carta .candado small { display: flex; align-items: center; gap: 2px; font-size: 11px; color: #ffe07a; }
@@ -245,8 +252,14 @@ button:disabled { filter: grayscale(0.9) brightness(0.8); pointer-events: none; 
 #mano .carta.cara .arte { filter: grayscale(0.9) brightness(0.6); }
 #mano .carta.elegida { transform: translateY(-12px) scale(1.06); box-shadow: 0 0 0 3px #fff, 0 8px 14px rgba(0,0,0,0.5); }
 #mano .carta.arrastrando { opacity: 0.35; }
-#mano .carta.entra { animation: entra 0.35s cubic-bezier(.2,1.6,.4,1); }
-@keyframes entra { from { transform: translateY(-40px) scale(0.5); opacity: 0; } }
+#mano .carta.entra { animation: entra 0.4s cubic-bezier(.2,1.5,.4,1); }
+@keyframes entra { from { transform: translate(-70px, -10px) scale(0.55) rotate(-14deg); opacity: 0.2; } }
+#mano .carta.lista { animation: listaPop 0.38s cubic-bezier(.2,1.8,.4,1); }
+#mano .carta.lista .arte { animation: listaLuz 0.45s ease-out; }
+@keyframes listaPop { 0% { transform: scale(0.92); } 45% { transform: scale(1.1) translateY(-4px); } 100% { transform: none; } }
+@keyframes listaLuz { 0% { filter: brightness(1.9) saturate(1.3); } 100% { filter: none; } }
+#mano .carta.cara:not(.elegida) { transform: scale(0.96); }
+#mano .carta { transition: transform 0.15s; }
 .siguiente .costo { width: 52%; top: -7px; left: -7px; }
 .siguiente .costo b { font-size: 12px; }
 
@@ -288,7 +301,7 @@ button:disabled { filter: grayscale(0.9) brightness(0.8); pointer-events: none; 
 .modal-cerrar { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(#ff8a80, #d52e3a); border: 2px solid var(--c); font-size: 18px; text-shadow: var(--contorno-fino); }
 .botonera { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
 .det-cab { display: flex; gap: 14px; align-items: center; }
-.det-cab .carta { width: 96px; flex: none; }
+.det-cab .carta { width: 118px; flex: none; }
 .det-info { flex: 1; }
 .det-info .det-nombre { font-size: 24px; text-shadow: var(--contorno); }
 .det-info .det-rareza { font-size: 15px; }

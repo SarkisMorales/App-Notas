@@ -781,7 +781,20 @@ function ladrillos(x0, y0, w, h, paso = 12) {
   if (TINTE) return;
   C.save();
   rr(x0, y0, w, h, 6); C.clip();
-  C.strokeStyle = 'rgba(60,50,80,0.28)';
+  // cada ladrillo con un tono apenas distinto y un brillito arriba
+  let sem = (Math.round(x0 * 7 + y0 * 13 + w * 3) >>> 0) || 1;
+  const azar = () => ((sem = (Math.imul(sem, 1103515245) + 12345) >>> 0) / 4294967296);
+  let f = 0;
+  for (let y = y0; y < y0 + h; y += paso, f++) {
+    for (let x = x0 + (f % 2 ? 9 : 0) - 18; x < x0 + w; x += 18) {
+      const r = azar();
+      if (r < 0.24) { C.fillStyle = 'rgba(255,255,255,0.17)'; C.fillRect(x + 1, y + 1, 16, paso - 2); }
+      else if (r > 0.78) { C.fillStyle = 'rgba(60,50,90,0.13)'; C.fillRect(x + 1, y + 1, 16, paso - 2); }
+      C.fillStyle = 'rgba(255,255,255,0.14)'; C.fillRect(x + 1.5, y + 1.2, 15, 1.6);
+      if (r > 0.93) { C.fillStyle = 'rgba(110,160,80,0.35)'; C.beginPath(); C.ellipse(x + 4 + azar() * 8, y + paso - 2, 4, 2, 0, 0, TAU); C.fill(); }
+    }
+  }
+  C.strokeStyle = 'rgba(60,50,80,0.3)';
   C.lineWidth = 1.4;
   C.beginPath();
   let fila = 0;
@@ -791,6 +804,42 @@ function ladrillos(x0, y0, w, h, paso = 12) {
   }
   C.stroke();
   C.restore();
+}
+
+// tronera (ventanita angosta) con marco de piedra
+function tronera(x, y) {
+  rr(x - 4.5, y - 9, 9, 18, 4.5); fill(PIEDRA_L, 1.6);
+  rr(x - 2.2, y - 6.5, 4.4, 13, 2.2); luz('#2a2140');
+  if (!TINTE) { rr(x - 1.4, y - 5.5, 1.4, 5, 0.7); luz('rgba(255,220,140,0.55)'); }
+}
+
+// llama de antorcha que titila (se dibuja en cada cuadro)
+function antorcha(x, y, t, fase) {
+  const f = Math.sin(t * 13 + fase) * 0.6 + Math.sin(t * 21 + fase * 2) * 0.4;
+  if (!TINTE) {
+    const g = C.createRadialGradient(x, y - 5, 1, x, y - 5, 17 + f * 1.5);
+    g.addColorStop(0, 'rgba(255,205,100,0.5)'); g.addColorStop(1, 'rgba(255,150,60,0)');
+    C.fillStyle = g; C.beginPath(); C.arc(x, y - 5, 18 + f * 1.5, 0, TAU); C.fill();
+  }
+  C.beginPath(); C.moveTo(x - 3.6, y); C.quadraticCurveTo(x - 4.8, y - 6, x + f, y - 13 - f * 1.4); C.quadraticCurveTo(x + 4.8, y - 6, x + 3.6, y); C.closePath();
+  fill('#ff8f2a', 1.3);
+  C.beginPath(); C.moveTo(x - 1.8, y); C.quadraticCurveTo(x - 2.2, y - 4, x + f * 0.6, y - 8 - f); C.quadraticCurveTo(x + 2.2, y - 4, x + 1.8, y); C.closePath();
+  luz('#ffe98a');
+}
+
+// banderín que flamea (se dibuja en cada cuadro)
+function banderin(x, y, t, color, fase, largo = 12) {
+  const w = Math.sin(t * 5.5 + fase), w2 = Math.sin(t * 5.5 + fase - 1.3);
+  C.beginPath();
+  C.moveTo(x, y);
+  C.quadraticCurveTo(x + largo * 0.5, y + w * 1.8, x + largo + w2 * 0.9, y + 4.5 + w2 * 1.6);
+  C.quadraticCurveTo(x + largo * 0.5, y + 9 + w * 1.8, x, y + 9);
+  C.closePath();
+  fill(color, 1.4);
+  if (!TINTE) {
+    C.beginPath(); C.moveTo(x + 1.5, y + 2.5); C.quadraticCurveTo(x + largo * 0.45, y + 2.5 + w * 1.6, x + largo * 0.75, y + 4 + w2 * 1.4);
+    trazo('rgba(255,255,255,0.35)', 1.4);
+  }
 }
 
 function estandarte(x, y, w, h, eq) {
@@ -811,10 +860,15 @@ export function torreLateral(ctx, a, parte = 'todo') {
   const eq = a.eq;
   if (parte === 'todo' || parte === 'fondo') {
     rr(-47, 14, 94, 30, 10); fill(PIEDRA_O);
+    if (!TINTE) { rr(-43, 16, 86, 6, 3); luz('rgba(255,255,255,0.14)'); }
     rr(-41, -60, 82, 86, 8); fill(PIEDRA);
     ladrillos(-41, -60, 82, 86);
     rr(-41, -60, 12, 86, 6); luz('rgba(255,255,255,0.12)');
+    tronera(-28, -36); tronera(28, -36);
     estandarte(-13, -50, 26, 40, eq);
+    // mástil de atrás
+    rr(31, -128, 3, 34, 1.5); fill('#6d4a2c', 1.2);
+    circ(32.5, -129, 2.6); fill(ORO, 1.2);
     rr(-46, -92, 92, 36, 10); fill(PIEDRA_L);
     rr(-38, -88, 76, 22, 8); luz('#c9c5d6');
     // almenas de atrás
@@ -823,8 +877,12 @@ export function torreLateral(ctx, a, parte = 'todo') {
   if (parte === 'todo' || parte === 'arma') ballesta(a);
   if (parte === 'todo' || parte === 'frente') {
     rr(-46, -66, 92, 9, 4); fill(PIEDRA);
-    for (const x of [-38, -19, 0, 19, 38]) { rr(x - 6.5, -75, 13, 12, 3); fill(PIEDRA); }
+    for (const x of [-38, -19, 0, 19, 38]) {
+      rr(x - 6.5, -75, 13, 12, 3); fill(PIEDRA);
+      if (!TINTE) { rr(x - 4.5, -73.5, 9, 2.6, 1.3); luz('rgba(255,255,255,0.3)'); }
+    }
   }
+  if (parte === 'todo' || parte === 'banderas') banderin(34, -127, a.t || 0, eq.p, (a.fase || 0) + 1.7, 15);
 }
 
 function ballesta(a) {
@@ -850,10 +908,20 @@ export function torreRey(ctx, a, parte = 'todo') {
     rr(-55, -78, 110, 104, 10); fill(PIEDRA);
     ladrillos(-55, -78, 110, 104);
     rr(-55, -78, 14, 104, 7); luz('rgba(255,255,255,0.12)');
-    // portón
+    // arco de piedra y portón con herrajes
+    C.beginPath(); C.moveTo(-20, 26); C.lineTo(-20, 4); C.arc(0, 4, 20, Math.PI, TAU); C.lineTo(20, 26); C.closePath();
+    fill(PIEDRA_L, 2);
+    if (!TINTE) { for (let i = 0; i <= 6; i++) { const an = Math.PI + (i * Math.PI) / 6; C.beginPath(); C.moveTo(Math.cos(an) * 15, 4 + Math.sin(an) * 15); C.lineTo(Math.cos(an) * 20, 4 + Math.sin(an) * 20); trazo('rgba(60,50,80,0.35)', 1.3); } }
     C.beginPath(); C.moveTo(-15, 26); C.lineTo(-15, 4); C.arc(0, 4, 15, Math.PI, TAU); C.lineTo(15, 26); C.closePath();
     fill('#5b3b25');
-    if (!TINTE) { for (const x of [-8, 0, 8]) { C.beginPath(); C.moveTo(x, -9); C.lineTo(x, 26); trazo('rgba(0,0,0,0.3)', 1.6); } }
+    if (!TINTE) {
+      for (const x of [-8, 0, 8]) { C.beginPath(); C.moveTo(x, -9); C.lineTo(x, 26); trazo('rgba(0,0,0,0.3)', 1.6); }
+      C.beginPath(); C.moveTo(-6, -9); C.lineTo(-6, 26); trazo('rgba(255,255,255,0.1)', 2);
+      for (const y of [0, 15]) { rr(-14.5, y, 29, 3.4, 1.2); luz('#3a2a22'); for (const x of [-10, -3, 4, 11]) { circ(x, y + 1.7, 1.1); luz('#c9a24a'); } }
+      circ(6, 9, 2.2); luz('#c9a24a');
+    }
+    // soportes de las antorchas
+    for (const x of [-25, 25]) { rr(x - 2.5, -8, 5, 9, 1.5); fill('#4a3a30', 1.4); rr(x - 4, -11, 8, 4, 1.5); fill('#6d4a2c', 1.4); }
     estandarte(-44, -66, 22, 38, eq);
     estandarte(22, -66, 22, 38, eq);
     // corona dorada sobre el portón
@@ -874,9 +942,14 @@ export function torreRey(ctx, a, parte = 'todo') {
       rr(x - 12, -98, 24, 32, 6); fill(PIEDRA);
       poli([x - 15, -96, x, -124, x + 15, -96]); fill(eq.p);
       if (!TINTE) { poli([x - 9, -97, x, -118, x - 2, -97]); luz('rgba(255,255,255,0.22)'); }
-      rr(x - 1, -136, 2.4, 14, 1); fill('#6d4a2c', 1.2);
-      poli([x + 1.2, -136, x + 13, -132, x + 1.2, -127]); fill(eq.l, 1.4);
+      rr(x - 1, -138, 2.4, 16, 1); fill('#6d4a2c', 1.2);
+      circ(x + 0.2, -139, 2.2); fill(ORO, 1.1);
     }
+    if (!TINTE) for (const x of [-34, -12, 12, 34]) { rr(x - 5, -88.5, 10, 2.8, 1.4); luz('rgba(255,255,255,0.3)'); }
+  }
+  if (parte === 'todo' || parte === 'banderas') {
+    for (const lado of [-1, 1]) banderin(lado * 55 + 1.2, -137, a.t || 0, eq.l, lado + (a.fase || 0), 13);
+    for (const lado of [-1, 1]) antorcha(lado * 25, -11, a.t || 0, lado * 2 + (a.fase || 0));
   }
 }
 
@@ -955,11 +1028,99 @@ export function dibujarCofre(ctx, tipo, { abierto = 0, t = 0 } = {}) {
 
 // ------------------------------------------------------------------ retratos de cartas
 
+// Fondo de escenario según la rareza: cielo con rayos que giran, lucecitas y un pedestal
 const FONDOS = {
-  comun: ['#7fa6d8', '#3b5a92'],
-  especial: ['#ffbf63', '#c25e14'],
-  epica: ['#d793ff', '#6a2aa8'],
+  comun: { cielo: ['#c4e6ff', '#6ea6e6', '#2f4f88'], rayo: 'rgba(255,255,255,', piso: ['#2f7a35', '#5fae3e', '#93d468'], luz: '#eaf6ff', mancha: '#3f8f3a' },
+  especial: { cielo: ['#fff0b8', '#ffaa4a', '#b14f10'], rayo: 'rgba(255,248,215,', piso: ['#8a5020', '#c98a3a', '#f0c070'], luz: '#fff4c8', mancha: '#a8682e' },
+  epica: { cielo: ['#f6d6ff', '#b36bf0', '#3f1478'], rayo: 'rgba(255,232,255,', piso: ['#3a1f66', '#6a45b0', '#a988ee'], luz: '#ffe9ff', mancha: '#56339a' },
 };
+const LUCES = Array.from({ length: 14 }, (_, i) => { let r = (i * 2654435761) >>> 0; const f = () => ((r = (Math.imul(r, 1103515245) + 12345) >>> 0) / 4294967296); return [f(), f() * 0.75, 0.015 + f() * 0.04, f() * 6]; });
+
+export function fondoRetrato(ctx, w, h, rareza, hechizo, t = 0) {
+  const f = FONDOS[rareza] || FONDOS.comun;
+  const g = ctx.createRadialGradient(w / 2, h * 0.36, w * 0.04, w / 2, h * 0.5, h * 0.78);
+  g.addColorStop(0, f.cielo[0]); g.addColorStop(0.42, f.cielo[1]); g.addColorStop(1, f.cielo[2]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  // rayos de luz
+  ctx.save();
+  ctx.translate(w / 2, h * 0.42);
+  ctx.rotate(t * 0.12);
+  const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, h * 0.8);
+  gr.addColorStop(0, f.rayo + '0.26)'); gr.addColorStop(0.6, f.rayo + '0.09)'); gr.addColorStop(1, f.rayo + '0)');
+  ctx.fillStyle = gr;
+  ctx.beginPath();
+  for (let i = 0; i < 12; i++) { const an = (i * TAU) / 12; ctx.moveTo(0, 0); ctx.arc(0, 0, h, an - 0.1, an + 0.1); ctx.closePath(); }
+  ctx.fill();
+  ctx.restore();
+  // lucecitas (en las épicas, estrellitas)
+  for (const [x, y, r, fase] of LUCES) {
+    const k = 0.55 + 0.45 * Math.sin(t * 1.8 + fase * 3);
+    ctx.globalAlpha = (rareza === 'epica' ? 0.75 : 0.32) * k;
+    ctx.fillStyle = f.luz;
+    const px = x * w, py = y * h, rr = r * w * (rareza === 'epica' ? 0.8 : 1.4);
+    if (rareza === 'epica') {
+      ctx.beginPath();
+      ctx.moveTo(px, py - rr * 2); ctx.quadraticCurveTo(px, py, px + rr * 2, py); ctx.quadraticCurveTo(px, py, px, py + rr * 2);
+      ctx.quadraticCurveTo(px, py, px - rr * 2, py); ctx.quadraticCurveTo(px, py, px, py - rr * 2); ctx.fill();
+    } else { ctx.beginPath(); ctx.arc(px, py, rr, 0, TAU); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+  // resplandor detrás del personaje
+  const gb = ctx.createRadialGradient(w / 2, h * 0.52, 0, w / 2, h * 0.52, w * 0.48);
+  gb.addColorStop(0, f.rayo + '0.2)'); gb.addColorStop(1, f.rayo + '0)');
+  ctx.fillStyle = gb; ctx.fillRect(0, 0, w, h);
+  // pedestal (o círculo de luz para los hechizos)
+  const px = w / 2, py = h * 0.86, rx = w * 0.41, ry = h * 0.072;
+  if (!hechizo) {
+    ctx.fillStyle = 'rgba(10,5,30,0.3)';
+    ctx.beginPath(); ctx.ellipse(px, py + ry * 0.75, rx * 1.04, ry * 1.05, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = f.piso[0];
+    ctx.beginPath(); ctx.ellipse(px, py + ry * 0.38, rx, ry, 0, 0, TAU); ctx.fill();
+    ctx.fillRect(px - rx, py, rx * 2, ry * 0.38);
+    ctx.fillStyle = f.piso[1];
+    ctx.beginPath(); ctx.ellipse(px, py, rx, ry, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = f.mancha; ctx.globalAlpha = 0.5;
+    ctx.beginPath(); ctx.ellipse(px + rx * 0.3, py + ry * 0.15, rx * 0.45, ry * 0.45, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.65; ctx.fillStyle = f.piso[2];
+    ctx.beginPath(); ctx.ellipse(px - rx * 0.28, py - ry * 0.32, rx * 0.5, ry * 0.34, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    if (rareza === 'comun') {
+      ctx.strokeStyle = f.piso[0]; ctx.lineWidth = Math.max(1, w * 0.008); ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < 9; i++) {
+        const an = Math.PI * (0.12 + i * 0.095), bx = px + Math.cos(an) * rx * 0.98, by = py + Math.sin(an) * ry * 0.98;
+        ctx.moveTo(bx, by); ctx.lineTo(bx - w * 0.008, by - h * 0.022); ctx.moveTo(bx, by); ctx.lineTo(bx + w * 0.01, by - h * 0.018);
+      }
+      ctx.stroke();
+    } else if (rareza === 'epica') {
+      ctx.strokeStyle = 'rgba(230,200,255,0.75)'; ctx.lineWidth = Math.max(1, w * 0.01);
+      ctx.beginPath(); ctx.ellipse(px, py, rx * 0.82, ry * 0.72, 0, 0, TAU); ctx.stroke();
+    }
+  } else {
+    const gl = ctx.createRadialGradient(px, py, 0, px, py, rx);
+    gl.addColorStop(0, f.rayo + '0.55)'); gl.addColorStop(1, f.rayo + '0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.ellipse(px, py, rx, ry * 1.6, 0, 0, TAU); ctx.fill();
+    ctx.save();
+    ctx.translate(px, py); ctx.scale(1, ry / rx);
+    ctx.rotate(t * 0.6);
+    ctx.strokeStyle = f.rayo + '0.7)'; ctx.lineWidth = Math.max(1, w * 0.012);
+    ctx.setLineDash([w * 0.05, w * 0.035]);
+    ctx.beginPath(); ctx.arc(0, 0, rx * 0.8, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+
+// Viñeta y brillo de arriba, encima de todo
+export function terminarRetrato(ctx, w, h) {
+  const v = ctx.createRadialGradient(w / 2, h * 0.46, w * 0.3, w / 2, h * 0.5, h * 0.76);
+  v.addColorStop(0, 'rgba(10,5,30,0)'); v.addColorStop(1, 'rgba(10,5,30,0.42)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
+  const b = ctx.createLinearGradient(0, 0, 0, h * 0.32);
+  b.addColorStop(0, 'rgba(255,255,255,0.2)'); b.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = b; ctx.fillRect(0, 0, w, h * 0.32);
+}
 
 const GRUPOS = {
   honderos: [[-12, -4, 0.9], [11, 2, 1]],
@@ -975,42 +1136,131 @@ const ESCALA_RETRATO = {
 const PIE_RETRATO = { buho: -18, abejas: 0, torreta: -4, mole: 0, carpincho: 0, condor: -12, globo: 2 };
 const DX_RETRATO = { carpincho: -5, yaguarete: -4, granadero: -7, catapulta: -1 };
 const ICONO_HECHIZO = {};
+export const esHechizo = (id) => !!ICONO_HECHIZO[id];
+
+// Dibuja los personajes (o el ícono del hechizo) en una capa aparte y les da volumen con luz y sombra
+function capaPersonajes(capa, id, w, h, a, anim = null) {
+  const ctx = capa.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  C = ctx;
+  if (ICONO_HECHIZO[id]) {
+    const esc = (w / 160) * 2.9;
+    ctx.save(); ctx.translate(w / 2, h / 2);
+    if (anim) { ctx.translate(0, Math.sin(anim.t * 2.2) * h * 0.02); ctx.rotate(Math.sin(anim.t * 1.5) * 0.06); const k = 1 + Math.sin(anim.t * 3) * 0.025; ctx.scale(k, k); }
+    ctx.scale(esc, esc);
+    ICONO_HECHIZO[id]();
+    ctx.restore();
+  } else {
+    const lista = GRUPOS[id] || [[0, 0, 1]];
+    const k = (ESCALA_RETRATO[id] || 2.5) * (w / 160);
+    const dxBase = DX_RETRATO[id] || 0;
+    lista.forEach(([dx, dy, sc], i) => {
+      ctx.save();
+      ctx.translate(w / 2 + (dx + dxBase) * k, h * 0.86 + ((PIE_RETRATO[id] || 0) + dy) * k);
+      ctx.scale(k * sc, k * sc);
+      a.semilla = dx + dy;
+      if (anim) anim.cuerpo(ctx, i);
+      SPRITES[id](a);
+      ctx.restore();
+    });
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  const g = ctx.createLinearGradient(w * 0.3, h * 0.3, w * 0.72, h * 0.88);
+  g.addColorStop(0, 'rgba(255,246,220,0.16)'); g.addColorStop(0.4, 'rgba(255,246,220,0)');
+  g.addColorStop(0.58, 'rgba(25,10,45,0)'); g.addColorStop(1, 'rgba(25,10,45,0.34)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  // los pies, más oscuros (como si tocaran el piso)
+  const g2 = ctx.createLinearGradient(0, h * 0.74, 0, h * 0.88);
+  g2.addColorStop(0, 'rgba(25,10,45,0)'); g2.addColorStop(1, 'rgba(25,10,45,0.22)');
+  ctx.fillStyle = g2; ctx.fillRect(0, h * 0.74, w, h * 0.26);
+  ctx.restore();
+}
+
+function ponerCapa(ctx, capa, w) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(15,5,35,0.5)';
+  ctx.shadowBlur = w * 0.035;
+  ctx.shadowOffsetY = w * 0.018;
+  ctx.drawImage(capa, 0, 0);
+  ctx.restore();
+}
 
 export function retrato(id, rareza, w = 160, h = 200, equipo = 0) {
   const cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
   const ctx = cv.getContext('2d');
-  C = ctx;
-  const [c1, c2] = FONDOS[rareza] || FONDOS.comun;
-  const g = ctx.createRadialGradient(w / 2, h * 0.4, 8, w / 2, h * 0.5, h * 0.75);
-  g.addColorStop(0, c1); g.addColorStop(1, c2);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-  // rayos
-  ctx.save(); ctx.translate(w / 2, h * 0.45); ctx.globalAlpha = 0.13; ctx.fillStyle = '#fff';
-  for (let i = 0; i < 10; i++) { ctx.rotate(TAU / 10); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-10, -h); ctx.lineTo(10, -h); ctx.fill(); }
-  ctx.restore();
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.beginPath(); ctx.ellipse(w / 2, h * 0.86, w * 0.36, h * 0.07, 0, 0, TAU); ctx.fill();
-  const esc = (w / 160) * 2.9;
-  if (ICONO_HECHIZO[id]) {
-    ctx.save(); ctx.translate(w / 2, h / 2); ctx.scale(esc, esc);
-    ICONO_HECHIZO[id]();
-    ctx.restore();
-    return cv;
-  }
+  fondoRetrato(ctx, w, h, rareza, !!ICONO_HECHIZO[id], 0);
+  const capa = document.createElement('canvas');
+  capa.width = w; capa.height = h;
   const a = { eq: EQUIPOS[equipo], anda: 0, mov: false, alza: 0, golpe: 0, espalda: false, t: 0.4, semilla: 1, ang: -0.5 };
-  const lista = GRUPOS[id] || [[0, 0, 1]];
-  const k = (ESCALA_RETRATO[id] || 2.5) * (w / 160);
-  const dxBase = DX_RETRATO[id] || 0;
-  for (const [dx, dy, s] of lista) {
-    ctx.save();
-    ctx.translate(w / 2 + (dx + dxBase) * k, h * 0.86 + ((PIE_RETRATO[id] || 0) + dy) * k);
-    ctx.scale(k * s, k * s);
-    a.semilla = dx + dy;
-    SPRITES[id](a);
-    ctx.restore();
-  }
+  capaPersonajes(capa, id, w, h, a);
+  ponerCapa(ctx, capa, w);
+  terminarRetrato(ctx, w, h);
   return cv;
+}
+
+// Retrato animado para el detalle de la carta: la tropa respira, camina y ataca en un ciclo.
+// Devuelve una función para frenarlo. También se frena solo si el lienzo sale de la página o se oculta.
+export function animarRetrato(cv, id, rareza, equipo = 0) {
+  const w = cv.width, h = cv.height;
+  const ctx = cv.getContext('2d');
+  const capa = document.createElement('canvas');
+  capa.width = w; capa.height = h;
+  const hechizo = !!ICONO_HECHIZO[id];
+  const t0 = performance.now();
+  let vivo = true;
+  const CICLO = 4.2;
+  const a = { eq: EQUIPOS[equipo], anda: 0, mov: false, alza: 0, golpe: 0, espalda: false, t: 0, semilla: 1, ang: -0.5, cargando: false };
+  const paso = (ahora) => {
+    // se frena solo cuando el lienzo sale de la página o queda oculto (modal cerrado)
+    if (!vivo || !cv.isConnected || cv.offsetParent === null) return;
+    requestAnimationFrame(paso);
+    const t = (ahora - t0) / 1000;
+    const c = t % CICLO;
+    a.t = t;
+    a.mov = c > 1.2 && c < 2.4;
+    a.anda = t * 9;
+    a.alza = 0; a.golpe = 0;
+    // ataque: carga y golpe, dos veces
+    for (const ini of [2.6, 3.4]) {
+      const d = c - ini;
+      if (d >= 0 && d < 0.45) a.alza = d / 0.45;
+      else if (d >= 0.45 && d < 0.75) a.golpe = 1 - (d - 0.45) / 0.3;
+    }
+    a.ang = -0.5 + Math.sin(t * 0.9) * 0.6;
+    a.cargando = id === 'granadero' && a.mov;
+    const anim = {
+      t,
+      cuerpo(cx, i) {
+        if (a.mov) {
+          const p = Math.cos(a.anda * 2 + i);
+          cx.scale(1 - p * 0.03, 1 + p * 0.035);
+          cx.rotate(0.05);
+        } else {
+          const r = Math.sin(t * 2.4 + i);
+          cx.scale(1 - r * 0.014, 1 + r * 0.02);
+        }
+        cx.rotate(-0.1 * a.alza + 0.15 * a.golpe);
+        cx.translate(a.golpe * 3.5 - a.alza * 1.4, 0);
+      },
+    };
+    fondoRetrato(ctx, w, h, rareza, hechizo, t);
+    capaPersonajes(capa, id, w, h, a, anim);
+    ponerCapa(ctx, capa, w);
+    // estela del golpe
+    if (!hechizo && a.golpe > 0.3) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(255,255,255,${(a.golpe - 0.3) * 1.2})`;
+      ctx.lineWidth = w * 0.025; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(w * 0.55, h * 0.58, w * 0.3, -1.2, 0.7 - (1 - a.golpe) * 0.8); ctx.stroke();
+      ctx.restore();
+    }
+    terminarRetrato(ctx, w, h);
+  };
+  requestAnimationFrame(paso);
+  return () => { vivo = false; };
 }
 
 function iconoMeteorito() {
