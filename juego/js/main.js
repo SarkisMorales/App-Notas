@@ -1086,6 +1086,7 @@ function intentar(slot, cx, cy) {
   }
   if (r === 'elixir') { toast('¡Te falta elixir!'); sonido.play('error'); }
   else if (r === 'zona') { toast('No podés tirarla ahí'); sonido.play('error'); }
+  else if (r === 'lleno') { toast('Ya tenés demasiadas tropas en el campo'); sonido.play('error'); }
   return false;
 }
 
@@ -1451,6 +1452,7 @@ function mensajeRed(m) {
         vista.respuesta(m);
         if (m.res === 'elixir') { toast('¡Te falta elixir!'); sonido.play('error'); }
         else if (m.res === 'zona') { toast('No podés tirarla ahí'); sonido.play('error'); }
+        else if (m.res === 'lleno') { toast('Ya tenés demasiadas tropas en el campo'); sonido.play('error'); }
       }
       break;
     case 'j':
@@ -1715,7 +1717,7 @@ function ajustes() {
       <li>Al terminar el tiempo gana el que tiene más coronas. Si hay empate, <b>muerte súbita</b>.</li>
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo.</li>
     </ul>
-    <div class="ajuste-version">Fortines v1.7</div>
+    <div class="ajuste-version">Fortines v1.7.1</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
   caja.querySelector('#swMusica').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternarMusica()); sonido.play('boton'); };

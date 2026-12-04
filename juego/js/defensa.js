@@ -16,6 +16,7 @@ export const PAUSA = 9; // respiro entre oleadas
 const PLAZO_EXTRA = 55; // si una oleada se estira mucho, la siguiente sale igual
 const CURA_CADA = 5; // cada 5 oleadas las torres se curan un poco
 const CURA = 0.35;
+const TOPE_TROPAS = 30; // tropas propias vivas por jugador
 const PERSIGUE_DESDE = 8.5; // las tropas propias no van a buscar enemigos que recién salen del portal
 
 // Enemigos posibles y desde qué oleada aparecen
@@ -84,6 +85,21 @@ export class Defensa extends Batalla {
   }
 
   chequearTiempo() { /* sin reloj: se juega hasta que cae el rey */ }
+
+  // Tope de tropas propias en el campo por jugador: acá no hay torres rivales donde se gasten,
+  // así que sin tope se juntan cientos y el teléfono se pone lento.
+  jugar(team, slot, x, y, quien = team) {
+    const id = this.jug[quien]?.mano[slot];
+    const c = id && CARTAS[id];
+    if (c && this.fase !== 'fin' && (c.tipo === 'tropa' || c.stats.invoca) && this.tropasDe(quien) >= TOPE_TROPAS) return 'lleno';
+    return super.jugar(team, slot, x, y, quien);
+  }
+
+  tropasDe(quien) {
+    let n = 0;
+    for (const e of this.ents) if (e.viva && e.team === 0 && e.clase === 'tropa' && (e.quien ?? 0) === quien) n++;
+    return n;
+  }
 
   // Las tropas que solo van a edificios igual sirven para defender: le pegan a todo lo de tierra
   puedeAtacar(u, e) {
