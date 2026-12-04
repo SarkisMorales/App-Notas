@@ -465,20 +465,37 @@ function detalleCarta(id) {
   const sg = (k) => (s2 ? s2[k] : undefined);
   const rar = RAREZAS[c.rareza];
   let filas = '';
+  const pct = (k) => `${Math.round(k * 100)}%`;
+  const seg = (x) => `${x} s`;
   if (c.tipo === 'hechizo') {
-    if (id === 'chispas') {
-      filas += filaStat('Daño por oleada', s.dano, sg('dano'));
-      filas += filaStat('Oleadas', s.pulsos);
+    if (s.pulsos) {
+      filas += filaStat('Daño por golpe', s.dano, sg('dano'));
+      filas += filaStat('Golpes', s.pulsos);
       filas += filaStat('Daño total', s.dano * s.pulsos, s2 ? s2.dano * s2.pulsos : undefined);
     } else if (s.dano) filas += filaStat('Daño', s.dano, sg('dano'));
+    if (s.factorEdificio) filas += filaStat('A los edificios', `x${s.factorEdificio}`);
     if (s.empuje) filas += filaStat('Empuje', `${s.empuje} casillas`);
-    if (s.aturde) filas += filaStat('Aturde', `${s.aturde} s`);
-    if (s.congela) filas += filaStat('Congela', `${s.congela} s`);
-    if (s.factor) filas += filaStat('Más rápido', `+${Math.round((s.factor - 1) * 100)}% · ${s.dur} s`);
-    if (s.dano) filas += filaStat('Daño a torres', `${Math.round(FACTOR_TORRE * 100)}%`);
+    if (s.aturde) filas += filaStat('Aturde', seg(s.aturde));
+    if (s.congela) filas += filaStat('Congela', seg(s.congela));
+    if (s.lento) filas += filaStat('Frena', `${pct(1 - s.lento.factor)} · ${seg(s.lento.dur)}`);
+    if (s.atrae) filas += filaStat('Arrastra', `al centro durante ${seg(s.dur)}`);
+    if (s.factor) filas += filaStat('Más rápido', `+${pct(s.factor - 1)} · ${s.dur} s`);
+    if (s.cura) filas += filaStat('Cura', s.cura, sg('cura'));
+    if (s.escudo) filas += filaStat('Escudo', s.escudo, sg('escudo'));
+    if (id === 'espejismo') filas += filaStat('Copias', 'Con 1 de vida');
+    if (s.invoca) {
+      const h = statsCarta(s.invoca.carta, nivel);
+      filas += filaStat('Invoca', `${s.invoca.cant} ${CARTAS[s.invoca.carta].plural || CARTAS[s.invoca.carta].nombre.toLowerCase()}${s.dur ? ` en ${seg(s.dur)}` : ''}`);
+      filas += filaStat('Vida de cada uno', h.hp);
+      filas += filaStat('Daño de cada uno', h.dano);
+      if (h.alAparecer) filas += filaStat('Golpe al caer', h.alAparecer.dano);
+    }
+    if (s.dano) filas += filaStat('Daño a torres', pct(s.factorTorre ?? FACTOR_TORRE));
     if (s.recorrido) filas += filaStat('Recorrido', `${s.recorrido} casillas`);
     else filas += filaStat('Radio', `${s.area} casillas`);
-    filas += filaStat('Objetivos', id === 'fardo' ? 'Tierra' : id === 'mate' ? 'Tus tropas' : 'Aire y tierra');
+    const amigas = ['mate', 'yuyos', 'poncho', 'espejismo'].includes(id);
+    filas += filaStat('Objetivos', amigas ? 'Tus tropas' : id === 'fardo' || s.objetivos === 'tierra' || s.invoca ? 'Tierra' : 'Aire y tierra');
+    if (c.mixta) filas += filaStat('Se tira', 'En cualquier lado');
   } else if (s.genera) {
     const h = statsCarta(s.genera.carta, nivel);
     filas += filaStat('Vida', s.hp, sg('hp'));
@@ -487,22 +504,52 @@ function detalleCarta(id) {
     filas += filaStat('Daño de cada una', h.dano);
     filas += filaStat('Dura', `${s.vida} s`);
     filas += filaStat('Despliegue', `${s.despliegue ?? 1} s`);
-  } else {
+  } else if (s.elixir) {
+    filas += filaStat('Vida', s.hp, sg('hp'));
+    filas += filaStat('Da elixir', `${s.elixir.cant} cada ${seg(s.elixir.cada)}`);
+    filas += filaStat('En total', `${Math.floor(s.vida / s.elixir.cada) * s.elixir.cant} de elixir`);
+    filas += filaStat('Dura', `${s.vida} s`);
+    filas += filaStat('Despliegue', `${s.despliegue ?? 1} s`);
+  } else if (s.trampa) {
     filas += filaStat('Vida', s.hp, sg('hp'));
     filas += filaStat('Daño', s.dano, sg('dano'));
-    filas += filaStat('Daño por segundo', Math.round(s.dano / s.cadencia), s2 ? Math.round(s2.dano / s2.cadencia) : undefined);
-    filas += filaStat('Vel. de ataque', `${s.cadencia} s`);
+    filas += filaStat('Aturde', seg(s.trampa.aturde));
+    filas += filaStat('Radio', `${s.trampa.area} casillas`);
+    filas += filaStat('Objetivos', 'Tierra');
+    filas += filaStat('Se pone', 'En cualquier lado');
+    filas += filaStat('Dura', `${s.vida} s`);
+  } else {
+    filas += filaStat('Vida', s.hp, sg('hp'));
+    if (s.kamikaze) {
+      filas += filaStat('Explosión', s.dano, sg('dano'));
+      filas += filaStat('Explota', 'Contra el primer edificio');
+      filas += filaStat('Radio', `${s.kamikaze.area} casillas`);
+    } else {
+      filas += filaStat('Daño', s.dano, sg('dano'));
+      filas += filaStat('Daño por segundo', Math.round(s.dano / s.cadencia), s2 ? Math.round(s2.dano / s2.cadencia) : undefined);
+      filas += filaStat('Vel. de ataque', `${s.cadencia} s`);
+    }
     filas += filaStat('Objetivos', TEXTO_OBJETIVOS[s.objetivos]);
-    filas += filaStat('Alcance', s.alcance < 1.5 ? 'Cuerpo a cuerpo' : s.alcanceMin ? `${s.alcanceMin} a ${s.alcance} casillas` : `${s.alcance} casillas`);
+    if (!s.kamikaze) filas += filaStat('Alcance', s.quemaAlrededor ? 'A su alrededor' : s.alcance < 1.5 ? 'Cuerpo a cuerpo' : s.alcanceMin ? `${s.alcanceMin} a ${s.alcance} casillas` : `${s.alcance} casillas`);
     if (s.embestida) filas += filaStat('Al galope', `Daño x${s.embestida.mult}`);
     if (c.tipo === 'tropa') filas += filaStat('Velocidad', textoVel(s.vel));
     if (c.cantidad) filas += filaStat('Cantidad', `x${c.cantidad}`);
-    if (s.area) filas += filaStat('Daño en área', `${s.area} casillas`);
-    if (s.lento) filas += filaStat('Ralentiza', `${Math.round((1 - s.lento.factor) * 100)}% · ${s.lento.dur} s`);
+    if (s.area && !s.quemaAlrededor) filas += filaStat('Daño en área', `${s.area} casillas`);
+    if (s.lento) filas += filaStat('Ralentiza', `${pct(1 - s.lento.factor)} · ${s.lento.dur} s`);
+    if (s.aturde) filas += filaStat('Aturde', `${seg(s.aturde)} por golpe`);
+    if (s.veneno) filas += filaStat('Veneno', `${s.veneno.dps} por segundo · ${seg(s.veneno.dur)}`, s2 ? `${s2.veneno.dps} por segundo · ${seg(s2.veneno.dur)}` : undefined);
+    if (s.cadena) filas += filaStat('Rayo en cadena', `Salta a ${s.cadena.n} enemigos más`);
+    if (s.aura) filas += filaStat('Apura a los suyos', `+${pct(s.aura.factor - 1)} · radio ${s.aura.area}`);
+    if (s.cura) filas += filaStat('Cura', `${s.cura.cant} por segundo`, s2 ? `${s2.cura.cant} por segundo` : undefined);
+    if (s.furia) filas += filaStat('Furia', `Con menos de ${pct(s.furia.umbral)} de vida: x${s.furia.factor}`);
+    if (s.alAparecer) filas += filaStat('Golpe al caer', s.alAparecer.dano, s2 ? s2.alAparecer.dano : undefined);
+    if (s.factorTorre !== undefined && s.factorTorre < 1) filas += filaStat('Daño a torres', pct(s.factorTorre));
+    if (s.muerteCrea) filas += filaStat('Al caer', `Salen ${s.muerteCrea.cant} ${CARTAS[s.muerteCrea.carta].plural}`);
     if (s.vida) filas += filaStat('Dura', `${s.vida} s`);
     if (s.dmgMuerte) filas += filaStat('Daño al caer', s.dmgMuerte.dano, s2 ? s2.dmgMuerte.dano : undefined);
     if (s.aereo) filas += filaStat('Tipo', 'Vuela');
     if (s.cruzaRio) filas += filaStat('Especial', 'Cruza el río nadando');
+    if (c.dondeSea) filas += filaStat('Se tira', 'En cualquier lado');
     filas += filaStat('Despliegue', `${s.despliegue ?? 1} s`);
   }
   let pie = '';
@@ -522,7 +569,7 @@ function detalleCarta(id) {
   }
   const { caja, cerrar } = modal(`
     <div class="det-cab"><div class="carta r-${c.rareza}"><img class="arte" src="${imgCarta(id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div>
-      <div class="det-info"><div class="det-nombre">${c.nombre}</div><div class="det-rareza" style="color:${rar.color}">${rar.nombre} · ${c.tipo === 'hechizo' ? 'Hechizo' : c.tipo === 'edificio' ? 'Edificio' : 'Tropa'}</div><div class="det-nivel">${pie}</div></div></div>
+      <div class="det-info"><div class="det-nombre">${c.nombre}</div><div class="det-rareza" style="color:${rar.color}">${rar.nombre} · ${c.mixta ? 'Mixta' : c.tipo === 'hechizo' ? 'Hechizo' : c.tipo === 'edificio' ? 'Edificio' : 'Tropa'}</div><div class="det-nivel">${pie}</div></div></div>
     <p class="det-desc">${c.desc}</p>
     <div class="tabla-stats">${filas}</div>
     <div class="botonera">${botones}</div>`);
@@ -1668,7 +1715,7 @@ function ajustes() {
       <li>Al terminar el tiempo gana el que tiene más coronas. Si hay empate, <b>muerte súbita</b>.</li>
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo.</li>
     </ul>
-    <div class="ajuste-version">Fortines v1.6</div>
+    <div class="ajuste-version">Fortines v1.7</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
   caja.querySelector('#swMusica').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternarMusica()); sonido.play('boton'); };
@@ -1776,7 +1823,7 @@ async function iniciar() {
   else if (q.has('defensa')) { mostrar('lobby'); empezarDefensaSolo(); }
   else if (q.has('lobby')) { mostrar('lobby'); irPagina(q.get('lobby') || 'pagBatalla'); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; } };
+  window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, detalleCarta };
 }
 
 iniciar();

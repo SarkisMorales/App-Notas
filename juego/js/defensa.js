@@ -36,8 +36,16 @@ const ENEMIGOS = [
   { id: 'hechicera', desde: 8 },
   { id: 'globo', desde: 9, max: 2 },
   { id: 'mole', desde: 11, max: 1 },
+  { id: 'nandu', desde: 2 },
+  { id: 'murcielagos', desde: 3 },
+  { id: 'yacare', desde: 5 },
+  { id: 'llama', desde: 6 },
+  { id: 'lobizon', desde: 8 },
+  { id: 'luzMala', desde: 9 },
+  { id: 'trochita', desde: 10, max: 1 },
+  { id: 'gliptodonte', desde: 12, max: 1 },
 ];
-const JEFES = ['mole', 'globo', 'granadero', 'carpincho', 'yaguarete'];
+const JEFES = ['mole', 'globo', 'granadero', 'carpincho', 'yaguarete', 'lobizon', 'gliptodonte'];
 
 export function nivelEnemigo(n) {
   return Math.min(MAX_NIVEL, 1 + Math.floor((n - 1) / 2));
