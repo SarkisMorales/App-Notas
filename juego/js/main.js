@@ -2,7 +2,7 @@
 
 import { W, H, MEDIO, DUR_NORMAL, FACTOR_TORRE } from './config.js';
 import { Sala, normalizarCodigo, textoError, VERSION_RED } from './red.js';
-import { Vista, foto, espejarEvento, nivelesAmistosos, mazoValido, PASOS_POR_FOTO, NIVEL_AMISTOSO } from './online.js';
+import { Vista, foto, fotoBinaria, leerFoto, espejarEvento, nivelesAmistosos, mazoValido, PASOS_POR_FOTO, NIVEL_AMISTOSO } from './online.js';
 import { CARTAS, RAREZAS, IDS, statsCarta, TEXTO_OBJETIVOS, textoVel, MAX_NIVEL } from './cartas.js';
 import { Batalla } from './motor.js';
 import { IA } from './ia.js';
@@ -42,6 +42,10 @@ let iaDemo = null; // con ?demo la computadora juega por vos (para probar)
 let modo = 'ia'; // ia | anfitrion (corre la batalla) | invitado (la ve y manda jugadas)
 let sala = null, amigo = null, vista = null;
 let fotoK = 0, pasosRed = 0, salidaEventos = [], jugadaN = 0;
+let caidaDesde = 0; // cuándo se cortó la conexión en plena batalla (0: conectados)
+let esperandoRed = false; // anfitrión: la batalla queda frenada mientras no llegan noticias del amigo
+let textoLag = ''; // cartel de conexión que se está mostrando
+const ESPERA_VUELTA = 30; // segundos para recuperar la conexión antes de dar la partida por cortada
 let revancha = { yo: false, otro: false };
 let defensa = false; // la batalla en curso es del modo Defensa
 let tipoSala = 'duelo'; // lo que se juega en la sala que creé: duelo | defensa
@@ -717,6 +721,7 @@ function empezarBatalla(cfg = null) {
   if (!cfg || cfg.solo) modo = 'ia';
   defensa = !!(cfg && cfg.modo === 'defensa');
   soloDesde = false;
+  caidaDesde = 0; esperandoRed = false; textoLag = '';
   paletaBatalla = cfg ? cfg.paleta : arenaActual().paleta;
   vista = null; rivalIA = null; iaDemo = null;
   if (modo === 'invitado') {
@@ -925,13 +930,17 @@ function bucle(ahora, id) {
     const k = vista.actualizar(ahora);
     procesarEventos();
     R.tick(dt);
-    R.dibujar(B, k, { preview });
+    R.dibujar(B, k, { preview, fantasmas: vista.fantasmas() });
     hud();
     vigilarConexion();
     if (finEn && ahora >= finEn) { finEn = 0; mostrarResultado(); }
     return;
   }
-  if (!pausado) {
+  if (modo === 'anfitrion' && esperandoRed) {
+    // batalla frenada esperando al amigo: se le sigue mandando la foto para que vea que está en pausa
+    acumulado = 0;
+    if (++pasosRed % 8 === 0) enviarFoto();
+  } else if (!pausado) {
     acumulado += dt;
     let n = 0;
     while (acumulado >= PASO && n < 5) {
@@ -1077,6 +1086,7 @@ function intentar(slot, cx, cy) {
   const [ax, ay] = R.aArena(cx, cy);
   const [x, y] = B.ajustarCasilla(ax, ay);
   if (modo === 'invitado') return intentarInvitado(slot, x, y);
+  if (modo === 'anfitrion' && esperandoRed) { toast('Esperá: se está recuperando la conexión'); sonido.play('error'); return false; }
   const r = B.jugar(0, slot, x, y);
   if (r === 'ok') {
     elegida = null;
@@ -1329,6 +1339,8 @@ function nuevaSala() {
     if (espera) espera.textContent = '¡Tu amigo entró! Preparando la batalla…';
   };
   s.alMensaje = (m) => { if (sala === s) mensajeRed(m); };
+  s.alFoto = (buf) => { if (sala === s) fotoRed(buf); };
+  s.alVolver = () => { if (sala === s) volvioAmigo(); };
   s.alCortar = () => { if (sala === s) seCorto(); };
   s.alError = (e) => { if (sala === s) errorSala(e); };
   return s;
@@ -1444,8 +1456,8 @@ function mensajeRed(m) {
     case 'inicio':
       if (!sala.anfitrion && amigo && Array.isArray(m.mazos) && m.mazos.every(mazoValido)) prepararVS(m);
       break;
-    case 's':
-      if (modo === 'invitado' && vista && pantalla === 'batalla') vista.recibir(m, performance.now());
+    case 'ev':
+      if (modo === 'invitado' && vista && pantalla === 'batalla') vista.recibirEventos(m.tt, m.ev);
       break;
     case 'r':
       if (modo === 'invitado' && vista) {
@@ -1473,7 +1485,7 @@ function mensajeRed(m) {
       if (pantalla === 'batalla') mostrarGlobo(1, m.i);
       break;
     case 'chau':
-      seCorto();
+      seCorto(true);
       break;
     case 'llena':
       errorSala({ type: 'llena' });
@@ -1515,8 +1527,27 @@ function prepararVS(cfg) {
 function enviarFoto() {
   if (!sala) return;
   fotoK++;
-  sala.enviar(foto(B, fotoK, salidaEventos, !defensa));
-  salidaEventos = [];
+  const f = foto(B, fotoK, [], !defensa);
+  // los eventos van por el canal seguro (no se pueden perder); la foto, por el rápido
+  if (salidaEventos.length) { sala.enviar({ t: 'ev', tt: f.tt, ev: salidaEventos }); salidaEventos = []; }
+  sala.enviarFoto(fotoBinaria(f, esperandoRed));
+}
+
+// foto de la batalla que manda el anfitrión
+function fotoRed(buf) {
+  if (modo !== 'invitado' || !vista || pantalla !== 'batalla') return;
+  let f = null;
+  try { f = leerFoto(buf); } catch (e) { return; } // paquete roto: la próxima foto trae todo
+  if (f) vista.recibir(f, performance.now());
+}
+
+// se recuperó la conexión después de un corte
+function volvioAmigo() {
+  const estaba = caidaDesde;
+  caidaDesde = 0;
+  if (pantalla !== 'batalla' || !B || B.fase === 'fin') return;
+  if (vista) vista.olvidarJugadas();
+  if (estaba) { toast('¡Volvió la conexión!'); sonido.play('boton'); }
 }
 
 // jugada que manda el invitado (viene con la arena dada vuelta)
@@ -1533,13 +1564,14 @@ function jugadaAmigo(m) {
 
 function intentarInvitado(slot, x, y) {
   if (B.fase === 'fin' || vista.slotsPendientes.has(slot) || !vista.ultima) return false;
+  if (!sala || !sala.conectada || vista.pausa) { toast('Esperá: se está recuperando la conexión'); sonido.play('error'); return false; }
   const id = B.jug[0].mano[slot];
   const c = CARTAS[id];
   if (!c) return false;
   if (B.jug[0].elixir < c.costo) { toast('¡Te falta elixir!'); sonido.play('error'); return false; }
   if (!B.zonaValida(0, id, x, y)) { toast('No podés tirarla ahí'); sonido.play('error'); return false; }
   jugadaN++;
-  vista.anotarJugada(jugadaN, slot, c.costo);
+  vista.anotarJugada(jugadaN, slot, c.costo, id, x, y);
   sala.enviar({ t: 'j', n: jugadaN, s: slot, c: id, x, y });
   R.fx.anillo(x, y, c.tipo === 'hechizo' ? c.stats.area : 1, 'rgba(150,200,255,', 0.35, 0.1);
   elegida = null;
@@ -1557,11 +1589,32 @@ function hudRed() {
   $('senalTxt').textContent = sil > 2.5 ? '…' : p ? `${p} ms` : '';
 }
 
+// Si se corta la señal: el anfitrión frena la batalla (nadie pierde por un corte) y el invitado
+// se vuelve a conectar solo. Si en ESPERA_VUELTA segundos no vuelve, se da por cortada.
 function vigilarConexion() {
-  if (modo === 'ia' || !B || B.fase === 'fin' || pantalla !== 'batalla') return;
-  const sil = sala ? sala.silencio : Infinity;
-  $('lag').classList.toggle('oculto', sil < 2.5);
-  if (sil > 12) cortarPartida();
+  if (modo === 'ia' || !B || B.fase === 'fin' || pantalla !== 'batalla') {
+    esperandoRed = false;
+    if (textoLag) { textoLag = ''; $('lag').classList.add('oculto'); }
+    return;
+  }
+  const ahora = performance.now();
+  // abierta pero muda hace rato (cambio de wifi a datos, app en segundo plano): reconectar de cero
+  if (sala && sala.conectada && sala.silencio > 6) sala.cortarPorSilencio();
+  const caida = !sala || !sala.conectada;
+  if (caida && !caidaDesde) caidaDesde = ahora;
+  const sil = caida ? Infinity : sala.silencio;
+  const pausaOtro = modo === 'invitado' && vista && vista.pausa;
+  esperandoRed = modo === 'anfitrion' && (caida || sil > 2);
+  const mal = caida || sil > 2 || pausaOtro;
+  const nombre = amigo ? esc(amigo.nombre) : 'tu amigo';
+  const quedan = Math.max(0, Math.ceil(ESPERA_VUELTA - (ahora - caidaDesde) / 1000));
+  const txt = !mal ? '' : caida ? `Se cortó la conexión. Reconectando… ${quedan}` : `Esperando a ${nombre}…`;
+  if (txt !== textoLag) {
+    textoLag = txt;
+    $('lag').classList.toggle('oculto', !txt);
+    if (txt) $('lag').innerHTML = `<span class="ruedita"></span> ${txt}`;
+  }
+  if (caida && ahora - caidaDesde > ESPERA_VUELTA * 1000) cortarPartida();
 }
 
 // se perdió el amigo en plena batalla: gana el que queda
@@ -1576,8 +1629,14 @@ function cortarPartida() {
   }
 }
 
-function seCorto() {
-  if (pantalla === 'batalla' && modo !== 'ia' && B && B.fase !== 'fin') { cortarPartida(); return; }
+// definitivo: el amigo se fue a propósito (si no, en plena batalla se intenta recuperar la conexión)
+function seCorto(definitivo = false) {
+  if (pantalla === 'batalla' && modo !== 'ia' && B && B.fase !== 'fin') {
+    if (definitivo || !sala) { cortarPartida(); return; }
+    if (!caidaDesde) caidaDesde = performance.now();
+    if (!sala.anfitrion) sala.reconectar();
+    return;
+  }
   cerrarSala();
   if (pantalla === 'resultado' && (modo !== 'ia' || defensa)) { pintarRevancha(); return; }
   if (pantalla === 'buscando') {
@@ -1717,7 +1776,7 @@ function ajustes() {
       <li>Al terminar el tiempo gana el que tiene más coronas. Si hay empate, <b>muerte súbita</b>.</li>
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo.</li>
     </ul>
-    <div class="ajuste-version">Fortines v1.7.1</div>
+    <div class="ajuste-version">Fortines v1.8</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
   caja.querySelector('#swMusica').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternarMusica()); sonido.play('boton'); };
