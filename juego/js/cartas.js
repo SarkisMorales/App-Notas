@@ -25,7 +25,7 @@ export const CARTAS = {
     offsets: [[-0.65, 0], [0.65, 0]],
     desc: 'Dos tiradores con honda. Le pegan a lo que vuela y a lo que camina, desde lejos.',
     rol: ['apoyo', 'antiaereo', 'distancia'],
-    stats: { hp: 285, dano: 88, cadencia: 1.0, carga: 0.4, alcance: 5.0, vel: 1.0, vision: 5.5, objetivos: 'ambos', radio: 0.35, masa: 3, despliegue: 1, proyectil: { vel: 10, visual: 'piedra' } },
+    stats: { hp: 265, dano: 78, cadencia: 1.0, carga: 0.4, alcance: 5.0, vel: 1.0, vision: 5.5, objetivos: 'ambos', radio: 0.35, masa: 3, despliegue: 1, proyectil: { vel: 10, visual: 'piedra' } },
   },
   ratas: {
     nombre: 'Ratas ninja', costo: 2, rareza: 'comun', tipo: 'tropa', arena: 0, cantidad: 3,
@@ -76,19 +76,19 @@ export const CARTAS = {
     nombre: 'Búho de fuego', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 1,
     desc: 'Vuela y escupe bolas de fuego que queman en área. Gran defensa contra grupos.',
     rol: ['area', 'antiaereo', 'aereo', 'apoyo'],
-    stats: { hp: 980, dano: 118, cadencia: 1.6, carga: 0.5, alcance: 3.5, vel: 1.5, vision: 5.5, objetivos: 'ambos', area: 1.1, aereo: true, radio: 0.55, masa: 5, despliegue: 1, proyectil: { vel: 8, visual: 'fuego' } },
+    stats: { hp: 920, dano: 108, cadencia: 1.6, carga: 0.5, alcance: 3.5, vel: 1.5, vision: 5.5, objetivos: 'ambos', area: 1.1, aereo: true, radio: 0.55, masa: 5, despliegue: 1, proyectil: { vel: 8, visual: 'fuego' } },
   },
   hechicera: {
     nombre: 'Hechicera de hielo', costo: 5, rareza: 'epica', tipo: 'tropa', arena: 2,
     desc: 'Lanza cristales de hielo que dañan en área y ralentizan a todos los que toca.',
     rol: ['area', 'antiaereo', 'apoyo', 'distancia'],
-    stats: { hp: 580, dano: 150, cadencia: 1.6, carga: 0.5, alcance: 5.5, vel: 1.0, vision: 5.5, objetivos: 'ambos', area: 1.4, lento: { factor: 0.7, dur: 2.0 }, radio: 0.4, masa: 4, despliegue: 1, proyectil: { vel: 9, visual: 'hielo' } },
+    stats: { hp: 560, dano: 142, cadencia: 1.6, carga: 0.5, alcance: 5.5, vel: 1.0, vision: 5.5, objetivos: 'ambos', area: 1.4, lento: { factor: 0.7, dur: 2.0 }, radio: 0.4, masa: 4, despliegue: 1, proyectil: { vel: 9, visual: 'hielo' } },
   },
   mole: {
     nombre: 'Mole de roca', costo: 6, rareza: 'epica', tipo: 'tropa', arena: 2,
     desc: 'Un gigante de piedra lento y casi indestructible. Solo va a los edificios y al caer revienta en pedazos.',
     rol: ['tanque', 'ataque'],
-    stats: { hp: 4000, dano: 210, cadencia: 1.5, carga: 0.6, alcance: 0.75, vel: 0.75, vision: 7, objetivos: 'edificios', radio: 0.85, masa: 20, despliegue: 3, dmgMuerte: { dano: 220, area: 2.2 } },
+    stats: { hp: 3750, dano: 200, cadencia: 1.5, carga: 0.6, alcance: 0.75, vel: 0.75, vision: 7, objetivos: 'edificios', radio: 0.85, masa: 20, despliegue: 3, dmgMuerte: { dano: 220, area: 2.2 } },
   },
 
   // ---------------------------------------------------------------- cartas nuevas (v1.3)
@@ -221,15 +221,15 @@ export const CARTAS = {
   },
   yuyos: {
     nombre: 'Yuyos curativos', costo: 2, rareza: 'comun', tipo: 'hechizo', arena: 0,
-    desc: 'Un té de yuyos del monte para tus tropas y edificios: les devuelve vida al instante.',
+    desc: 'Un té de yuyos del monte para tus tropas: les devuelve vida al instante.',
     rol: ['hechizo', 'apoyo'],
-    stats: { cura: 520, area: 3.2 },
+    stats: { cura: 600, area: 3.2 },
   },
   cepo: {
     nombre: 'Cepo', costo: 2, rareza: 'comun', tipo: 'edificio', arena: 0, mixta: true, dondeSea: true,
     desc: 'Mixta: una trampa que se pone en cualquier lado. Cuando pasa una tropa enemiga de tierra, se cierra, la aturde y lastima a las de alrededor.',
     rol: ['trampa', 'defensa'],
-    stats: { hp: 300, dano: 280, cadencia: 1, carga: 0, alcance: 0, objetivos: 'tierra', radio: 0.55, masa: 99, vida: 40, despliegue: 1, trampa: { area: 1.7, aturde: 1.5, dispara: 0.9 } },
+    stats: { hp: 300, dano: 330, cadencia: 1, carga: 0, alcance: 0, objetivos: 'tierra', radio: 0.55, masa: 99, vida: 40, despliegue: 1, trampa: { area: 1.8, aturde: 1.5, dispara: 0.9 } },
   },
   boleador: {
     nombre: 'Boleador', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0,
@@ -302,7 +302,7 @@ export const CARTAS = {
     nombre: 'Fogón', costo: 4, rareza: 'especial', tipo: 'edificio', arena: 1,
     desc: 'Un fogón criollo que quema todo lo que camina a su alrededor. Dura 35 segundos.',
     rol: ['edificio', 'defensa', 'area'],
-    stats: { hp: 1100, dano: 90, cadencia: 1.0, carga: 0.2, alcance: 2.2, objetivos: 'tierra', radio: 0.9, masa: 99, vida: 35, despliegue: 1, quemaAlrededor: true, area: 2.2 },
+    stats: { hp: 1250, dano: 112, cadencia: 1.0, carga: 0.2, alcance: 2.2, objetivos: 'tierra', radio: 0.9, masa: 99, vida: 35, despliegue: 1, quemaAlrededor: true, area: 2.2 },
   },
   jejenes: {
     nombre: 'Nube de jejenes', costo: 4, rareza: 'especial', tipo: 'hechizo', arena: 1,
@@ -333,7 +333,7 @@ export const CARTAS = {
     nombre: 'Gliptodonte', costo: 7, rareza: 'epica', tipo: 'tropa', arena: 2,
     desc: 'Un tatú gigante de la prehistoria. Lentísimo y acorazado, revolea la cola como un mazo y aplasta a todos los de alrededor.',
     rol: ['tanque', 'area'],
-    stats: { hp: 4600, dano: 230, cadencia: 1.8, carga: 0.7, alcance: 0.9, vel: 0.6, vision: 5.5, objetivos: 'tierra', area: 1.4, radio: 0.95, masa: 24, despliegue: 2 },
+    stats: { hp: 4150, dano: 215, cadencia: 1.8, carga: 0.7, alcance: 0.9, vel: 0.6, vision: 5.5, objetivos: 'tierra', area: 1.4, radio: 0.95, masa: 24, despliegue: 2 },
   },
   lobizon: {
     nombre: 'Lobizón', costo: 5, rareza: 'epica', tipo: 'tropa', arena: 2,
@@ -363,13 +363,13 @@ export const CARTAS = {
     nombre: 'Espejismo', costo: 3, rareza: 'epica', tipo: 'hechizo', arena: 2,
     desc: 'Duplica a tus tropas del área con copias de aire caliente: pegan igual, pero se deshacen con un solo golpe.',
     rol: ['hechizo', 'apoyo'],
-    stats: { area: 3.2 },
+    stats: { area: 3.6 },
   },
   salamanca: {
-    nombre: 'Salamanca', costo: 5, rareza: 'epica', tipo: 'hechizo', arena: 2, mixta: true,
-    desc: 'Mixta: abre la cueva encantada donde quieras y de ella salen doce pomberitos en 3 segundos.',
+    nombre: 'Salamanca', costo: 4, rareza: 'epica', tipo: 'hechizo', arena: 2, mixta: true,
+    desc: 'Mixta: abre la cueva encantada donde quieras y de ella salen diez pomberitos en 3 segundos.',
     rol: ['hechizo', 'asedio'],
-    stats: { area: 2.6, dur: 3, demora: 0.5, invoca: { carta: 'pomberitos', cant: 12 } },
+    stats: { area: 2.6, dur: 3, demora: 0.5, invoca: { carta: 'pomberitos', cant: 10 } },
   },
   pampero: {
     nombre: 'Jinete del Pampero', costo: 5, rareza: 'epica', tipo: 'tropa', arena: 2, mixta: true,

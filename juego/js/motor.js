@@ -17,6 +17,7 @@ export function mulberry32(a) {
 }
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const MAX_GENERADAS = 18; // tope de tropas vivas que saca un edificio generador (por equipo)
 
 export class Batalla {
   constructor({ mazos, niveles = [{}, {}], semilla = (Math.random() * 1e9) | 0 }) {
@@ -243,8 +244,11 @@ export class Batalla {
       u.tPulso = u.cura.cada;
       let alguno = false;
       for (const e of this.ents) {
-        if (!e.viva || e.team !== u.team || e.clase === 'torre' || e.clon || e.hp >= e.hpMax) continue;
+        if (!e.viva || e.team !== u.team || e.clase !== 'tropa' || e.clon || e.hp >= e.hpMax) continue;
         if (Math.hypot(e.x - u.x, e.y - u.y) - e.r > u.cura.area) continue;
+        // dos curanderas juntas no curan el doble: cada tropa recibe una cura por vez
+        if (e.tCurada !== undefined && this.t - e.tCurada < u.cura.cada * 0.9) continue;
+        e.tCurada = this.t;
         e.hp = Math.min(e.hpMax, e.hp + u.cura.cant * (e === u ? 0.5 : 1));
         alguno = true;
       }
@@ -281,11 +285,16 @@ export class Batalla {
       if (e.tGen <= 0) {
         e.tGen += e.genera.cada;
         const frente = e.team === 0 ? -1 : 1;
-        for (let i = 0; i < e.genera.cant; i++) {
-          const ox = e.genera.cant > 1 ? (i / (e.genera.cant - 1) - 0.5) * 1.1 : 0;
-          this.crearUnidad(e.team, e.genera.carta, e.nivel, clamp(e.x + ox, 0.4, W - 0.4), clamp(e.y + frente * (e.r + 0.4), 0.4, H - 0.4));
+        // tope: si ya hay muchas de las que saca (en Defensa no tienen torre a la que ir), espera
+        let vivas = 0;
+        for (const o of this.ents) if (o.viva && o.team === e.team && o.carta === e.genera.carta) vivas++;
+        if (vivas + e.genera.cant <= MAX_GENERADAS) {
+          for (let i = 0; i < e.genera.cant; i++) {
+            const ox = e.genera.cant > 1 ? (i / (e.genera.cant - 1) - 0.5) * 1.1 : 0;
+            this.crearUnidad(e.team, e.genera.carta, e.nivel, clamp(e.x + ox, 0.4, W - 0.4), clamp(e.y + frente * (e.r + 0.4), 0.4, H - 0.4));
+          }
+          this.ev('genera', { team: e.team, x: e.x, y: e.y, carta: e.carta });
         }
-        this.ev('genera', { team: e.team, x: e.x, y: e.y, carta: e.carta });
       }
     }
     if (e.dano > 0) this.combate(e, dt, false);
@@ -735,7 +744,7 @@ export class Batalla {
           for (const e of this.ents) {
             if (!e.viva || e.team !== h.team || e.clase === 'torre') continue;
             if (Math.hypot(e.x - h.x, e.y - h.y) - e.r > h.s.area) continue;
-            if (h.tipo === 'yuyos') { if (!e.clon) e.hp = Math.min(e.hpMax, e.hp + h.s.cura); }
+            if (h.tipo === 'yuyos') { if (!e.clon && e.clase === 'tropa') e.hp = Math.min(e.hpMax, e.hp + h.s.cura); }
             else if (e.clase !== 'tropa') continue;
             else if (h.tipo === 'poncho') { if (!e.clon) { e.escudo = Math.max(e.escudo, h.s.escudo); e.escudoMax = Math.max(e.escudo, e.escudoMax || 0); } }
             else if (!e.clon && !e.jefe) nuevos.push(e);

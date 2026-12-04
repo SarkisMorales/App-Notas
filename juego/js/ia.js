@@ -256,8 +256,8 @@ export class IA {
   // Yuyos: curar a las tropas propias más golpeadas, estén donde estén.
   ayudaAtaque(o) {
     const yuyos = o.id === 'yuyos';
-    const mias = this.b.ents.filter((e) => e.viva && e.team === this.team && e.clase !== 'torre' && !e.clon && e.desplegando <= 0
-      && (yuyos || (e.clase === 'tropa' && this.R(e.y) > (o.id === 'mate' ? 17 : 14))));
+    const mias = this.b.ents.filter((e) => e.viva && e.team === this.team && e.clase === 'tropa' && !e.clon && e.desplegando <= 0
+      && (yuyos || (this.R(e.y) > (o.id === 'mate' ? 17 : 14))));
     let mejor = null, mv = 0;
     for (const e of mias) {
       let v = 0;
