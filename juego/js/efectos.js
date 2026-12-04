@@ -219,6 +219,55 @@ export class Efectos {
           ctx.restore();
           break;
         }
+        case 'arco': {
+          // rayo de la luz mala que salta entre enemigos
+          const vis = 1 - k;
+          let r = o.semilla;
+          const azar = () => { r = (r * 9301 + 49297) % 233280; return r / 233280 - 0.5; };
+          ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          const camino = [];
+          for (let i = 0; i < o.pts.length - 1; i++) {
+            const [x0, y0, z0] = o.pts[i], [x1, y1, z1] = o.pts[i + 1];
+            for (let j = 0; j < 5; j++) {
+              const t = j / 5;
+              camino.push([X(x0 + (x1 - x0) * t) + (j ? azar() * T * 0.35 : 0), Y(y0 + (y1 - y0) * t) - (z0 + (z1 - z0) * t) * T + (j ? azar() * T * 0.35 : 0)]);
+            }
+          }
+          const u = o.pts[o.pts.length - 1];
+          camino.push([X(u[0]), Y(u[1]) - u[2] * T]);
+          for (const [w, c] of [[T * 0.36, `rgba(120,255,200,${0.35 * vis})`], [T * 0.14, `rgba(200,255,235,${0.9 * vis})`], [T * 0.05, `rgba(255,255,255,${vis})`]]) {
+            ctx.strokeStyle = c; ctx.lineWidth = w;
+            ctx.beginPath(); for (const [x, y] of camino) ctx.lineTo(x, y); ctx.stroke();
+          }
+          ctx.restore();
+          break;
+        }
+        case 'nota': {
+          const r = o.tam * T;
+          ctx.save(); ctx.translate(sx + Math.sin(o.edad * 6 + o.rot) * T * 0.15, sy); ctx.globalAlpha = 1 - k;
+          ctx.fillStyle = o.color; ctx.strokeStyle = '#24182f'; ctx.lineWidth = Math.max(1, r * 0.3);
+          ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.75, -0.4, 0, TAU); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(r * 0.85, -r * 0.2); ctx.lineTo(r * 0.85, -r * 3); ctx.lineTo(r * 2, -r * 2.4); ctx.stroke();
+          ctx.strokeStyle = o.color; ctx.lineWidth = Math.max(1, r * 0.25); ctx.stroke();
+          ctx.restore(); ctx.globalAlpha = 1;
+          break;
+        }
+        case 'cruz': {
+          const r = o.tam * T * (0.7 + k * 0.5);
+          ctx.save(); ctx.translate(sx, sy); ctx.globalAlpha = 1 - k;
+          ctx.fillStyle = o.color || '#8dff8a'; ctx.strokeStyle = '#24182f'; ctx.lineWidth = Math.max(1, r * 0.25);
+          ctx.beginPath(); ctx.rect(-r, -r * 0.33, r * 2, r * 0.66); ctx.rect(-r * 0.33, -r, r * 0.66, r * 2); ctx.fill();
+          ctx.restore(); ctx.globalAlpha = 1;
+          break;
+        }
+        case 'bicho': {
+          // jejenes o granizo cayendo
+          ctx.fillStyle = o.color;
+          ctx.globalAlpha = 1 - k * k;
+          ctx.beginPath(); ctx.arc(sx, sy, o.tam * T, 0, TAU); ctx.fill();
+          ctx.globalAlpha = 1;
+          break;
+        }
         case 'zarpazo': {
           ctx.save(); ctx.translate(sx, sy); ctx.rotate(o.rot);
           ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = Math.max(1.5, T * 0.07); ctx.lineCap = 'round';

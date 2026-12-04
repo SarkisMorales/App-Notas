@@ -14,8 +14,8 @@ export const PASOS_POR_FOTO = 4; // a 60 pasos por segundo: 15 fotos por segundo
 const RETRASO_MIN = 0.1, RETRASO_MAX = 0.4;
 
 const ESTADOS = ['mover', 'ataque', 'quieto'];
-const VISUALES = ['piedra', 'bala', 'virote', 'hielo', 'fuego', 'petardo', 'roca', 'bomba'];
-const EFECTOS = ['', 'lento', 'mate', 'helada', 'aturde'];
+const VISUALES = ['piedra', 'bala', 'virote', 'hielo', 'fuego', 'petardo', 'roca', 'bomba', 'dardo', 'semilla', 'escupida', 'boleadora', 'hoja', 'flecha'];
+const EFECTOS = ['', 'lento', 'mate', 'helada', 'aturde', 'musica'];
 const LADOS = ['izq', 'der', 'centro'];
 const FASES = ['normal', 'extra', 'fin'];
 // eventos que no se saltean aunque lleguen tarde (el resto, si ya pasó el momento, se descarta)
@@ -41,6 +41,7 @@ export function espejarEvento(e) {
   if ('y' in o) o.y = H - o.y;
   if ('oy' in o) o.oy = H - o.oy;
   if ('mira' in o) o.mira = -o.mira;
+  if (Array.isArray(o.pts)) o.pts = o.pts.map(([x, y]) => [x, H - y]);
   if ('ganador' in o && o.ganador >= 0) o.ganador = 1 - o.ganador;
   return o;
 }
@@ -62,6 +63,7 @@ export function foto(B, k, eventos, esp = true) {
         ESTADOS.indexOf(e.estado), r2(e.tAtk), r2(Math.max(0, e.desplegando)), r2(e.dirX), r2(sg * e.dirY),
         r2(sg * e.mira), r2(e.anda), r2(Math.max(0, e.lentoT)), r2(Math.max(0, e.flash)), r2(e.ultimoGolpe),
         Math.max(0, EFECTOS.indexOf(e.efecto || '')), e.cargando ? 1 : 0, Math.round(e.hpMax), e.jefe ? 1 : 0,
+        Math.round(e.escudo || 0), Math.round(e.escudoMax || 0), e.venT > 0 ? 1 : 0, e.clon ? 1 : 0, e.enFuria ? 1 : 0,
       ]);
     }
   }
@@ -236,12 +238,14 @@ export class Vista {
       u.anda = lerp(a0[13], a1[13], k);
       u.lentoT = a1[14];
       u.efecto = EFECTOS[a1[17]] || null;
-      u.lentoF = u.efecto === 'mate' ? 1.4 : u.efecto === 'helada' || u.efecto === 'aturde' ? 0 : 0.7;
+      u.lentoF = u.efecto === 'mate' ? 1.4 : u.efecto === 'musica' ? 1.35 : u.efecto === 'helada' || u.efecto === 'aturde' ? 0 : 0.7;
       u.cargando = !!a1[18];
       u.flash = lerp(a0[15], a1[15], k);
       u.ultimoGolpe = a1[16] <= b.t ? a1[16] : a0[16];
       if (a1[19]) u.hpMax = a1[19];
       u.jefe = !!a1[20];
+      u.escudo = a1[21] || 0; u.escudoMax = a1[22] || 0;
+      u.venT = a1[23] ? 1 : 0; u.clon = !!a1[24]; u.enFuria = !!a1[25];
     }
     for (const id of this.unidades.keys()) if (!vivas.has(id)) this.unidades.delete(id);
 

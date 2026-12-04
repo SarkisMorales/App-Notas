@@ -170,6 +170,213 @@ export const CARTAS = {
     rol: ['hechizo', 'congela'],
     stats: { dano: 90, area: 3.0, congela: 3 },
   },
+
+  // ---------------------------------------------------------------- cartas nuevas (v1.7)
+  // mixta: true → mezcla de tropa y hechizo (se tira en cualquier lado, cae pegando o invoca tropas)
+  // dondeSea: se puede tirar en cualquier parte de la arena (menos el río y las torres)
+  // alAparecer: golpe en área al terminar de desplegarse · factorTorre: cuánto le pega a las torres
+  // veneno: daño por segundo durante un rato · aura: apura a las tropas propias de alrededor
+  // cura: cura a las tropas propias de alrededor · cadena: el rayo salta a otros enemigos
+  // kamikaze: explota contra el primer edificio · furia: con poca vida pega y camina más rápido
+  // muerteCrea: al caer salen otras tropas · trampa: explota cuando pasa un enemigo · elixir: da elixir
+
+  // Pampa Verde
+  nandu: {
+    nombre: 'Ñandú', costo: 2, rareza: 'comun', tipo: 'tropa', arena: 0,
+    desc: 'Corre como el viento directo a los edificios. Barato y molesto: si no lo frenás, picotea la torre.',
+    rol: ['ataque', 'rapido', 'barata'],
+    stats: { hp: 690, dano: 105, cadencia: 1.0, carga: 0.3, alcance: 0.6, vel: 2.0, vision: 9.5, objetivos: 'edificios', radio: 0.45, masa: 4, despliegue: 1 },
+  },
+  tucan: {
+    nombre: 'Tucán', costo: 2, rareza: 'comun', tipo: 'tropa', arena: 0,
+    desc: 'Vuela y escupe semillas desde lejos. Barato para cuidar el cielo.',
+    rol: ['antiaereo', 'aereo', 'barata', 'apoyo'],
+    stats: { hp: 360, dano: 86, cadencia: 1.1, carga: 0.4, alcance: 3.0, vel: 1.5, vision: 5.5, objetivos: 'ambos', aereo: true, radio: 0.4, masa: 3, despliegue: 1, proyectil: { vel: 10, visual: 'semilla' } },
+  },
+  murcielagos: {
+    nombre: 'Murciélagos', costo: 2, rareza: 'comun', tipo: 'tropa', arena: 0, cantidad: 4,
+    offsets: [[-0.5, -0.4], [0.5, -0.4], [-0.5, 0.4], [0.5, 0.4]],
+    desc: 'Cuatro murciélagos que vuelan rapidísimo y muerden. Caen con un soplido, pero pican fuerte.',
+    rol: ['enjambre', 'aereo', 'antiaereo', 'barata', 'dps'],
+    stats: { hp: 78, dano: 72, cadencia: 1.0, carga: 0.25, alcance: 0.4, vel: 2.0, vision: 5.5, objetivos: 'ambos', aereo: true, radio: 0.25, masa: 1, despliegue: 1 },
+  },
+  cerbatanera: {
+    nombre: 'Cerbatanera', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0,
+    desc: 'Sopla dardos con puntería de lince, tan lejos como una torre. Frágil si la alcanzan.',
+    rol: ['apoyo', 'antiaereo', 'distancia'],
+    stats: { hp: 320, dano: 122, cadencia: 1.4, carga: 0.5, alcance: 6.0, vel: 1.0, vision: 6.5, objetivos: 'ambos', radio: 0.38, masa: 3, despliegue: 1, proyectil: { vel: 14, visual: 'dardo' } },
+  },
+  llama: {
+    nombre: 'Llama escupidora', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0,
+    desc: 'Lanuda y aguantadora. Escupe a lo que camina y a lo que vuela. Ideal para tapar el frente.',
+    rol: ['apoyo', 'antiaereo', 'tanqueChico'],
+    stats: { hp: 900, dano: 100, cadencia: 1.5, carga: 0.5, alcance: 3.5, vel: 1.0, vision: 5.5, objetivos: 'ambos', radio: 0.5, masa: 6, despliegue: 1, proyectil: { vel: 8, visual: 'escupida' } },
+  },
+  vizcachas: {
+    nombre: 'Vizcachas cavadoras', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0, cantidad: 3, mixta: true, dondeSea: true,
+    offsets: [[0, -0.5], [-0.55, 0.35], [0.55, 0.35]],
+    desc: 'Mixta: cavan un túnel y salen donde quieras, hasta al lado de la torre rival, tirando tierra a los que están cerca. A las torres les pegan poco.',
+    rol: ['dps', 'asedio', 'grupo'],
+    stats: { hp: 300, dano: 85, cadencia: 1.0, carga: 0.3, alcance: 0.5, vel: 1.5, vision: 5.5, objetivos: 'tierra', radio: 0.35, masa: 3, despliegue: 1.3, factorTorre: 0.4, alAparecer: { dano: 45, area: 1.1, visual: 'tierra' } },
+  },
+  yuyos: {
+    nombre: 'Yuyos curativos', costo: 2, rareza: 'comun', tipo: 'hechizo', arena: 0,
+    desc: 'Un té de yuyos del monte para tus tropas y edificios: les devuelve vida al instante.',
+    rol: ['hechizo', 'apoyo'],
+    stats: { cura: 520, area: 3.2 },
+  },
+  cepo: {
+    nombre: 'Cepo', costo: 2, rareza: 'comun', tipo: 'edificio', arena: 0, mixta: true, dondeSea: true,
+    desc: 'Mixta: una trampa que se pone en cualquier lado. Cuando pasa una tropa enemiga de tierra, se cierra, la aturde y lastima a las de alrededor.',
+    rol: ['trampa', 'defensa'],
+    stats: { hp: 300, dano: 280, cadencia: 1, carga: 0, alcance: 0, objetivos: 'tierra', radio: 0.55, masa: 99, vida: 40, despliegue: 1, trampa: { area: 1.7, aturde: 1.5, dispara: 0.9 } },
+  },
+  boleador: {
+    nombre: 'Boleador', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0,
+    desc: 'Revolea las boleadoras y se las enreda en las patas al enemigo: cada golpe lo deja aturdido un ratito.',
+    rol: ['apoyo', 'distancia', 'control'],
+    stats: { hp: 620, dano: 108, cadencia: 1.6, carga: 0.5, alcance: 5.0, vel: 1.0, vision: 5.5, objetivos: 'tierra', aturde: 0.4, radio: 0.42, masa: 5, despliegue: 1, proyectil: { vel: 9, visual: 'boleadora' } },
+  },
+  mangrullo: {
+    nombre: 'Mangrullo', costo: 4, rareza: 'especial', tipo: 'edificio', arena: 0,
+    desc: 'Torre de vigía con un arquero arriba. Le tira flechas a lo que vuela y a lo que camina durante 35 segundos.',
+    rol: ['edificio', 'defensa', 'antiaereo'],
+    stats: { hp: 1000, dano: 88, cadencia: 0.9, carga: 0.3, alcance: 6.0, objetivos: 'ambos', radio: 0.9, masa: 99, vida: 35, despliegue: 1, proyectil: { vel: 14, visual: 'flecha' } },
+  },
+
+  // Quebrada Roja
+  yarara: {
+    nombre: 'Yarará', costo: 3, rareza: 'especial', tipo: 'tropa', arena: 1,
+    desc: 'Víbora rápida de mordida venenosa: lo que muerde sigue perdiendo vida un rato.',
+    rol: ['dps', 'defensa'],
+    stats: { hp: 700, dano: 85, cadencia: 1.0, carga: 0.3, alcance: 0.5, vel: 1.5, vision: 5.5, objetivos: 'tierra', radio: 0.4, masa: 4, despliegue: 1, veneno: { dps: 36, dur: 4 } },
+  },
+  mula: {
+    nombre: 'Mula polvorera', costo: 3, rareza: 'especial', tipo: 'tropa', arena: 1,
+    desc: 'Una mula cargada de pólvora que trota hasta el primer edificio y explota con todo.',
+    rol: ['ataque', 'rapido'],
+    stats: { hp: 900, dano: 440, cadencia: 1, carga: 0, alcance: 0.4, vel: 1.5, vision: 9.5, objetivos: 'edificios', radio: 0.5, masa: 6, despliegue: 1, kamikaze: { area: 1.8 } },
+  },
+  sismo: {
+    nombre: 'Sismo', costo: 3, rareza: 'especial', tipo: 'hechizo', arena: 1,
+    desc: 'La tierra tiembla tres veces. A las tropas de tierra las lastima un poco; a los edificios los destroza.',
+    rol: ['hechizo', 'antiedificio'],
+    stats: { dano: 60, pulsos: 3, intervalo: 0.7, demora: 0.3, area: 3.0, objetivos: 'tierra', factorEdificio: 4, factorTorre: 1 },
+  },
+  poncho: {
+    nombre: 'Poncho protector', costo: 2, rareza: 'especial', tipo: 'hechizo', arena: 1,
+    desc: 'Abriga a tus tropas con un poncho mágico: les da un escudo que se come los golpes hasta romperse.',
+    rol: ['hechizo', 'apoyo'],
+    stats: { escudo: 400, area: 3.0 },
+  },
+  lluviaSapos: {
+    nombre: 'Lluvia de sapos', costo: 3, rareza: 'especial', tipo: 'hechizo', arena: 1, mixta: true,
+    desc: 'Mixta: caen cuatro sapos del cielo donde quieras. Aplastan al caer y después se quedan peleando. A las torres les pegan poco.',
+    rol: ['hechizo', 'antienjambre', 'asedio'],
+    stats: { area: 1.8, demora: 0.55, invoca: { carta: 'sapo', cant: 4 } },
+  },
+  sapo: {
+    nombre: 'Sapo', plural: 'sapos', costo: 0, rareza: 'comun', tipo: 'tropa', arena: 1, oculta: true,
+    desc: 'Cae en la lluvia de sapos.', rol: [],
+    stats: { hp: 170, dano: 58, cadencia: 1.0, carga: 0.3, alcance: 0.5, vel: 1.5, vision: 5.5, objetivos: 'tierra', radio: 0.32, masa: 2, despliegue: 0.35, factorTorre: 0.5, alAparecer: { dano: 50, area: 0.9, visual: 'sapo' } },
+  },
+  payador: {
+    nombre: 'Payador', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 1,
+    desc: 'Toca la guitarra y canta: las tropas propias que lo rodean caminan y atacan un 35% más rápido.',
+    rol: ['apoyo'],
+    stats: { hp: 900, dano: 85, cadencia: 1.2, carga: 0.4, alcance: 0.7, vel: 1.0, vision: 5.5, objetivos: 'tierra', radio: 0.45, masa: 5, despliegue: 1, aura: { factor: 1.35, area: 3.2 } },
+  },
+  yacare: {
+    nombre: 'Yacaré', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 1,
+    desc: 'Cruza el río nadando por donde quiere y muerde con fuerza a todo lo que camina.',
+    rol: ['dps', 'defensa'],
+    stats: { hp: 1300, dano: 255, cadencia: 1.8, carga: 0.5, alcance: 0.6, vel: 1.0, vision: 5.5, objetivos: 'tierra', radio: 0.55, masa: 8, despliegue: 1, cruzaRio: true },
+  },
+  luzMala: {
+    nombre: 'Luz mala', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 1,
+    desc: 'Una luz fantasma que flota de noche. Su rayo salta del primer enemigo a dos más que estén cerca.',
+    rol: ['area', 'antiaereo', 'aereo', 'apoyo'],
+    stats: { hp: 560, dano: 110, cadencia: 1.6, carga: 0.5, alcance: 3.5, vel: 1.5, vision: 5.5, objetivos: 'ambos', aereo: true, radio: 0.45, masa: 4, despliegue: 1, cadena: { n: 2, dist: 2.6 } },
+  },
+  fogon: {
+    nombre: 'Fogón', costo: 4, rareza: 'especial', tipo: 'edificio', arena: 1,
+    desc: 'Un fogón criollo que quema todo lo que camina a su alrededor. Dura 35 segundos.',
+    rol: ['edificio', 'defensa', 'area'],
+    stats: { hp: 1100, dano: 90, cadencia: 1.0, carga: 0.2, alcance: 2.2, objetivos: 'tierra', radio: 0.9, masa: 99, vida: 35, despliegue: 1, quemaAlrededor: true, area: 2.2 },
+  },
+  jejenes: {
+    nombre: 'Nube de jejenes', costo: 4, rareza: 'especial', tipo: 'hechizo', arena: 1,
+    desc: 'Una nube de bichitos que pica sin parar durante 6 segundos y frena un poco a los que encierra.',
+    rol: ['hechizo', 'antienjambre', 'area'],
+    stats: { dano: 38, pulsos: 12, intervalo: 0.5, demora: 0.2, area: 2.8, lento: { factor: 0.85, dur: 0.7 } },
+  },
+
+  // Glaciar Austral
+  trochita: {
+    nombre: 'La Trochita', costo: 5, rareza: 'especial', tipo: 'tropa', arena: 2,
+    desc: 'Un tren a vapor que va derecho a los edificios. Cuando lo rompen, se bajan dos fogoneros a pelear.',
+    rol: ['ataque'],
+    stats: { hp: 1750, dano: 265, cadencia: 2.0, carga: 0.6, alcance: 0.6, vel: 1.5, vision: 9.5, objetivos: 'edificios', radio: 0.75, masa: 14, despliegue: 1, muerteCrea: { carta: 'fogonero', cant: 2 } },
+  },
+  fogonero: {
+    nombre: 'Fogonero', plural: 'fogoneros', costo: 0, rareza: 'comun', tipo: 'tropa', arena: 2, oculta: true,
+    desc: 'Se baja de la Trochita.', rol: [],
+    stats: { hp: 420, dano: 95, cadencia: 1.1, carga: 0.3, alcance: 0.6, vel: 1.0, vision: 5.5, objetivos: 'tierra', radio: 0.4, masa: 4, despliegue: 0.4 },
+  },
+  curandera: {
+    nombre: 'Curandera', costo: 4, rareza: 'epica', tipo: 'tropa', arena: 2,
+    desc: 'Sabe de yuyos y de rezos: cada segundo cura a las tropas propias que tiene alrededor, y les tira hojas a los enemigos.',
+    rol: ['apoyo'],
+    stats: { hp: 760, dano: 70, cadencia: 1.3, carga: 0.4, alcance: 3.5, vel: 1.0, vision: 5.5, objetivos: 'ambos', radio: 0.42, masa: 4, despliegue: 1, cura: { cant: 72, cada: 1, area: 3.2 }, proyectil: { vel: 9, visual: 'hoja' } },
+  },
+  gliptodonte: {
+    nombre: 'Gliptodonte', costo: 7, rareza: 'epica', tipo: 'tropa', arena: 2,
+    desc: 'Un tatú gigante de la prehistoria. Lentísimo y acorazado, revolea la cola como un mazo y aplasta a todos los de alrededor.',
+    rol: ['tanque', 'area'],
+    stats: { hp: 4600, dano: 230, cadencia: 1.8, carga: 0.7, alcance: 0.9, vel: 0.6, vision: 5.5, objetivos: 'tierra', area: 1.4, radio: 0.95, masa: 24, despliegue: 2 },
+  },
+  lobizon: {
+    nombre: 'Lobizón', costo: 5, rareza: 'epica', tipo: 'tropa', arena: 2,
+    desc: 'El séptimo hijo convertido en lobo. Cuando le queda menos de la mitad de vida se enfurece: ataca y corre mucho más rápido.',
+    rol: ['dps', 'defensa'],
+    stats: { hp: 1650, dano: 195, cadencia: 1.3, carga: 0.4, alcance: 0.6, vel: 1.5, vision: 5.5, objetivos: 'tierra', radio: 0.55, masa: 8, despliegue: 1, furia: { umbral: 0.5, factor: 1.6 } },
+  },
+  yerbatal: {
+    nombre: 'Yerbatal', costo: 6, rareza: 'epica', tipo: 'edificio', arena: 2,
+    desc: 'Una plantación de yerba que te da 1 de elixir cada 8,5 segundos mientras dure. Si la cuidás, devuelve 8.',
+    rol: ['edificio', 'elixir'],
+    stats: { hp: 820, dano: 0, cadencia: 1, carga: 0, alcance: 0, objetivos: 'tierra', radio: 0.95, masa: 99, vida: 70, despliegue: 1, elixir: { cada: 8.5, cant: 1 } },
+  },
+  zonda: {
+    nombre: 'Viento Zonda', costo: 3, rareza: 'epica', tipo: 'hechizo', arena: 2,
+    desc: 'Un viento caliente que arremolina a los enemigos hacia el centro durante 2,5 segundos, lastimándolos de a poco.',
+    rol: ['hechizo', 'control'],
+    stats: { dano: 45, pulsos: 5, intervalo: 0.5, demora: 0.1, area: 3.3, atrae: 2.6, dur: 2.6 },
+  },
+  granizo: {
+    nombre: 'Granizo', costo: 5, rareza: 'epica', tipo: 'hechizo', arena: 2,
+    desc: 'Una tormenta de granizo: cuatro golpes en un área grande que además frenan a los que agarra.',
+    rol: ['hechizo', 'remate', 'area'],
+    stats: { dano: 160, pulsos: 4, intervalo: 0.45, demora: 0.5, area: 3.0, lento: { factor: 0.75, dur: 1.5 } },
+  },
+  espejismo: {
+    nombre: 'Espejismo', costo: 3, rareza: 'epica', tipo: 'hechizo', arena: 2,
+    desc: 'Duplica a tus tropas del área con copias de aire caliente: pegan igual, pero se deshacen con un solo golpe.',
+    rol: ['hechizo', 'apoyo'],
+    stats: { area: 3.2 },
+  },
+  salamanca: {
+    nombre: 'Salamanca', costo: 5, rareza: 'epica', tipo: 'hechizo', arena: 2, mixta: true,
+    desc: 'Mixta: abre la cueva encantada donde quieras y de ella salen doce pomberitos en 3 segundos.',
+    rol: ['hechizo', 'asedio'],
+    stats: { area: 2.6, dur: 3, demora: 0.5, invoca: { carta: 'pomberitos', cant: 12 } },
+  },
+  pampero: {
+    nombre: 'Jinete del Pampero', costo: 5, rareza: 'epica', tipo: 'tropa', arena: 2, mixta: true,
+    desc: 'Mixta: llega montado en una ráfaga de viento que lastima y empuja a todos los de alrededor, y después pelea con su facón.',
+    rol: ['dps', 'defensa', 'rapido'],
+    stats: { hp: 1300, dano: 205, cadencia: 1.2, carga: 0.4, alcance: 0.8, vel: 2.0, vision: 5.5, objetivos: 'tierra', radio: 0.6, masa: 8, despliegue: 1, alAparecer: { dano: 220, area: 2.2, empuje: 1.3, visual: 'viento' } },
+  },
 };
 
 // TODAS: también las que crea otra carta (para el motor y la red). IDS: las que se pueden tener y jugar.
@@ -189,12 +396,18 @@ export function statsCarta(id, nivel = 1) {
   if (s.hp) s.hp = Math.round(s.hp * m);
   if (s.dano) s.dano = Math.round(s.dano * m);
   if (s.dmgMuerte) s.dmgMuerte = { ...s.dmgMuerte, dano: Math.round(s.dmgMuerte.dano * m) };
+  if (s.alAparecer) s.alAparecer = { ...s.alAparecer, dano: Math.round(s.alAparecer.dano * m) };
+  if (s.veneno) s.veneno = { ...s.veneno, dps: Math.round(s.veneno.dps * m) };
+  if (s.cura && typeof s.cura === 'object') s.cura = { ...s.cura, cant: Math.round(s.cura.cant * m) };
+  else if (s.cura) s.cura = Math.round(s.cura * m);
+  if (s.escudo) s.escudo = Math.round(s.escudo * m);
   return s;
 }
 
 export function puedeAereo(id) {
   const c = CARTAS[id];
-  return c.tipo === 'hechizo' || c.stats.objetivos === 'ambos';
+  if (c.tipo === 'hechizo') return !!(c.stats.dano && c.stats.objetivos !== 'tierra');
+  return c.stats.objetivos === 'ambos';
 }
 
 export const TEXTO_OBJETIVOS = { tierra: 'Tierra', ambos: 'Aire y tierra', edificios: 'Edificios' };

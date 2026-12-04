@@ -1,5 +1,7 @@
 // Sonidos sintetizados con Web Audio: no hace falta ningún archivo.
 
+import { CARTAS } from './cartas.js';
+
 // ---------------------------------------------------------------- canción del menú
 // "Chacarera del Fortín": tema original en 6/8, en La menor. Cada compás tiene 6 corcheas.
 // mel: nota MIDI por corchea, '-' = sigue sonando la anterior, null = silencio.
@@ -243,7 +245,7 @@ class Sonido {
     switch (e.tipo) {
       case 'portal': this.play('portal'); break;
       case 'jugar': {
-        const hechizo = ['meteorito', 'chispas', 'relampago', 'helada', 'mate', 'fardo'].includes(e.carta);
+        const hechizo = CARTAS[e.carta]?.tipo === 'hechizo';
         this.play(e.carta === 'meteorito' ? 'meteoro' : e.carta === 'fardo' ? 'fardo' : 'tirar');
         if (!hechizo) setTimeout(() => this.play('aterriza'), 260);
         break;
@@ -253,7 +255,10 @@ class Sonido {
         else if (e.carta === 'abejas') this.play('zumbido');
         else if (e.carta === 'condor') this.play('pico');
         else if (e.carta === 'yaguarete') this.play('rugido');
-        else if (e.carta === 'mole' || e.carta === 'carpincho') this.play('golpe');
+        else if (e.carta === 'mole' || e.carta === 'carpincho' || e.carta === 'gliptodonte' || e.carta === 'trochita') this.play('golpe');
+        else if (e.carta === 'lobizon' || e.carta === 'yacare') this.play('rugido');
+        else if (e.carta === 'murcielagos' || e.carta === 'vizcachas' || e.carta === 'sapo' || e.carta === 'yarara') this.play('mordisco');
+        else if (e.carta === 'nandu') this.play('pico');
         else this.play('espada');
         break;
       case 'disparo':
@@ -262,6 +267,8 @@ class Sonido {
         else if (e.visual === 'piedra') this.play('honda');
         else if (e.visual === 'petardo') this.play('mecha');
         else if (e.visual === 'roca') this.play('catapulta');
+        else if (e.visual === 'flecha' || e.visual === 'dardo') this.play('virote');
+        else if (e.visual === 'boleadora' || e.visual === 'escupida' || e.visual === 'semilla' || e.visual === 'hoja') this.play('honda');
         break;
       case 'impacto':
         if (e.visual === 'hielo') this.play('hielo');
@@ -280,6 +287,21 @@ class Sonido {
       case 'lanzazo': this.play('lanzazo'); break;
       case 'genera': this.play('brote'); break;
       case 'chispazo': this.play('chispas'); break;
+      case 'cadena': this.play('chispas'); break;
+      case 'aparece': this.play(e.visual === 'viento' ? 'meteoro' : 'aplasta'); break;
+      case 'trampa': this.play('lanzazo'); break;
+      case 'cura': case 'yuyos': this.play('mate'); break;
+      case 'poncho': case 'espejismo': this.play('mejora'); break;
+      case 'elixirGen': this.play('moneda'); break;
+      case 'furia': this.play('rugido'); break;
+      case 'llamarada': this.play('fuego'); break;
+      case 'brota': this.play('brote'); break;
+      case 'pulso':
+        if (e.tipo === 'sismo') this.play('roca');
+        else if (e.tipo === 'granizo') this.play('hielo');
+        else if (e.tipo === 'zonda' && e.n === 0) this.play('fardo');
+        else if (e.tipo === 'jejenes' && e.n % 3 === 0) this.play('zumbido');
+        break;
       case 'muerte': this.play('muerte'); break;
       case 'torreCae': this.play('torre'); break;
       case 'corona': this.play('corona'); break;

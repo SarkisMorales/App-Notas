@@ -7,8 +7,10 @@ import { mulberry32 } from './motor.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // hechizos que hacen daño (los otros ayudan o congelan)
-const DANINOS = new Set(['chispas', 'meteorito', 'relampago', 'fardo']);
-const golpeDe = (o) => (o.s.dano || 0) * (o.s.pulsos || 1);
+const DANINOS = new Set(['chispas', 'meteorito', 'relampago', 'fardo', 'jejenes', 'granizo', 'zonda', 'lluviaSapos', 'sismo']);
+// los que ayudan a las tropas propias
+const AYUDAN = new Set(['mate', 'yuyos', 'poncho', 'espejismo']);
+const golpeDe = (o) => (o.id === 'lluviaSapos' ? 160 : (o.s.dano || 0) * (o.s.pulsos || 1));
 
 export class IA {
   constructor(batalla, team, { habilidad = 0.6, semilla = 7, jugador = team } = {}) {
@@ -62,7 +64,7 @@ export class IA {
     const o = this.manoJugable().find((x) => x.c.tipo === 'hechizo');
     if (!o) return false;
     const rival = 1 - this.team;
-    if (o.id === 'mate') {
+    if (AYUDAN.has(o.id)) {
       const mia = this.b.ents.find((e) => e.viva && e.team === this.team && e.clase !== 'torre' && e.desplegando <= 0);
       if (mia) return this.tirar(o.slot, mia.x, mia.y);
       return false;
@@ -144,6 +146,11 @@ export class IA {
         else if (id === 'relampago') sc += L.enjambre >= 2 ? 7 : L.unidades.some((u) => u.cargando) ? 4 : -20;
         else if (id === 'fardo') sc += L.enjambre >= 2 && L.tierra >= 2 ? 8 : -20;
         else if (id === 'helada') sc += L.valor >= 8 && L.frente < 12 ? 2 : -25;
+        else if (id === 'jejenes') sc += L.unidades.length >= 2 && L.valor >= 4 ? 5 : -20;
+        else if (id === 'granizo') sc += L.unidades.length >= 2 && L.valor >= 6 ? 4 : -20;
+        else if (id === 'zonda') sc += L.unidades.length >= 3 ? 5 : -20;
+        else if (id === 'sismo') sc += L.enjambre >= 3 && L.tierra >= 3 ? 3 : -20;
+        else if (id === 'lluviaSapos') sc += L.tierra >= 1 && !(L.aire && !L.tierra) ? 3 : -20;
         else sc -= 30;
       } else {
         if (L.aire && !puedeAereo(id)) sc -= soloAire ? 60 : 6;
@@ -152,6 +159,8 @@ export class IA {
         if (L.enjambre >= 3 && (c.cantidad || 1) >= 3 && !s.area) sc -= 3;
         if (L.tanque && (c.rol.includes('dps') || id === 'torreta')) sc += 6;
         if (L.edif && c.tipo === 'edificio') sc += 8;
+        if (c.rol.includes('trampa')) sc += L.tierra ? 5 : -40;
+        if (c.rol.includes('elixir')) sc -= 40;
         if (c.tipo === 'edificio' && !L.edif && !L.tanque) sc -= 3;
         if (c.rol.includes('ataque') || c.rol.includes('tanque')) sc -= 12;
         if (c.rol.includes('asedio') || c.rol.includes('presion')) sc -= 15;
@@ -176,6 +185,11 @@ export class IA {
       return this.tirar(slot, L.cx, L.cy + dy);
     }
     const ladoX = lider.x < W / 2 ? 0 : 1;
+    if (c.rol.includes('trampa') && !lider.aereo) {
+      // el cepo, justo en el camino del que viene
+      const ry = clamp(this.R(lider.y) - 1.6, 1, 14);
+      return this.tirar(slot, lider.x, this.Y(ry));
+    }
     if (c.tipo === 'edificio') {
       const x = ladoX === 0 ? 7.5 : 10.5;
       return this.tirar(slot, x, this.Y(9.5));
@@ -198,7 +212,8 @@ export class IA {
     if (!opciones.length) return false;
     const enemigos = this.b.ents.filter((e) => e.viva && e.team !== this.team);
     for (const o of opciones) {
-      if (o.id === 'mate') { if (this.mateAtaque(o)) return true; continue; }
+      if (AYUDAN.has(o.id)) { if (this.ayudaAtaque(o)) return true; continue; }
+      if (o.id === 'salamanca') { if (this.invocarEnTorre(o)) return true; continue; }
       if (o.id === 'helada') { if (this.heladaAtaque(o)) return true; continue; }
       if (!DANINOS.has(o.id)) continue;
       const area = o.s.area;
@@ -213,10 +228,10 @@ export class IA {
       for (const e of enemigos) {
         if (e.clase !== 'tropa') continue;
         let v = 0, n = 0, chicos = 0;
-        if (o.id === 'fardo' && e.aereo) continue;
+        if ((o.id === 'fardo' || o.id === 'sismo' || o.id === 'lluviaSapos') && e.aereo) continue;
         for (const f of enemigos) {
           if (Math.hypot(f.x - e.x, f.y - e.y) - f.r > area * 0.85) continue;
-          if (o.id === 'fardo' && f.aereo) continue;
+          if ((o.id === 'fardo' || o.id === 'sismo' || o.id === 'lluviaSapos') && f.aereo) continue;
           if (f.clase === 'torre') { v += 0.6; continue; }
           const golpe = golpeDe(o);
           const mata = f.hp <= golpe;
@@ -224,7 +239,7 @@ export class IA {
           n++;
           if (mata) chicos++;
         }
-        if ((o.id === 'chispas' || o.id === 'fardo' || o.id === 'relampago') && chicos < 2 + (o.id === 'chispas' ? 1 : 0)) continue;
+        if (o.id !== 'meteorito' && o.id !== 'granizo' && chicos < 2 + (o.id === 'chispas' ? 1 : 0)) continue;
         if (v > mv) { mv = v; mejor = e; }
       }
       const necesita = o.c.costo + 0.5 + (1 - this.hab) * 1.5;
@@ -237,17 +252,48 @@ export class IA {
     return false;
   }
 
-  // Mate: apurar a las tropas propias que ya cruzaron y están por pegarle a una torre
-  mateAtaque(o) {
-    const mias = this.b.ents.filter((e) => e.viva && e.team === this.team && e.clase === 'tropa' && this.R(e.y) > 17 && e.desplegando <= 0);
+  // Mate, poncho y espejismo: ayudar a las tropas propias que ya cruzaron y están por pegarle a una torre.
+  // Yuyos: curar a las tropas propias más golpeadas, estén donde estén.
+  ayudaAtaque(o) {
+    const yuyos = o.id === 'yuyos';
+    const mias = this.b.ents.filter((e) => e.viva && e.team === this.team && e.clase !== 'torre' && !e.clon && e.desplegando <= 0
+      && (yuyos || (e.clase === 'tropa' && this.R(e.y) > (o.id === 'mate' ? 17 : 14))));
     let mejor = null, mv = 0;
     for (const e of mias) {
       let v = 0;
-      for (const f of mias) if (Math.hypot(f.x - e.x, f.y - e.y) < o.s.area * 0.85) v += this.valorUnidad(f);
+      for (const f of mias) {
+        if (Math.hypot(f.x - e.x, f.y - e.y) >= o.s.area * 0.85) continue;
+        v += yuyos ? Math.min(o.s.cura, f.hpMax - f.hp) / 120 : this.valorUnidad(f);
+      }
       if (v > mv) { mv = v; mejor = e; }
     }
-    if (!mejor || mv < (this.yo.elixir >= 8 ? 3 : 5) + (1 - this.hab) * 2) return false;
+    const minimo = o.id === 'mate' ? 3 : o.id === 'espejismo' ? 4.5 : 3.5;
+    if (!mejor || mv < (this.yo.elixir >= 8 ? minimo : minimo + 2) + (1 - this.hab) * 2) return false;
     return this.tirar(o.slot, mejor.x, mejor.y);
+  }
+
+  // Salamanca: abrir la cueva al lado de la torre rival más golpeada cuando sobra elixir
+  invocarEnTorre(o) {
+    const rival = 1 - this.team;
+    // Defender: una tanda de pomberitos encima de un empuje de tierra que ya cruzó
+    const mitad = H / 2;
+    const entran = this.b.ents.filter((e) => e.viva && e.team === rival && e.clase === 'tropa' && !e.aereo && (this.team === 0 ? e.y > mitad : e.y < mitad));
+    let peso = 0;
+    for (const e of entran) peso += this.valorUnidad(e);
+    if (peso >= 4) {
+      const lider = entran.reduce((a, e) => (this.valorUnidad(e) > this.valorUnidad(a) ? e : a));
+      return this.tirar(o.slot, clamp(lider.x, 1, W - 1), lider.y + (this.team === 0 ? 1.2 : -1.2));
+    }
+    // Atacar: sólo si mis tropas ya están en la torre o me sobra elixir
+    if (this.yo.elixir < o.c.costo + 2) return false;
+    const torres = this.b.ents.filter((t) => t.clase === 'torre' && t.team === rival && t.viva && t.tipoTorre !== 'rey');
+    const lista = torres.length ? torres : this.b.ents.filter((t) => t.clase === 'torre' && t.team === rival && t.viva);
+    if (!lista.length) return false;
+    const t = lista.reduce((a, x) => (x.hp < a.hp ? x : a));
+    let apoyo = 0;
+    for (const e of this.b.ents) if (e.viva && e.team === this.team && e.clase === 'tropa' && Math.hypot(e.x - t.x, e.y - t.y) < t.r + 4) apoyo += this.valorUnidad(e);
+    if (apoyo < 2.5 && this.yo.elixir < 9.5) return false;
+    return this.tirar(o.slot, t.x + (t.x < W / 2 ? 1.5 : -1.5), t.y + (this.team === 1 ? -2.2 : 2.2));
   }
 
   // Helada: congelar la torre rival cuando mis tropas ya le están pegando
@@ -310,6 +356,17 @@ export class IA {
     const tanque = pick((o) => o.c.rol.includes('tanque'));
     if (tanque) return this.tirar(tanque.slot, cx + hacia * 2.5, this.Y(1.5));
 
+    // con elixir de sobra y nadie atacando, plantar el yerbatal atrás
+    const yerba = pick((o) => o.c.rol.includes('elixir'));
+    if (yerba && this.yo.elixir >= 9 && this.rng() < 0.6) return this.tirar(yerba.slot, 9 + (this.rng() < 0.5 ? -4 : 4), this.Y(2));
+
+    // vizcachas: salen al lado de la torre rival
+    const cava = pick((o) => o.c.dondeSea && o.c.tipo === 'tropa');
+    if (cava && this.rng() < 0.75) {
+      const t = this.b.torre(1 - this.team, carril === 0 ? 'izq' : 'der');
+      if (t && t.viva) return this.tirar(cava.slot, t.x + hacia * 1.2, this.Y(23.4));
+    }
+
     const rapido = pick((o) => o.c.rol.includes('ataque'));
     if (rapido && this.rng() < 0.8) return this.tirar(rapido.slot, cx, this.Y(14.5));
 
@@ -323,7 +380,7 @@ export class IA {
     const presion = pick((o) => o.c.rol.includes('presion'));
     if (presion && this.rng() < 0.7) return this.tirar(presion.slot, cx + hacia * 2, this.Y(7.5));
 
-    const edif = opciones.filter((o) => o.c.tipo !== 'edificio');
+    const edif = opciones.filter((o) => o.c.tipo !== 'edificio' && !o.c.rol.includes('elixir'));
     if (!edif.length) return false;
     // Lo más barato, atrás, para ciclar sin regalar elixir
     edif.sort((a, b) => a.c.costo - b.c.costo);
