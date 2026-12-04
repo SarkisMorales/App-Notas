@@ -216,6 +216,13 @@ export class Render {
     this.amb.dibujarAire(ctx, X, Y, T);
     for (const f of barras) f();
     if (extra.preview) this.vistaPrevia(b, extra.preview);
+    // online: jugadas mandadas que todavía no confirma el otro celular
+    if (extra.fantasmas && extra.fantasmas.length) {
+      ctx.save();
+      ctx.globalAlpha = 0.45 + 0.25 * Math.sin(performance.now() / 90);
+      for (const f of extra.fantasmas) this.vistaPrevia(b, f);
+      ctx.restore();
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.fx.destelloPantalla > 0) {
       ctx.fillStyle = `rgba(255,255,235,${this.fx.destelloPantalla * 2.2})`;
