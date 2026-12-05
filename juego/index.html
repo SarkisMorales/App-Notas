@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Fortines">
+  <meta name="theme-color" content="#14275a">
+  <title>Fortines: Duelo de Torres</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="iconos/icono-192.png">
+  <link rel="preload" href="fuentes/lilita-one.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<div id="medidor"></div>
+<div id="juego">
+  <canvas id="lienzo"></canvas>
+
+  <!-- ============ INICIO ============ -->
+  <section id="inicio" class="capa">
+    <div class="inicio-fondo"></div>
+    <div class="logo">
+      <div class="logo-titulo">FORTINES</div>
+      <div class="logo-sub">Duelo de Torres</div>
+    </div>
+    <div class="inicio-arte" id="inicioArte"></div>
+    <div class="toca" id="toca">Tocá para jugar</div>
+    <div class="version">v2.0</div>
+  </section>
+
+  <!-- ============ LOBBY ============ -->
+  <section id="lobby" class="capa oculto">
+    <header class="barra-top">
+      <div class="perfil-chip">
+        <div class="nivel-chip" id="lobbyNivel">1</div>
+        <div><div class="perfil-nombre" id="lobbyNombre">Vos</div><div class="perfil-trofeos"><i class="ico" data-ico="trofeo"></i><b id="lobbyTrofeos">0</b></div></div>
+      </div>
+      <div class="recurso"><i class="ico" data-ico="oro"></i><b id="lobbyOro">0</b></div>
+      <button class="btn-redondo" id="btnAjustes" aria-label="Ajustes"><i class="ico" data-ico="engranaje"></i></button>
+    </header>
+
+    <div class="pagina" id="pagBatalla">
+      <div class="arena-card">
+        <canvas id="miniArena" width="360" height="250"></canvas>
+        <div class="arena-nombre"><small id="arenaNum">Arena 1</small><b id="arenaNombre">Pampa Verde</b></div>
+      </div>
+      <div class="camino-trofeos">
+        <div class="ct-barra"><div class="ct-relleno" id="ctRelleno"></div></div>
+        <div class="ct-texto" id="ctTexto"></div>
+      </div>
+      <div class="botones-batalla">
+        <button class="btn-batalla" id="btnBatalla"><span>¡BATALLA!</span></button>
+        <div class="fila-modos">
+          <button class="btn-amigo" id="btnAmigo"><i class="ico" data-ico="amigos"></i> Con un amigo</button>
+          <button class="btn-defensa" id="btnDefensa"><span class="escudo">🛡️</span> Defensa</button>
+        </div>
+      </div>
+      <div class="cofres" id="cofres"></div>
+    </div>
+
+    <div class="pagina oculto" id="pagCartas">
+      <div class="seccion-titulo">Tu mazo <span class="elixir-prom"><i class="ico" data-ico="elixir"></i><span id="elixirProm">3.5</span> promedio</span></div>
+      <div class="aviso-cambio oculto" id="avisoCambio">Tocá la carta de tu mazo que querés sacar <button id="cancelarCambio">Cancelar</button></div>
+      <div class="grilla mazo-grilla" id="grillaMazo"></div>
+      <div class="pista" id="pistaMazo"><i class="ico" data-ico="mano"></i><span><b>Mantené apretada</b> una carta y arrastrala a tu mazo para cambiarla. Tocala para ver qué hace.</span></div>
+      <div class="seccion-titulo">Colección <span class="contador" id="contColeccion"></span></div>
+      <div class="grilla" id="grillaColeccion"></div>
+      <div class="seccion-titulo oculto" id="tituloBloq">Por desbloquear</div>
+      <div class="grilla" id="grillaBloq"></div>
+    </div>
+
+    <div class="pagina oculto" id="pagPerfil">
+      <div class="seccion-titulo">Tu perfil</div>
+      <div class="nombre-fila"><span id="perfilNombre">Vos</span><button class="btn-azul btn-chico" id="btnCambiarNombre">Cambiar nombre</button></div>
+      <div class="stats" id="stats"></div>
+      <div class="seccion-titulo">Arenas</div>
+      <div class="lista-arenas" id="listaArenas"></div>
+    </div>
+
+    <nav class="nav-abajo">
+      <button data-pag="pagCartas"><i class="ico" data-ico="cartas"></i><span>Cartas</span></button>
+      <button data-pag="pagBatalla" class="activo"><i class="ico" data-ico="espadas"></i><span>Batalla</span></button>
+      <button data-pag="pagPerfil"><i class="ico" data-ico="perfil"></i><span>Perfil</span></button>
+    </nav>
+  </section>
+
+  <!-- ============ BUSCANDO / VS ============ -->
+  <section id="buscando" class="capa oculto">
+    <div class="vs-mitad vs-rojo">
+      <div class="vs-nombre" id="vsRival">Rival</div>
+      <div class="vs-trofeos"><i class="ico" data-ico="trofeo"></i><b id="vsRivalTrofeos">0</b></div>
+    </div>
+    <div class="vs-centro"><span id="vsTexto">Buscando rival…</span></div>
+    <div class="vs-mitad vs-azul">
+      <div class="vs-nombre" id="vsYoNombre">Vos</div>
+      <div class="vs-trofeos"><i class="ico" data-ico="trofeo"></i><b id="vsYoTrofeos">0</b></div>
+    </div>
+  </section>
+
+  <!-- ============ BATALLA ============ -->
+  <section id="batalla" class="capa oculto">
+    <div class="hud-arriba">
+      <div class="tag rival"><span id="nombreRival">Rival</span><small><i class="ico" data-ico="trofeo"></i><b id="trofeosRival">0</b></small><small class="senal oculto" id="senal"><i></i><i></i><i></i><span id="senalTxt"></span></small></div>
+      <div class="reloj"><small id="relojEtiqueta">Tiempo restante</small><b id="reloj">3:00</b></div>
+    </div>
+    <div class="coronas-lado">
+      <div class="coronas rojo" id="coronas1"><i></i><i></i><i></i></div>
+      <div class="coronas azul" id="coronas0"><i></i><i></i><i></i></div>
+    </div>
+    <button class="btn-pausa" id="btnPausa" aria-label="Pausa"><i></i><i></i></button>
+    <div id="aviso" class="aviso"></div>
+    <div id="cuenta" class="cuenta"></div>
+    <div id="tutorial" class="tutorial oculto">Arrastrá una carta a tu lado de la arena</div>
+    <div id="toast" class="toast"></div>
+    <div id="lag" class="lag oculto"><span class="ruedita"></span> Esperando a tu amigo…</div>
+    <button class="btn-emote oculto" id="btnEmote" aria-label="Mensajes">💬</button>
+    <div class="emotes oculto" id="emotes"></div>
+    <div id="globos"></div>
+    <button class="btn-tormenta oculto" id="btnTormenta" aria-label="Tormenta"><span class="bt-anillo"></span><span class="bt-ico">⚡</span><small id="btTexto">0%</small></button>
+    <div id="fuerza" class="fuerza oculto">💪 <b id="fuerzaNum">+0%</b></div>
+    <div id="elixirAmigo" class="elixir-amigo oculto"><span id="eaNombre">Amigo</span><div class="ea-barra"><i id="eaRelleno"></i></div><b id="eaNum">5</b></div>
+    <div id="panel">
+      <div class="mano-fila">
+        <div class="siguiente"><small>Siguiente</small><div id="siguiente" class="carta mini"></div></div>
+        <div id="mano"></div>
+      </div>
+      <div class="elixir">
+        <div class="gota"><i class="ico" data-ico="elixir"></i><span id="elixirNum">5</span></div>
+        <div class="barra"><div class="relleno" id="elixirRelleno"></div><div class="marcas"></div></div>
+        <span class="multi oculto" id="multi">x2</span>
+      </div>
+    </div>
+    <div id="arrastre" class="carta flotante oculto"></div>
+  </section>
+
+  <!-- ============ RESULTADO ============ -->
+  <section id="resultado" class="capa oculto">
+    <div class="res-lado rojo">
+      <div class="res-nombre" id="resRival">Rival</div>
+      <div class="res-coronas" id="resCoronas1"></div>
+    </div>
+    <div class="res-titulo" id="resTitulo">¡GANASTE!</div>
+    <div class="res-lado azul">
+      <div class="res-coronas" id="resCoronas0"></div>
+      <div class="res-nombre">Vos</div>
+    </div>
+    <div class="res-premios" id="resPremios"></div>
+    <div class="res-estado" id="resEstado"></div>
+    <div class="botonera">
+      <button class="btn-verde oculto" id="btnRevancha">Revancha</button>
+      <button class="btn-amarillo" id="btnAceptar">Aceptar</button>
+    </div>
+  </section>
+
+  <!-- ============ MODALES ============ -->
+  <div id="modal" class="modal oculto">
+    <div class="modal-caja" id="modalCaja"></div>
+  </div>
+
+  <div id="cofreAbrir" class="capa oculto">
+    <div class="cofre-luz"></div>
+    <div class="cofre-titulo" id="cofreTitulo">Cofre</div>
+    <div class="cofre-escena" id="cofreEscena"></div>
+    <div class="cofre-pie" id="cofrePie">Tocá para abrir</div>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

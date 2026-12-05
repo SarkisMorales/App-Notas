@@ -1,0 +1,494 @@
+// Sonidos sintetizados con Web Audio: no hace falta ningún archivo.
+
+import { CARTAS } from './cartas.js';
+
+// ---------------------------------------------------------------- canción del menú
+// "Chacarera del Fortín": tema original en 6/8, en La menor. Cada compás tiene 6 corcheas.
+// mel: nota MIDI por corchea, '-' = sigue sonando la anterior, null = silencio.
+const ACORDES = {
+  Am: [57, 60, 64, 69], Dm: [57, 62, 65, 69], E7: [56, 59, 62, 64], F: [57, 60, 65, 69],
+  C: [55, 60, 64, 67], G: [55, 59, 62, 67], Em: [55, 59, 64, 67],
+};
+const BAJO = { Am: 45, Dm: 50, E7: 40, F: 41, C: 48, G: 43, Em: 40 };
+const PARTE_A = [
+  { ac: 'Am', mel: [76, '-', '-', 72, 74, 76] },
+  { ac: 'Am', mel: [76, '-', 74, 72, '-', 71] },
+  { ac: 'Dm', mel: [69, '-', 72, 74, '-', 77] },
+  { ac: 'E7', mel: [76, '-', 74, 71, '-', 68] },
+  { ac: 'Am', mel: [69, 72, 76, 81, '-', 79] },
+  { ac: 'F', mel: [77, '-', 76, 74, 72, '-'] },
+  { ac: 'E7', mel: [71, '-', 74, 68, '-', 71] },
+  { ac: 'Am', mel: [69, '-', '-', null, null, null] },
+];
+const PARTE_B = [
+  { ac: 'C', mel: [72, 76, 79, '-', 76, 72], brillo: true },
+  { ac: 'G', mel: [74, '-', 71, 67, '-', 71], brillo: true },
+  { ac: 'Am', mel: [72, '-', 76, 81, '-', 76], brillo: true },
+  { ac: 'Em', mel: [79, '-', 76, 71, '-', 74], brillo: true },
+  { ac: 'F', mel: [77, '-', 81, 79, 77, 76], brillo: true },
+  { ac: 'C', mel: [76, '-', 72, '-', 74, 76], brillo: true },
+  { ac: 'Dm', ac2: 'E7', mel: [77, 74, 69, 68, 71, 74], brillo: true },
+  { ac: 'Am', mel: [76, '-', '-', 69, '-', null], brillo: true },
+];
+// la segunda vuelta de la A va una octava más arriba, con la segunda voz
+const PARTE_A2 = PARTE_A.map((c) => ({ ...c, mel: c.mel.map((n) => (typeof n === 'number' ? n + 12 : n)), segunda: true }));
+const INTRO = [{ ac: 'Am', mel: [null, null, null, null, null, null] }, { ac: 'E7', mel: [null, null, null, null, null, null] }];
+const VUELTA = [...PARTE_A, ...PARTE_B, ...PARTE_A2, ...PARTE_B];
+const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+// tercera de abajo dentro de la escala, para la segunda voz
+const TERCERA = { 9: -4, 11: -4, 0: -3, 2: -3, 4: -4, 5: -3, 7: -3, 8: -4 };
+
+class Sonido {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.musicaGain = null;
+    this.ultimo = {};
+    this.activo = localStorage.getItem('fortines-sonido') !== 'no';
+    this.musicaActiva = localStorage.getItem('fortines-musica') !== 'no';
+    this.ruidoBuf = null;
+    this.musica = null;
+  }
+
+  desbloquear() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.activo ? 0.55 : 0;
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.ratio.value = 4;
+      this.master.connect(comp); comp.connect(this.ctx.destination);
+      this.musicaGain = this.ctx.createGain();
+      this.musicaGain.gain.value = this.musicaActiva ? 0.16 : 0;
+      this.musicaGain.connect(this.master);
+      const n = this.ctx.sampleRate;
+      this.ruidoBuf = this.ctx.createBuffer(1, n, n);
+      const d = this.ruidoBuf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
+  alternar() {
+    this.activo = !this.activo;
+    localStorage.setItem('fortines-sonido', this.activo ? 'si' : 'no');
+    if (this.master) this.master.gain.value = this.activo ? 0.55 : 0;
+    return this.activo;
+  }
+
+  alternarMusica() {
+    this.musicaActiva = !this.musicaActiva;
+    localStorage.setItem('fortines-musica', this.musicaActiva ? 'si' : 'no');
+    if (this.musicaGain) this.musicaGain.gain.value = this.musicaActiva ? 0.16 : 0;
+    return this.musicaActiva;
+  }
+
+  limite(nombre, seg) {
+    const t = performance.now();
+    if (this.ultimo[nombre] && t - this.ultimo[nombre] < seg * 1000) return false;
+    this.ultimo[nombre] = t;
+    return true;
+  }
+
+  osc(tipo, f0, f1, dur, vol, cuando = 0, destino = null) {
+    const c = this.ctx, t = c.currentTime + cuando;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = tipo;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(destino || this.master);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+
+  ruido(dur, vol, filtro = 'lowpass', f0 = 1000, f1 = f0, q = 1, cuando = 0) {
+    const c = this.ctx, t = c.currentTime + cuando;
+    const s = c.createBufferSource();
+    s.buffer = this.ruidoBuf;
+    s.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const fl = c.createBiquadFilter();
+    fl.type = filtro; fl.Q.value = q;
+    fl.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) fl.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl); fl.connect(g); g.connect(this.master);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+  }
+
+  play(nombre) {
+    if (!this.ctx || !this.activo) return;
+    switch (nombre) {
+      case 'boton': this.osc('triangle', 660, 990, 0.08, 0.25); break;
+      case 'carta': if (this.limite(nombre, 0.04)) this.osc('square', 1200, 1500, 0.04, 0.08); break;
+      case 'error': this.osc('square', 220, 160, 0.18, 0.12); break;
+      case 'tirar':
+        this.osc('sine', 300, 90, 0.18, 0.35);
+        this.ruido(0.18, 0.18, 'lowpass', 1400, 300);
+        break;
+      case 'aterriza': if (this.limite(nombre, 0.05)) { this.osc('sine', 120, 50, 0.2, 0.35); this.ruido(0.16, 0.12, 'lowpass', 800, 200); } break;
+      case 'espada':
+        if (!this.limite(nombre, 0.05)) break;
+        this.ruido(0.09, 0.2, 'bandpass', 3800, 2500, 6);
+        this.osc('triangle', 1700 + Math.random() * 400, 900, 0.12, 0.08);
+        break;
+      case 'golpe':
+        if (!this.limite(nombre, 0.05)) break;
+        this.ruido(0.12, 0.3, 'lowpass', 900, 200);
+        this.osc('sine', 160, 70, 0.12, 0.2);
+        break;
+      case 'mordisco': if (this.limite(nombre, 0.06)) this.ruido(0.06, 0.18, 'bandpass', 2200, 1500, 4); break;
+      case 'zumbido': if (this.limite(nombre, 0.12)) this.osc('sawtooth', 230, 260, 0.12, 0.05); break;
+      case 'honda': if (this.limite(nombre, 0.06)) this.ruido(0.12, 0.12, 'highpass', 2500, 5000); break;
+      case 'virote': if (this.limite(nombre, 0.06)) { this.ruido(0.1, 0.12, 'bandpass', 2000, 4500, 2); this.osc('triangle', 500, 260, 0.06, 0.08); } break;
+      case 'canon':
+        if (!this.limite(nombre, 0.07)) break;
+        this.osc('sine', 110, 45, 0.3, 0.45);
+        this.ruido(0.25, 0.3, 'lowpass', 1200, 150);
+        break;
+      case 'hielo':
+        if (!this.limite(nombre, 0.06)) break;
+        this.osc('sine', 1900, 2600, 0.15, 0.12);
+        this.osc('sine', 2800, 3600, 0.12, 0.08, 0.04);
+        this.ruido(0.15, 0.1, 'highpass', 5000, 7000);
+        break;
+      case 'fuego':
+        if (!this.limite(nombre, 0.06)) break;
+        this.ruido(0.35, 0.28, 'bandpass', 900, 300, 1.5);
+        this.osc('sine', 140, 60, 0.25, 0.2);
+        break;
+      case 'impacto': if (this.limite(nombre, 0.05)) this.ruido(0.07, 0.12, 'lowpass', 1500, 400); break;
+      case 'explosion':
+        this.ruido(0.8, 0.6, 'lowpass', 2000, 80, 1);
+        this.osc('sine', 90, 30, 0.6, 0.6);
+        break;
+      case 'chispas':
+        for (let i = 0; i < 5; i++) this.osc('square', 1500 + Math.random() * 1800, 600, 0.08, 0.05, i * 0.03);
+        this.ruido(0.25, 0.15, 'highpass', 3000, 6000);
+        break;
+      case 'meteoro': this.ruido(0.9, 0.18, 'bandpass', 400, 2400, 1.2); break;
+      case 'muerte': if (this.limite(nombre, 0.06)) { this.osc('triangle', 700, 180, 0.22, 0.12); this.ruido(0.18, 0.1, 'lowpass', 2000, 500); } break;
+      case 'torre':
+        this.ruido(1.4, 0.75, 'lowpass', 1600, 60, 1);
+        this.osc('sine', 70, 25, 1.2, 0.7);
+        this.ruido(0.6, 0.3, 'bandpass', 600, 200, 1, 0.2);
+        break;
+      case 'corona':
+        [784, 988, 1175, 1568].forEach((f, i) => this.osc('triangle', f, f, 0.25, 0.22, 0.25 + i * 0.09));
+        break;
+      case 'rey': this.osc('sawtooth', 220, 330, 0.35, 0.12); this.osc('sawtooth', 330, 440, 0.35, 0.1, 0.12); break;
+      case 'doble':
+        [523, 659, 784, 1047].forEach((f, i) => this.osc('square', f, f, 0.14, 0.1, i * 0.08));
+        break;
+      case 'tic': this.osc('square', 880, 880, 0.07, 0.12); break;
+      case 'portal': if (this.limite(nombre, 0.15)) { this.osc('sine', 160, 520, 0.4, 0.1); this.ruido(0.45, 0.08, 'bandpass', 300, 1400, 3); } break;
+      case 'cuerno': this.osc('sawtooth', 147, 147, 0.55, 0.1); this.osc('sawtooth', 196, 196, 0.7, 0.1, 0.3); this.osc('triangle', 294, 294, 0.7, 0.08, 0.3); break;
+      case 'victoria':
+        [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => { this.osc('triangle', f, f, 0.35, 0.25, i * 0.13); this.osc('square', f / 2, f / 2, 0.3, 0.05, i * 0.13); });
+        break;
+      case 'derrota':
+        [392, 349, 311, 262].forEach((f, i) => this.osc('triangle', f, f * 0.97, 0.45, 0.22, i * 0.22));
+        break;
+      case 'empate': [440, 440, 523].forEach((f, i) => this.osc('triangle', f, f, 0.3, 0.2, i * 0.18)); break;
+      case 'cofre':
+        this.ruido(0.3, 0.2, 'bandpass', 600, 1200, 2);
+        [659, 784, 988, 1319].forEach((f, i) => this.osc('triangle', f, f, 0.4, 0.18, 0.1 + i * 0.07));
+        break;
+      case 'carta-sale': this.osc('triangle', 880, 1320, 0.14, 0.18); break;
+      case 'moneda': this.osc('square', 1318, 1318, 0.06, 0.08); this.osc('square', 1760, 1760, 0.12, 0.08, 0.06); break;
+      case 'mejora': [523, 659, 784, 1047, 1319].forEach((f, i) => this.osc('triangle', f, f, 0.3, 0.2, i * 0.07)); break;
+      case 'trueno':
+        this.ruido(0.08, 0.5, 'highpass', 3000, 6000);
+        this.osc('sawtooth', 1800, 120, 0.18, 0.12);
+        this.ruido(1.1, 0.55, 'lowpass', 900, 60, 1, 0.05);
+        break;
+      case 'helada':
+        [2093, 2637, 3136, 3951].forEach((f, i) => this.osc('sine', f, f * 1.05, 0.5, 0.07, i * 0.05));
+        this.ruido(0.6, 0.18, 'highpass', 4000, 9000);
+        this.osc('triangle', 300, 90, 0.4, 0.15);
+        break;
+      case 'mate':
+        for (let i = 0; i < 6; i++) this.osc('sine', 500 + Math.random() * 500, 900 + Math.random() * 600, 0.07, 0.08, i * 0.06);
+        [523, 659, 784].forEach((f, i) => this.osc('triangle', f, f, 0.22, 0.12, 0.3 + i * 0.07));
+        break;
+      case 'fardo': this.ruido(0.9, 0.25, 'lowpass', 500, 150, 1); this.osc('sine', 90, 60, 0.8, 0.25); break;
+      case 'aplasta': if (this.limite(nombre, 0.06)) { this.osc('sine', 140, 60, 0.15, 0.3); this.ruido(0.12, 0.2, 'lowpass', 700, 200); } break;
+      case 'petardo':
+        if (!this.limite(nombre, 0.05)) break;
+        this.ruido(0.05, 0.4, 'highpass', 1500, 3000);
+        this.ruido(0.25, 0.25, 'bandpass', 900, 300, 1.2, 0.02);
+        for (let i = 0; i < 3; i++) this.ruido(0.03, 0.15, 'highpass', 4000, 6000, 1, 0.06 + i * 0.05 + Math.random() * 0.03);
+        break;
+      case 'mecha': if (this.limite(nombre, 0.08)) this.ruido(0.18, 0.08, 'highpass', 5000, 8000); break;
+      case 'catapulta': if (this.limite(nombre, 0.1)) { this.osc('triangle', 180, 70, 0.25, 0.25); this.ruido(0.3, 0.15, 'bandpass', 700, 300, 2); } break;
+      case 'roca': if (this.limite(nombre, 0.08)) { this.osc('sine', 100, 40, 0.4, 0.45); this.ruido(0.45, 0.4, 'lowpass', 1200, 100); } break;
+      case 'bomba': if (this.limite(nombre, 0.08)) { this.osc('sine', 900, 300, 0.25, 0.05); this.ruido(0.7, 0.5, 'lowpass', 1800, 70, 1, 0.22); this.osc('sine', 80, 30, 0.5, 0.5, 0.22); } break;
+      case 'galope':
+        for (let i = 0; i < 6; i++) this.ruido(0.05, 0.22, 'lowpass', 900, 400, 1, i * 0.11 + (i % 2) * 0.04);
+        [392, 523, 659, 784].forEach((f, i) => this.osc('square', f, f, 0.12, 0.05, 0.05 + i * 0.08));
+        break;
+      case 'lanzazo': if (this.limite(nombre, 0.05)) { this.ruido(0.15, 0.35, 'bandpass', 2500, 900, 3); this.osc('sine', 200, 60, 0.2, 0.35); } break;
+      case 'rugido': if (this.limite(nombre, 0.1)) { this.ruido(0.2, 0.3, 'bandpass', 600, 300, 2); this.osc('sawtooth', 140, 90, 0.2, 0.1); } break;
+      case 'pico': if (this.limite(nombre, 0.06)) { this.osc('square', 900, 500, 0.05, 0.08); this.ruido(0.05, 0.12, 'bandpass', 2500, 1500, 3); } break;
+      case 'brote': if (this.limite(nombre, 0.15)) { this.osc('sine', 300, 700, 0.12, 0.15); this.ruido(0.15, 0.1, 'lowpass', 800, 300); } break;
+    }
+  }
+
+  // Sonido según lo que pasó en la batalla
+  evento(e) {
+    switch (e.tipo) {
+      case 'portal': this.play('portal'); break;
+      case 'jugar': {
+        const hechizo = CARTAS[e.carta]?.tipo === 'hechizo';
+        this.play(e.carta === 'meteorito' ? 'meteoro' : e.carta === 'fardo' ? 'fardo' : 'tirar');
+        if (!hechizo) setTimeout(() => this.play('aterriza'), 260);
+        break;
+      }
+      case 'golpe':
+        if (e.carta === 'ratas' || e.carta === 'pomberitos' || e.carta === 'hormiga') this.play('mordisco');
+        else if (e.carta === 'abejas') this.play('zumbido');
+        else if (e.carta === 'condor') this.play('pico');
+        else if (e.carta === 'yaguarete') this.play('rugido');
+        else if (e.carta === 'mole' || e.carta === 'carpincho' || e.carta === 'gliptodonte' || e.carta === 'trochita') this.play('golpe');
+        else if (e.carta === 'lobizon' || e.carta === 'yacare') this.play('rugido');
+        else if (e.carta === 'murcielagos' || e.carta === 'vizcachas' || e.carta === 'sapo' || e.carta === 'yarara') this.play('mordisco');
+        else if (e.carta === 'nandu') this.play('pico');
+        else this.play('espada');
+        break;
+      case 'disparo':
+        if (e.visual === 'bala') this.play('canon');
+        else if (e.visual === 'virote') this.play('virote');
+        else if (e.visual === 'piedra') this.play('honda');
+        else if (e.visual === 'petardo') this.play('mecha');
+        else if (e.visual === 'roca') this.play('catapulta');
+        else if (e.visual === 'flecha' || e.visual === 'dardo') this.play('virote');
+        else if (e.visual === 'boleadora' || e.visual === 'escupida' || e.visual === 'semilla' || e.visual === 'hoja') this.play('honda');
+        break;
+      case 'impacto':
+        if (e.visual === 'hielo') this.play('hielo');
+        else if (e.visual === 'fuego') this.play('fuego');
+        else if (e.visual === 'petardo') this.play('petardo');
+        else if (e.visual === 'roca') this.play('roca');
+        else if (e.visual === 'bomba') this.play('bomba');
+        else this.play('impacto');
+        break;
+      case 'explosion': this.play(e.tipo === 'bomba' ? 'bomba' : 'explosion'); break;
+      case 'rayo': this.play('trueno'); break;
+      case 'tormenta': this.play('trueno'); this.play('meteoro'); break;
+      case 'helada': this.play('helada'); break;
+      case 'mate': this.play('mate'); break;
+      case 'aplasta': this.play('aplasta'); break;
+      case 'carga': this.play('galope'); break;
+      case 'lanzazo': this.play('lanzazo'); break;
+      case 'genera': this.play('brote'); break;
+      case 'chispazo': this.play('chispas'); break;
+      case 'cadena': this.play('chispas'); break;
+      case 'aparece': this.play(e.visual === 'viento' ? 'meteoro' : 'aplasta'); break;
+      case 'trampa': this.play('lanzazo'); break;
+      case 'cura': case 'yuyos': this.play('mate'); break;
+      case 'poncho': case 'espejismo': this.play('mejora'); break;
+      case 'elixirGen': this.play('moneda'); break;
+      case 'furia': this.play('rugido'); break;
+      case 'llamarada': this.play('fuego'); break;
+      case 'brota': this.play('brote'); break;
+      case 'pulso':
+        if (e.tipo === 'sismo') this.play('roca');
+        else if (e.tipo === 'granizo') this.play('hielo');
+        else if (e.tipo === 'zonda' && e.n === 0) this.play('fardo');
+        else if (e.tipo === 'jejenes' && e.n % 3 === 0) this.play('zumbido');
+        break;
+      case 'muerte': this.play('muerte'); break;
+      case 'torreCae': this.play('torre'); break;
+      case 'corona': this.play('corona'); break;
+      case 'reyActivo': this.play('rey'); break;
+      case 'doble': case 'extra': this.play('doble'); break;
+    }
+  }
+
+  // ---- instrumentos de la canción (tiempo absoluto del contexto de audio)
+  tono(t, f, dur, vol, tipo, destino, { ataque = 0.01, vib = 0, filtro = 0, desliz = 0 } = {}) {
+    const c = this.ctx;
+    const o = c.createOscillator();
+    o.type = tipo;
+    o.frequency.setValueAtTime(f * (desliz ? 1 - desliz : 1), t);
+    if (desliz) o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+    if (vib) {
+      const l = c.createOscillator(), lg = c.createGain();
+      l.frequency.value = 5.3;
+      lg.gain.setValueAtTime(0, t);
+      lg.gain.linearRampToValueAtTime(f * vib, t + Math.min(0.3, dur * 0.6));
+      l.connect(lg); lg.connect(o.frequency);
+      l.start(t); l.stop(t + dur + 0.05);
+    }
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + ataque);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    if (filtro) {
+      const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = filtro;
+      o.connect(fl); fl.connect(g);
+    } else o.connect(g);
+    g.connect(destino);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  ruidoEn(t, dur, vol, tipo, f, q, destino) {
+    const c = this.ctx;
+    const s = c.createBufferSource(); s.buffer = this.ruidoBuf;
+    const fl = c.createBiquadFilter(); fl.type = tipo; fl.frequency.value = f; fl.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl); fl.connect(g); g.connect(destino);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  }
+
+  // rasguido de guitarra: las cuerdas suenan apenas una después de la otra
+  rasguido(t, notas, fuerte, sube, destino) {
+    const orden = sube ? [...notas].reverse() : notas;
+    orden.forEach((m, i) => {
+      const tt = t + i * (sube ? 0.008 : 0.013);
+      this.tono(tt, hz(m), fuerte ? 0.55 : 0.28, fuerte ? 0.05 : 0.028, 'triangle', destino, { ataque: 0.004, filtro: 2600 });
+      this.tono(tt, hz(m), fuerte ? 0.3 : 0.15, fuerte ? 0.018 : 0.01, 'sawtooth', destino, { ataque: 0.003, filtro: 1500 });
+    });
+  }
+
+  iniciarMusicaMenu() {
+    if (!this.ctx) return;
+    if (this.musica && this.musicaTipo === 'menu') return;
+    this.pararMusica();
+    this.musicaTipo = 'menu';
+    const c = this.ctx;
+    const corchea = 0.2;
+    const bus = c.createGain();
+    let proximo = c.currentTime + 0.12;
+    bus.gain.setValueAtTime(0.0001, proximo);
+    bus.gain.exponentialRampToValueAtTime(1.7, proximo + 1.2);
+    bus.connect(this.musicaGain);
+    this.busMusica = bus;
+    let paso = 0;
+    const compas = (n) => {
+      if (n < INTRO.length) return INTRO[n];
+      return VUELTA[(n - INTRO.length) % VUELTA.length];
+    };
+    const tick = () => {
+      if (proximo < c.currentTime - 0.1) proximo = c.currentTime + 0.05; // volvió de estar en segundo plano
+      while (proximo < c.currentTime + 0.35) {
+        const t = proximo;
+        const n = Math.floor(paso / 6), e = paso % 6;
+        const cp = compas(n);
+        const ac = e >= 3 && cp.ac2 ? cp.ac2 : cp.ac;
+        // bombo legüero: parche en 1 y 6, aro en el resto
+        if (e === 0 || e === 5 || (e === 3 && n % 2 === 1)) {
+          const k = e === 0 ? 1 : 0.6;
+          this.tono(t, 95, 0.32, 0.45 * k, 'sine', bus, { ataque: 0.004, desliz: -0.45 });
+          this.ruidoEn(t, 0.07, 0.12 * k, 'lowpass', 400, 1, bus);
+        } else {
+          this.ruidoEn(t, 0.035, e === 2 ? 0.1 : 0.06, 'bandpass', 2400, 4, bus);
+        }
+        // guitarra
+        if (e === 0) this.rasguido(t, ACORDES[ac], true, false, bus);
+        else if (e === 2) this.rasguido(t, ACORDES[ac].slice(1), false, true, bus);
+        else if (e === 3) { this.rasguido(t, ACORDES[ac], true, false, bus); this.ruidoEn(t, 0.05, 0.06, 'bandpass', 1500, 2, bus); }
+        else if (e === 5) this.rasguido(t, ACORDES[ac].slice(1), false, true, bus);
+        // bajo
+        if (e === 0 || e === 3) {
+          const raiz = BAJO[ac];
+          const m = e === 3 && !cp.ac2 ? raiz + 7 : raiz;
+          this.tono(t, hz(m), 0.5, 0.2, 'triangle', bus, { ataque: 0.008, filtro: 700 });
+          this.tono(t, hz(m), 0.45, 0.12, 'sine', bus, { ataque: 0.008 });
+        }
+        // charango: chispitas agudas en la parte B
+        if (cp.brillo && (e === 1 || e === 4)) {
+          const notas = ACORDES[ac];
+          this.tono(t, hz(notas[(paso + n) % notas.length] + 24), 0.18, 0.018, 'square', bus, { ataque: 0.003, filtro: 5000 });
+        }
+        // melodía de quena
+        const nota = cp.mel[e];
+        if (typeof nota === 'number') {
+          let largo = 1;
+          for (let i = e + 1; i < 6 && cp.mel[i] === '-'; i++) largo++;
+          const dur = largo * corchea * 0.95 + 0.05;
+          const f = hz(nota);
+          this.tono(t, f, dur, 0.075, 'sine', bus, { ataque: 0.035, vib: 0.011, desliz: 0.015 });
+          this.tono(t, f, dur * 0.9, 0.02, 'triangle', bus, { ataque: 0.04 });
+          this.ruidoEn(t, 0.07, 0.025, 'bandpass', f * 2, 3, bus);
+          if (cp.segunda) this.tono(t, hz(nota + (TERCERA[nota % 12] ?? -3)), dur, 0.03, 'sine', bus, { ataque: 0.05, vib: 0.008 });
+        }
+        proximo += corchea;
+        paso++;
+      }
+    };
+    this.musica = setInterval(tick, 60);
+    tick();
+  }
+
+  // Musiquita de batalla: bajo y melodía pentatónica en loop
+  iniciarMusica(tempo = 128) {
+    if (!this.ctx) return;
+    this.pararMusica();
+    this.musicaTipo = 'batalla';
+    const c = this.ctx;
+    const negra = 60 / tempo;
+    const escala = [0, 2, 4, 7, 9, 12, 14, 16];
+    const base = 220;
+    const melodia = [0, 2, 4, 2, 5, 4, 2, 0, 3, 4, 5, 7, 5, 4, 2, 4];
+    const bajo = [0, 0, 5, 5, 3, 3, 4, 4];
+    let paso = 0;
+    let proximo = c.currentTime + 0.1;
+    const tick = () => {
+      if (proximo < c.currentTime - 0.1) proximo = c.currentTime + 0.05;
+      while (proximo < c.currentTime + 0.3) {
+        const t = proximo - c.currentTime;
+        if (paso % 2 === 0) {
+          const nb = bajo[(paso / 2) % bajo.length];
+          const f = (base / 2) * Math.pow(2, escala[nb] / 12);
+          this.osc('triangle', f, f, negra * 0.9, 0.35, t, this.musicaGain);
+        }
+        const nm = melodia[paso % melodia.length];
+        if (paso % 4 !== 3) {
+          const f = base * 2 * Math.pow(2, escala[nm % escala.length] / 12);
+          this.osc('square', f, f, negra * 0.4, 0.07, t, this.musicaGain);
+        }
+        if (paso % 2 === 1) {
+          const s = c.createBufferSource(); s.buffer = this.ruidoBuf;
+          const g = c.createGain(); const fl = c.createBiquadFilter(); fl.type = 'highpass'; fl.frequency.value = 7000;
+          g.gain.setValueAtTime(0.12, c.currentTime + t); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + t + 0.05);
+          s.connect(fl); fl.connect(g); g.connect(this.musicaGain); s.start(c.currentTime + t); s.stop(c.currentTime + t + 0.06);
+        }
+        proximo += negra / 2;
+        paso++;
+      }
+    };
+    this.musica = setInterval(tick, 100);
+    tick();
+  }
+
+  pararMusica() {
+    if (this.musica) clearInterval(this.musica);
+    this.musica = null;
+    this.musicaTipo = null;
+    if (this.busMusica && this.ctx) {
+      // la canción se apaga de a poco en vez de cortarse
+      const b = this.busMusica, t = this.ctx.currentTime;
+      b.gain.cancelScheduledValues(t);
+      b.gain.setValueAtTime(Math.max(0.0001, b.gain.value), t);
+      b.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+      setTimeout(() => { try { b.disconnect(); } catch (e) { /* nada */ } }, 900);
+      this.busMusica = null;
+    }
+  }
+
+  acelerarMusica() {
+    if (this.musica && this.musicaTipo === 'batalla') this.iniciarMusica(150);
+  }
+}
+
+export const sonido = new Sonido();

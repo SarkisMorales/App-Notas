@@ -1,0 +1,288 @@
+// Progresión del jugador: trofeos, arenas, oro, cartas, niveles y cofres. Se guarda en el celular.
+
+import { CARTAS, IDS, MAX_NIVEL } from './cartas.js';
+
+const CLAVE = 'fortines-perfil-v1';
+
+export const ARENAS = [
+  { id: 0, nombre: 'Pampa Verde', desde: 0, paleta: 'pampa' },
+  { id: 1, nombre: 'Quebrada Roja', desde: 150, paleta: 'quebrada' },
+  { id: 2, nombre: 'Glaciar Austral', desde: 400, paleta: 'glaciar' },
+];
+
+export const CARTAS_POR_NIVEL = [0, 2, 4, 10, 20, 50, 100, 200, 400];
+export const ORO_POR_NIVEL = [0, 5, 20, 50, 150, 400, 1000, 2000, 4000];
+
+export const TIPOS_COFRE = {
+  madera: { nombre: 'Cofre de madera', seg: 15, oro: [25, 45], cartas: 6, tipos: 2 },
+  plata: { nombre: 'Cofre de plata', seg: 60, oro: [60, 100], cartas: 16, tipos: 3 },
+  oro: { nombre: 'Cofre de oro', seg: 180, oro: [160, 260], cartas: 40, tipos: 4 },
+};
+const CICLO_COFRES = ['madera', 'madera', 'plata', 'madera', 'plata', 'madera', 'madera', 'oro', 'plata', 'madera'];
+
+const NOMBRES_RIVAL = ['Toro Bravo', 'La Morocha', 'Chacarero', 'Pampero', 'Cacique', 'El Rayo', 'Tucu', 'La Flaca', 'Malevo', 'Puma', 'Quirquincho', 'Gaucha Brava', 'El Chino', 'Ñandú', 'Torito', 'La Tana', 'Cóndor', 'Yaguareté'];
+
+function base() {
+  const iniciales = IDS.filter((id) => CARTAS[id].arena === 0);
+  const cartas = {};
+  for (const id of iniciales) cartas[id] = { nivel: 1, cant: 0 };
+  return {
+    nombre: 'Vos',
+    trofeos: 0,
+    record: 0,
+    oro: 100,
+    cartas,
+    mazo: ['escudero', 'honderos', 'ratas', 'gauchos', 'torreta', 'abejas', 'chispas', 'meteorito'],
+    cofres: [null, null, null, null],
+    cicloCofre: 0,
+    stats: { victorias: 0, derrotas: 0, empates: 0, coronas: 0, tresCoronas: 0 },
+    nuevas: [],
+    tutorial: true,
+    defensa: { solo: 0, duo: 0, ganadas: 0 }, // mejor oleada superada en el modo Defensa y veces que se ganó
+  };
+}
+
+export let perfil = cargar();
+
+function cargar() {
+  try {
+    const p = JSON.parse(localStorage.getItem(CLAVE));
+    if (p && p.cartas && p.mazo) return reparar({ ...base(), ...p });
+  } catch (e) { /* perfil nuevo */ }
+  return base();
+}
+
+// Un perfil viejo o roto no tiene que trabar el juego: mazo de 8 cartas válidas y sin repetir, cofres en su lugar.
+function reparar(p) {
+  const b = base();
+  p.stats = { ...b.stats, ...(p.stats || {}) };
+  for (const id of Object.keys(p.cartas)) if (!IDS.includes(id)) delete p.cartas[id];
+  for (const id of Object.keys(b.cartas)) if (!p.cartas[id]) p.cartas[id] = { nivel: 1, cant: 0 };
+  const mazo = [];
+  for (const id of Array.isArray(p.mazo) ? p.mazo : []) if (p.cartas[id] && !mazo.includes(id) && mazo.length < 8) mazo.push(id);
+  for (const id of [...b.mazo, ...IDS]) if (mazo.length < 8 && p.cartas[id] && !mazo.includes(id)) mazo.push(id);
+  p.mazo = mazo;
+  const cofres = Array.isArray(p.cofres) ? p.cofres.slice(0, 4) : [];
+  while (cofres.length < 4) cofres.push(null);
+  p.cofres = cofres.map((c) => (c && TIPOS_COFRE[c.tipo] ? c : null));
+  p.nuevas = (p.nuevas || []).filter((id) => IDS.includes(id));
+  const d = p.defensa && typeof p.defensa === 'object' ? p.defensa : {};
+  p.defensa = { solo: Math.max(0, Math.floor(+d.solo) || 0), duo: Math.max(0, Math.floor(+d.duo) || 0), ganadas: Math.max(0, Math.floor(+d.ganadas) || 0) };
+  for (const k of ['trofeos', 'record', 'oro']) p[k] = Math.max(0, Math.floor(+p[k]) || 0);
+  return p;
+}
+
+export function guardar() {
+  try { localStorage.setItem(CLAVE, JSON.stringify(perfil)); } catch (e) { /* sin espacio */ }
+}
+
+export function reiniciarPerfil() {
+  perfil = base();
+  guardar();
+  return perfil;
+}
+
+export function arenaActual(trofeos = perfil.trofeos) {
+  let a = ARENAS[0];
+  for (const x of ARENAS) if (trofeos >= x.desde) a = x;
+  return a;
+}
+
+export function siguienteArena() {
+  const a = arenaActual();
+  return ARENAS[a.id + 1] || null;
+}
+
+export function desbloquearPorArena() {
+  const a = arenaActual();
+  const nuevas = [];
+  for (const id of IDS) {
+    if (CARTAS[id].arena <= a.id && !perfil.cartas[id]) {
+      perfil.cartas[id] = { nivel: 1, cant: 0 };
+      nuevas.push(id);
+    }
+  }
+  if (nuevas.length) perfil.nuevas = [...new Set([...(perfil.nuevas || []), ...nuevas])];
+  return nuevas;
+}
+
+export function nivelesMazo() {
+  const n = {};
+  for (const id of perfil.mazo) n[id] = perfil.cartas[id]?.nivel || 1;
+  return n;
+}
+
+export function puedeMejorar(id) {
+  const c = perfil.cartas[id];
+  if (!c || c.nivel >= MAX_NIVEL) return false;
+  return c.cant >= CARTAS_POR_NIVEL[c.nivel] && perfil.oro >= ORO_POR_NIVEL[c.nivel];
+}
+
+export function mejorar(id) {
+  if (!puedeMejorar(id)) return false;
+  const c = perfil.cartas[id];
+  c.cant -= CARTAS_POR_NIVEL[c.nivel];
+  perfil.oro -= ORO_POR_NIVEL[c.nivel];
+  c.nivel++;
+  guardar();
+  return true;
+}
+
+// ---------------------------------------------------------------- rival
+
+export function armarRival(rng = Math.random) {
+  const arena = arenaActual();
+  const disponibles = IDS.filter((id) => CARTAS[id].arena <= arena.id);
+  // siempre con un hechizo, algo antiaéreo y algo que ataque torres
+  const elegir = (lista) => lista[Math.floor(rng() * lista.length)];
+  const mazo = new Set();
+  const hechizos = disponibles.filter((id) => CARTAS[id].tipo === 'hechizo' && CARTAS[id].stats.dano);
+  mazo.add(elegir(hechizos));
+  const ataque = disponibles.filter((id) => CARTAS[id].rol.includes('ataque') || CARTAS[id].rol.includes('tanque'));
+  if (ataque.length && rng() < 0.85) mazo.add(elegir(ataque));
+  const aereo = disponibles.filter((id) => CARTAS[id].stats.objetivos === 'ambos' && CARTAS[id].tipo === 'tropa');
+  mazo.add(elegir(aereo));
+  const resto = disponibles.filter((id) => !mazo.has(id));
+  while (mazo.size < 8 && resto.length) mazo.add(resto.splice(Math.floor(rng() * resto.length), 1)[0]);
+  const mios = Object.values(nivelesMazo());
+  const prom = mios.reduce((a, b) => a + b, 0) / mios.length;
+  const porTrofeos = 1 + Math.floor(perfil.trofeos / 180);
+  const nivel = Math.max(1, Math.min(MAX_NIVEL, Math.round(Math.min(porTrofeos, prom + 0.5) + (rng() < 0.3 ? -1 : 0))));
+  const niveles = {};
+  for (const id of mazo) niveles[id] = nivel;
+  const trofeos = Math.max(0, perfil.trofeos + Math.round((rng() - 0.5) * 60));
+  const habilidad = Math.min(0.9, 0.38 + perfil.trofeos / 1200 + rng() * 0.1);
+  return { nombre: elegir(NOMBRES_RIVAL), mazo: [...mazo], niveles, trofeos, nivel, habilidad };
+}
+
+// ---------------------------------------------------------------- resultado y cofres
+
+export function registrarResultado(ganador, coronas) {
+  const r = { trofeos: 0, oro: 0, cofre: null, arenaNueva: null, cartasNuevas: [] };
+  const arenaAntes = arenaActual();
+  perfil.stats.coronas += coronas[0];
+  if (ganador === 0) {
+    perfil.stats.victorias++;
+    if (coronas[0] === 3) perfil.stats.tresCoronas++;
+    r.trofeos = 28 + Math.floor(Math.random() * 5);
+    r.oro = 12 + coronas[0] * 4 + Math.floor(Math.random() * 6);
+    const libre = perfil.cofres.findIndex((c) => !c);
+    if (libre >= 0) {
+      const tipo = CICLO_COFRES[perfil.cicloCofre % CICLO_COFRES.length];
+      perfil.cicloCofre++;
+      perfil.cofres[libre] = { tipo, estado: 'cerrado', fin: 0, arena: arenaActual().id };
+      r.cofre = { tipo, slot: libre };
+    }
+  } else if (ganador === 1) {
+    perfil.stats.derrotas++;
+    r.trofeos = -Math.min(perfil.trofeos - arenaActual().desde, 17 + Math.floor(Math.random() * 5));
+  } else {
+    perfil.stats.empates++;
+  }
+  perfil.trofeos = Math.max(0, perfil.trofeos + r.trofeos);
+  perfil.record = Math.max(perfil.record, perfil.trofeos);
+  perfil.oro += r.oro;
+  const arenaDespues = arenaActual();
+  if (arenaDespues.id > arenaAntes.id) {
+    r.arenaNueva = arenaDespues;
+    r.cartasNuevas = desbloquearPorArena();
+  }
+  guardar();
+  return r;
+}
+
+export function abriendoAlguno() {
+  return perfil.cofres.some((c) => c && c.estado === 'abriendo' && c.fin > Date.now());
+}
+
+export function estadoCofre(c) {
+  if (!c) return null;
+  if (c.estado === 'abriendo' && Date.now() >= c.fin) c.estado = 'listo';
+  return c.estado;
+}
+
+export function empezarCofre(slot) {
+  const c = perfil.cofres[slot];
+  if (!c || c.estado !== 'cerrado' || abriendoAlguno()) return false;
+  c.estado = 'abriendo';
+  c.fin = Date.now() + TIPOS_COFRE[c.tipo].seg * 1000;
+  guardar();
+  return true;
+}
+
+export function abrirCofre(slot) {
+  const c = perfil.cofres[slot];
+  if (!c || estadoCofre(c) !== 'listo') return null;
+  const t = TIPOS_COFRE[c.tipo];
+  const arenaId = Math.max(c.arena ?? 0, 0);
+  const oro = Math.round((t.oro[0] + Math.random() * (t.oro[1] - t.oro[0])) * (1 + arenaId * 0.25));
+  const disponibles = IDS.filter((id) => CARTAS[id].arena <= arenaActual().id);
+  const elegidas = [];
+  const pool = [...disponibles];
+  for (let i = 0; i < t.tipos && pool.length; i++) elegidas.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  // repartir la cantidad (las épicas valen más: salen menos)
+  const total = Math.round(t.cartas * (1 + arenaId * 0.3));
+  const pesos = elegidas.map((id) => (CARTAS[id].rareza === 'epica' ? 0.25 : CARTAS[id].rareza === 'especial' ? 0.6 : 1));
+  const suma = pesos.reduce((a, b) => a + b, 0);
+  const premios = elegidas.map((id, i) => ({ id, cant: Math.max(1, Math.round((total * pesos[i]) / suma)) }));
+  for (const p of premios) {
+    if (!perfil.cartas[p.id]) { perfil.cartas[p.id] = { nivel: 1, cant: 0 }; p.nueva = true; }
+    perfil.cartas[p.id].cant += p.cant;
+  }
+  perfil.oro += oro;
+  perfil.cofres[slot] = null;
+  guardar();
+  return { tipo: c.tipo, oro, premios };
+}
+
+export function segundosRestantes(c) {
+  return Math.max(0, Math.ceil((c.fin - Date.now()) / 1000));
+}
+
+export function textoTiempo(seg) {
+  if (seg >= 3600) return `${Math.floor(seg / 3600)}h ${Math.floor((seg % 3600) / 60)}m`;
+  if (seg >= 60) return seg % 60 ? `${Math.floor(seg / 60)}m ${seg % 60}s` : `${seg / 60} min`;
+  return `${seg}s`;
+}
+
+export function elixirPromedio(mazo = perfil.mazo) {
+  return (mazo.reduce((a, id) => a + CARTAS[id].costo, 0) / mazo.length).toFixed(1);
+}
+
+// Fin de una partida de Defensa: récord y un poco de oro por cada oleada superada.
+// Si se superan todas las oleadas: un premio enorme y todas las cartas desbloqueadas.
+export const ORO_POR_OLEADA = 3;
+export const ORO_MAX_DEFENSA = 60;
+export const PREMIO_DEFENSA = { trofeos: 300, oro: 2500 };
+export function registrarDefensa(superadas, duo, gano = false) {
+  const clave = duo ? 'duo' : 'solo';
+  const antes = perfil.defensa[clave];
+  const record = superadas > antes;
+  if (record) perfil.defensa[clave] = superadas;
+  const r = { oro: Math.min(ORO_MAX_DEFENSA, superadas * ORO_POR_OLEADA), trofeos: 0, record, antes, mejor: perfil.defensa[clave], gano, cartasNuevas: [], arenaNueva: null };
+  if (gano) {
+    const arenaAntes = arenaActual();
+    perfil.defensa.ganadas = (perfil.defensa.ganadas || 0) + 1;
+    r.trofeos = PREMIO_DEFENSA.trofeos;
+    r.oro += PREMIO_DEFENSA.oro;
+    perfil.trofeos += r.trofeos;
+    perfil.record = Math.max(perfil.record, perfil.trofeos);
+    if (arenaActual().id > arenaAntes.id) r.arenaNueva = arenaActual();
+    r.cartasNuevas = desbloquearTodas();
+  }
+  perfil.oro += r.oro;
+  guardar();
+  return r;
+}
+
+// Todas las cartas que falten pasan a la colección (a nivel 1)
+export function desbloquearTodas() {
+  const nuevas = [];
+  for (const id of IDS) {
+    if (perfil.cartas[id]) continue;
+    perfil.cartas[id] = { nivel: 1, cant: 0 };
+    nuevas.push(id);
+  }
+  if (nuevas.length) perfil.nuevas = [...new Set([...(perfil.nuevas || []), ...nuevas])];
+  return nuevas;
+}
