@@ -1,6 +1,6 @@
 /* Service worker del juego: lo guarda en el celular para jugar sin internet.
    Cambiá VERSION cada vez que publiques cambios. */
-const VERSION = 'fortines-v13';
+const VERSION = 'fortines-v14';
 const ARCHIVOS = [
   './',
   './index.html',
