@@ -2557,7 +2557,10 @@
   // Cuando se publica una versión nueva, avisa y se actualiza con un toque
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !enMarco) {
     try {
-      const yaHabia = !!navigator.serviceWorker.controller;
+      // En GitHub Pages, la página puede venir controlada por el service worker de Notas (la raíz):
+      // eso no cuenta como «había una versión de Escala».
+      const c0 = navigator.serviceWorker.controller;
+      const yaHabia = !!(c0 && /\/escala\/sw\.js$/.test(c0.scriptURL));
       navigator.serviceWorker.register('sw.js').catch(() => {});
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!yaHabia) return;
