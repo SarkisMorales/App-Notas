@@ -1373,10 +1373,155 @@ function pampero(a) {
   }
 }
 
+// ---- El Fisura: llega en moto haciendo willy, se baja con el fierro y grita
+const JOG = '#3a3d4a', JOG_L = '#d8dbe6', ZAPA = '#f6f6fa', GORRA = '#1c1c24';
+
+function gorrita(x, y, r) {
+  C.beginPath(); C.arc(x, y, r, Math.PI, 0); C.closePath(); fill(GORRA, 1.8);
+  // visera plana, un poco de costado
+  poli([x + r * 0.35, y - 0.6, x + r * 1.75, y - 2.2, x + r * 1.85, y - 0.2, x + r * 0.4, y + 1]); fill('#111116', 1.5);
+  if (!TINTE) { C.beginPath(); C.moveTo(x - r * 0.45, y - r * 0.55); C.lineTo(x + r * 0.15, y - r * 0.75); trazo('#ffffff', 1.3); }
+}
+
+function fierro(x, y, ang, fogonazo) {
+  C.save(); C.translate(x, y); C.rotate(ang);
+  rr(0, -1.9, 7, 3.8, 1.8); fill(PIEL, 1.3);
+  rr(4.5, -4.2, 9.5, 3.4, 0.9); fill('#2b2b33', 1.3);
+  rr(5, -1.2, 3.2, 5.6, 1); fill('#2b2b33', 1.2);
+  if (!TINTE) { rr(6, -3.8, 6.5, 1, 0.4); luz('rgba(255,255,255,0.25)'); }
+  if (fogonazo > 0 && !TINTE) {
+    C.globalAlpha = fogonazo;
+    poli([14, -2.5, 19, -6.5, 18, -3.4, 24, -2.5, 18, -1.4, 19, 1.5]); luz('#fff27a');
+    circ(15.5, -2.5, 2.2); luz('#ffffff');
+    C.globalAlpha = 1;
+  }
+  C.restore();
+}
+
+// el pibe parado: buzo del color del equipo, jogging, zapatillas blancas, gorrita y el fierro
+function pibe(a, grita = 0, brazoArriba = 0) {
+  const eq = a.eq;
+  piernas(a, JOG, ZAPA, 4, 11, 6);
+  if (!TINTE) for (const lado of [-1, 1]) { C.beginPath(); C.moveTo(lado * 4 + (lado < 0 ? -2.6 : 2.6), -10.5); C.lineTo(lado * 4 + (lado < 0 ? -2.6 : 2.6), -4.5); trazo(JOG_L, 1); }
+  C.save();
+  C.translate(0, -rebote(a, 1.2));
+  const ang = brazoArriba ? -1.25 * brazoArriba : -0.12 - a.alza * 0.2 - a.golpe * 0.45 + vaiven(a, 0.15) * (1 - a.alza);
+  const fog = a.golpe > 0.55 ? (a.golpe - 0.55) / 0.45 : 0;
+  if (a.espalda) fierro(4, -24, ang, 0);
+  // capucha atrás y buzo
+  ell(-3.5, -30.5, 6.5, 3.2); fill(eq.o, 1.6);
+  rr(-8, -31, 16, 21, 6); fill(eq.p);
+  if (!TINTE) {
+    C.beginPath(); C.moveTo(0.5, -29); C.lineTo(0.5, -12); trazo(eq.o, 1.4);
+    rr(-8, -15, 16, 3.5, 1.5); luz(eq.o);
+    C.beginPath(); C.moveTo(-7.5, -27); C.lineTo(-7.5, -16); trazo('#ffffff', 1.3);
+  }
+  // cabeza
+  circ(0, -37, 7); fill(PIEL);
+  if (!a.espalda) {
+    ojo(3.4, -37.6, 1.6, 0.4); ojo(-0.8, -37.6, 1.5, 0.4);
+    if (!TINTE) {
+      // ojos entrecerrados, de fisura
+      ell(3.4, -38.6, 2.1, 1.1); luz(PIEL_O); ell(-0.8, -38.6, 2, 1.05); luz(PIEL_O);
+      C.beginPath(); C.moveTo(1.8, -40.5); C.lineTo(5.2, -40); trazo('#3b2416', 1.2);
+      // barbita rala
+      for (const [x, y] of [[1, -31.5], [3, -31.2], [5, -32], [-1, -31.8]]) { circ(x, y, 0.45); luz('#6b4a32'); }
+    }
+    if (grita > 0) { ell(3.6, -33, 2.4, 1.2 + grita * 1.8); fill('#5a1a1a', 1.2); if (!TINTE) { rr(2.2, -34.6 - grita * 1.4, 2.8, 1, 0.4); luz('#fff'); } }
+    else { C.beginPath(); C.moveTo(1.4, -33.2); C.quadraticCurveTo(3.8, -32.2, 6, -33.6); trazo('#3b2416', 1.4); }
+  }
+  gorrita(0, -40.5, 7.6);
+  if (!a.espalda) fierro(4, -24, ang, fog);
+  C.restore();
+}
+
+// la moto (origen: en el piso, en el medio de las dos ruedas)
+function moto(eq, t, conRuedas = true) {
+  for (const x of [-13, 13]) {
+    circ(x, -7, 7); fill('#2a2433', 2);
+    circ(x, -7, 3.4); fill(METAL, 1.3);
+    if (conRuedas && !TINTE) for (let i = 0; i < 3; i++) {
+      const an = t * 18 + (i * TAU) / 3;
+      C.beginPath(); C.moveTo(x, -7); C.lineTo(x + Math.cos(an) * 5.6, -7 + Math.sin(an) * 5.6); trazo(METAL_O, 1);
+    }
+  }
+  C.beginPath(); C.moveTo(-13, -7); C.lineTo(-2, -14); C.lineTo(9, -14); trazo(OL, 4.2); trazo(METAL_O, 2.4);
+  C.beginPath(); C.moveTo(13, -7); C.lineTo(8.5, -23); trazo(OL, 4.2); trazo(METAL, 2.4);
+  C.beginPath(); C.moveTo(6, -24.5); C.lineTo(11.5, -25.5); trazo(OL, 3.8); trazo('#3a3a44', 2);
+  rr(-17, -12, 12, 2.8, 1.3); fill(METAL_O, 1.2);
+  poli([-17, -17.5, -6, -17, -8, -13, -18, -14]); fill(eq.o, 1.4);
+  C.beginPath(); C.moveTo(-3.5, -15); C.quadraticCurveTo(1, -23, 9.5, -19.5); C.lineTo(8.5, -14); C.closePath(); fill(eq.p, 1.8);
+  rr(-15, -19.5, 12.5, 4.2, 2); fill('#1f1a26', 1.5);
+  circ(11.4, -19.8, 1.9); fill('#fff6b0', 1);
+}
+
+// el pibe arriba de la moto (en el sistema de la moto)
+function jinete(eq) {
+  C.beginPath(); C.moveTo(-7, -19); C.lineTo(2, -17.5); trazo(OL, 6.6); trazo(JOG, 4.6);
+  C.beginPath(); C.moveTo(2, -17.5); C.lineTo(1.5, -9.5); trazo(OL, 6.2); trazo(JOG, 4.2);
+  rr(-0.5, -10.5, 6.5, 3.6, 1.6); fill(ZAPA, 1.4);
+  rr(-13, -34, 11, 17, 5); fill(eq.p);
+  C.beginPath(); C.moveTo(-5, -30); C.lineTo(9, -25); trazo(OL, 5.6); trazo(eq.p, 3.6);
+  circ(9.5, -25, 2.2); fill(PIEL, 1.2);
+  circ(-6, -39.5, 6.4); fill(PIEL);
+  if (!TINTE) {
+    ojo(-2.6, -40, 1.4, 0.45);
+    C.beginPath(); C.moveTo(-3.8, -35.8); C.quadraticCurveTo(-1.6, -34.6, 0.4, -36.2); trazo('#3b2416', 1.3);
+  }
+  gorrita(-6, -42.6, 7);
+}
+
+function fisura(a) {
+  if (a.retrato) {
+    // en la carta: la moto estacionada atrás
+    C.save(); C.translate(-17, -1); C.scale(0.85, 0.85); moto(a.eq, 0, false); C.restore();
+    pibe(a, a.golpe > 0.3 ? 0.6 : 0);
+    return;
+  }
+  const k = a.moto;
+  if (k === undefined || k >= 1) { pibe(a); return; }
+  const MX = -18; // donde queda la moto
+  const humo = (x) => {
+    if (TINTE) return;
+    for (let i = 0; i < 3; i++) {
+      const f = (a.t * 2.5 + i / 3) % 1;
+      C.globalAlpha = (1 - f) * 0.5;
+      circ(x - 18 - f * 16, -9 - f * 6, 2 + f * 4); luz('#bfb8c8');
+    }
+    C.globalAlpha = 1;
+  };
+  if (k < 0.6) {
+    // viene a toda velocidad, en una rueda
+    const p = k / 0.6, e = 1 - (1 - p) * (1 - p);
+    const x = MX - 190 * (1 - e);
+    const willy = -0.45 + Math.sin(a.t * 14) * 0.05;
+    humo(x);
+    C.save(); C.translate(x - 13, 0); C.rotate(willy); C.translate(13, 0);
+    moto(a.eq, a.t); jinete(a.eq);
+    C.restore();
+    return;
+  }
+  // baja la rueda, frena y se tira de la moto
+  const q = Math.min(1, (k - 0.6) / 0.18);
+  const willy = -0.45 * Math.max(0, 1 - q * 1.6);
+  C.save();
+  if (k > 0.88) C.globalAlpha = Math.max(0, 1 - (k - 0.88) / 0.12);
+  C.save(); C.translate(MX - 13, 0); C.rotate(willy); C.translate(13, 0); moto(a.eq, a.t * (1 - q), q < 1); C.restore();
+  C.restore();
+  if (q < 1) {
+    const x = MX - 6 + (6 - MX) * q, salto = Math.sin(q * Math.PI) * 13;
+    C.save(); C.translate(x - 6 * (1 - q), -salto); pibe({ ...a, mov: false }, 0, 0.3); C.restore();
+  } else {
+    // ¡muerte a la gorra!
+    const g = Math.min(1, (k - 0.78) / 0.06);
+    pibe({ ...a, mov: false, alza: 0, golpe: 0 }, g, g);
+  }
+}
+
 export const SPRITES = { escudero, honderos: hondero, ratas: rata, gauchos: gaucho, carpincho, mole, hechicera, buho, abejas: abeja, torreta,
   pomberitos: pomberito, tatu, condor, yaguarete, granadero, hormiguero, hormiga, catapulta, globo,
   nandu, tucan, murcielagos: murcielago, cerbatanera, llama, vizcachas: vizcacha, cepo, boleador, mangrullo, yarara, mula, sapo,
-  payador, yacare, luzMala, fogon, trochita, fogonero, curandera, gliptodonte, lobizon, yerbatal, pampero };
+  payador, yacare, luzMala, fogon, trochita, fogonero, curandera, gliptodonte, lobizon, yerbatal, pampero, fisura };
 
 // Altura visual (en casillas) para ubicar barras de vida
 export const ALTURA_SPRITE = {
@@ -1384,7 +1529,7 @@ export const ALTURA_SPRITE = {
   pomberitos: 1.0, tatu: 1.15, condor: 0.95, yaguarete: 1.0, granadero: 2.0, hormiguero: 1.3, hormiga: 0.65, catapulta: 1.15, globo: 2.0,
   nandu: 1.4, tucan: 0.9, murcielagos: 0.65, cerbatanera: 1.2, llama: 1.5, vizcachas: 0.85, cepo: 0.5, boleador: 1.3, mangrullo: 2.0,
   yarara: 0.7, mula: 1.2, sapo: 0.6, payador: 1.4, yacare: 0.6, luzMala: 0.9, fogon: 1.15, trochita: 1.3, fogonero: 1.15,
-  curandera: 1.3, gliptodonte: 1.4, lobizon: 1.65, yerbatal: 1.3, pampero: 1.95,
+  curandera: 1.3, gliptodonte: 1.4, lobizon: 1.65, yerbatal: 1.3, pampero: 1.95, fisura: 1.55,
 };
 export const VUELO = { buho: 1.05, abejas: 0.75, condor: 1.2, globo: 1.6, tucan: 1.0, murcielagos: 0.8, luzMala: 1.0 };
 
@@ -1754,10 +1899,10 @@ const ESCALA_RETRATO = {
   pomberitos: 3.1, tatu: 2.8, condor: 2.55, yaguarete: 2.4, granadero: 1.75, hormiguero: 2.4, hormiga: 3.4, catapulta: 2.4, globo: 1.95,
   nandu: 2.55, tucan: 2.9, murcielagos: 2.5, cerbatanera: 2.9, llama: 2.4, vizcachas: 2.7, cepo: 3.3, boleador: 2.5, mangrullo: 1.75,
   yarara: 2.9, mula: 2.35, sapo: 3.2, payador: 2.45, yacare: 2.3, luzMala: 3.2, fogon: 2.6, trochita: 2.2, fogonero: 2.8,
-  curandera: 2.6, gliptodonte: 1.62, lobizon: 2.25, yerbatal: 2.2, pampero: 1.75,
+  curandera: 2.6, gliptodonte: 1.62, lobizon: 2.25, yerbatal: 2.2, pampero: 1.75, fisura: 2.2,
 };
 const PIE_RETRATO = { buho: -18, abejas: 0, torreta: -4, mole: 0, carpincho: 0, condor: -12, globo: 2, tucan: -16, luzMala: -14, cepo: -14, yarara: -6, yacare: -8 };
-const DX_RETRATO = { carpincho: -5, yaguarete: -4, granadero: -7, catapulta: -1, nandu: -3, cerbatanera: -5, llama: -4, yacare: -3, gliptodonte: 9, pampero: -7, mula: -3, trochita: 1, payador: -3 };
+const DX_RETRATO = { carpincho: -5, yaguarete: -4, granadero: -7, catapulta: -1, nandu: -3, cerbatanera: -5, llama: -4, yacare: -3, gliptodonte: 9, pampero: -7, mula: -3, trochita: 1, payador: -3, fisura: 5 };
 const ICONO_HECHIZO = {};
 export const esHechizo = (id) => !!ICONO_HECHIZO[id];
 
@@ -1817,7 +1962,7 @@ export function retrato(id, rareza, w = 160, h = 200, equipo = 0) {
   fondoRetrato(ctx, w, h, rareza, !!ICONO_HECHIZO[id], 0);
   const capa = document.createElement('canvas');
   capa.width = w; capa.height = h;
-  const a = { eq: EQUIPOS[equipo], anda: 0, mov: false, alza: 0, golpe: 0, espalda: false, t: 0.4, semilla: 1, ang: -0.5 };
+  const a = { eq: EQUIPOS[equipo], anda: 0, mov: false, alza: 0, golpe: 0, espalda: false, t: 0.4, semilla: 1, ang: -0.5, retrato: true };
   capaPersonajes(capa, id, w, h, a);
   ponerCapa(ctx, capa, w);
   terminarRetrato(ctx, w, h);
@@ -1835,7 +1980,7 @@ export function animarRetrato(cv, id, rareza, equipo = 0) {
   const t0 = performance.now();
   let vivo = true;
   const CICLO = 4.2;
-  const a = { eq: EQUIPOS[equipo], anda: 0, mov: false, alza: 0, golpe: 0, espalda: false, t: 0, semilla: 1, ang: -0.5, cargando: false };
+  const a = { eq: EQUIPOS[equipo], anda: 0, mov: false, alza: 0, golpe: 0, espalda: false, t: 0, semilla: 1, ang: -0.5, cargando: false, retrato: true };
   const paso = (ahora) => {
     // se frena solo cuando el lienzo sale de la página o queda oculto (modal cerrado)
     if (!vivo || !cv.isConnected || cv.offsetParent === null) return;

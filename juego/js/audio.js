@@ -69,6 +69,30 @@ class Sonido {
       for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
+    this.despertarVoz();
+  }
+
+  // Voz del teléfono (para el grito del Fisura). En iPhone hay que "despertarla" con un toque.
+  hablar(texto) {
+    const ss = window.speechSynthesis;
+    if (!this.activo || !ss || !window.SpeechSynthesisUtterance) return;
+    try {
+      const u = new SpeechSynthesisUtterance(texto);
+      const voces = ss.getVoices();
+      const v = voces.find((x) => /es[-_]AR/i.test(x.lang)) || voces.find((x) => /es[-_](419|MX|US|CO|CL|UY)/i.test(x.lang)) || voces.find((x) => /^es/i.test(x.lang));
+      if (v) u.voice = v;
+      u.lang = v ? v.lang : 'es-AR';
+      u.rate = 1.1; u.pitch = 0.7; u.volume = 1;
+      ss.cancel();
+      ss.speak(u);
+    } catch (e) { /* sin voz */ }
+  }
+
+  despertarVoz() {
+    const ss = window.speechSynthesis;
+    if (this.vozLista || !ss || !window.SpeechSynthesisUtterance) return;
+    this.vozLista = true;
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; ss.speak(u); ss.getVoices(); } catch (e) { /* nada */ }
   }
 
   alternar() {
@@ -203,6 +227,17 @@ class Sonido {
       case 'carta-sale': this.osc('triangle', 880, 1320, 0.14, 0.18); break;
       case 'moneda': this.osc('square', 1318, 1318, 0.06, 0.08); this.osc('square', 1760, 1760, 0.12, 0.08, 0.06); break;
       case 'mejora': [523, 659, 784, 1047, 1319].forEach((f, i) => this.osc('triangle', f, f, 0.3, 0.2, i * 0.07)); break;
+      case 'moto': {
+        // motor que se acerca acelerando, con cambios
+        for (const [i, f0, f1] of [[0, 70, 150], [0.45, 95, 190], [0.85, 120, 240]]) {
+          this.osc('sawtooth', f0, f1, 0.5, 0.09, i);
+          this.osc('square', f0 * 0.5, f1 * 0.5, 0.5, 0.05, i);
+        }
+        this.ruido(1.3, 0.1, 'bandpass', 300, 900, 2);
+        this.osc('sawtooth', 200, 60, 0.4, 0.08, 1.35);
+        break;
+      }
+      case 'grito': this.ruido(0.5, 0.25, 'bandpass', 900, 600, 1.5); this.osc('sawtooth', 260, 180, 0.45, 0.08); break;
       case 'trueno':
         this.ruido(0.08, 0.5, 'highpass', 3000, 6000);
         this.osc('sawtooth', 1800, 120, 0.18, 0.12);
@@ -245,6 +280,7 @@ class Sonido {
     switch (e.tipo) {
       case 'portal': this.play('portal'); break;
       case 'jugar': {
+        if (e.carta === 'fisura') { this.play('moto'); break; }
         const hechizo = CARTAS[e.carta]?.tipo === 'hechizo';
         this.play(e.carta === 'meteorito' ? 'meteoro' : e.carta === 'fardo' ? 'fardo' : 'tirar');
         if (!hechizo) setTimeout(() => this.play('aterriza'), 260);
@@ -280,6 +316,7 @@ class Sonido {
         break;
       case 'explosion': this.play(e.tipo === 'bomba' ? 'bomba' : 'explosion'); break;
       case 'rayo': this.play('trueno'); break;
+      case 'grito': this.play('grito'); this.hablar('¡Muerte a la gorra!'); break;
       case 'tormenta': this.play('trueno'); this.play('meteoro'); break;
       case 'helada': this.play('helada'); break;
       case 'mate': this.play('mate'); break;

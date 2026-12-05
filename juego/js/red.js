@@ -7,7 +7,7 @@
 //    Si un paquete se pierde no se frena todo esperando el reenvío: la foto siguiente ya trae el estado.
 // Si la conexión se corta en plena batalla, el invitado se vuelve a conectar solo a la misma sala.
 
-export const VERSION_RED = 6;
+export const VERSION_RED = 7;
 const ID_RAPIDO = 50; // número fijo del canal rápido (los dos lados lo crean igual, sin negociarlo)
 const COLA_MAX_RAPIDO = 16 * 1024; // si el canal tiene más que esto sin salir, la red está saturada: se saltea la foto
 const COLA_MAX_SEGURO = 64 * 1024;
