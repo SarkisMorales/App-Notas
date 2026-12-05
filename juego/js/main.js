@@ -972,7 +972,7 @@ function eventoDefensa(e) {
     case 'olaFin':
       aviso(`¡OLEADA ${e.n} SUPERADA!${e.cura ? '<small>Las torres se curan</small>' : ''}`);
       sonido.play(e.cura ? 'mejora' : 'corona');
-      if (e.cura) for (const t of B.ents) if (t.clase === 'torre' && t.viva) R.fx.texto(t.x, t.y, 3, '+vida', '#8dff8a', 1.2, 0.7);
+      for (const t of B.ents) if (t.clase === 'torre' && t.viva && (e.cura || t.hp < t.hpMax)) R.fx.texto(t.x, t.y, 3, '+vida', '#8dff8a', e.cura ? 1.2 : 0.9, e.cura ? 0.7 : 0.5);
       return true;
     case 'jugar':
       // las cartas del compañero llevan su nombre, para saber quién tiró qué
@@ -1241,7 +1241,7 @@ function menuDefensa() {
   sonido.play('boton');
   const d = perfil.defensa;
   const { caja } = modal(`<h2>Defensa del fortín</h2>
-    <p>Salen oleadas y oleadas de enemigos de los portales. Defendé tus torres con tus cartas: si cae el rey, se termina. Cada 5 oleadas viene un jefe y las torres se curan.</p>
+    <p>Salen oleadas y oleadas de enemigos de los portales. Defendé tus torres con tus cartas: si cae el rey, se termina. Después de cada oleada las torres recuperan un poco de vida, y cada 5 viene un jefe y se curan bastante. Los enemigos se ajustan al nivel de tus cartas: cada oleada es un poco más difícil, pero nunca imposible.</p>
     <div class="def-records"><span>Solo <b>${d.solo}</b></span><span>Con amigo <b>${d.duo}</b></span></div>
     <div class="botonera"><button class="btn-amarillo" id="btnDefSolo">Jugar solo</button></div>
     <div class="botonera"><button class="btn-azul" id="btnDefAmigo">Con un amigo</button></div>
@@ -1776,7 +1776,7 @@ function ajustes() {
       <li>Al terminar el tiempo gana el que tiene más coronas. Si hay empate, <b>muerte súbita</b>.</li>
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo.</li>
     </ul>
-    <div class="ajuste-version">Fortines v1.8</div>
+    <div class="ajuste-version">Fortines v1.9</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
   caja.querySelector('#swMusica').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternarMusica()); sonido.play('boton'); };
