@@ -14,9 +14,12 @@ export const PORTALES = Object.fromEntries(posicionesTorres(1).map((p) => [p.lad
 export const PAUSA_INICIAL = 7; // para acomodarse antes de la primera oleada
 export const PAUSA = 9; // respiro entre oleadas
 const PLAZO_EXTRA = 55; // si una oleada se estira mucho, la siguiente sale igual
-const CURA_CADA = 5; // cada 5 oleadas las torres se curan un poco
+const CURA_CADA = 5; // cada 5 oleadas las torres se curan bastante
 const CURA = 0.35;
+const CURA_OLA = 0.1; // y al terminar cada oleada, un poquito (si no, el desgaste solo ya hace imposible seguir)
 const TOPE_TROPAS = 30; // tropas propias vivas por jugador
+const VIDA_CLON = 15; // las copias del espejismo se desvanecen (acá no hay torres rivales que las rompan)
+const TOPE_ENEMIGOS = 40; // con tantos enemigos vivos, los portales esperan (si no, el teléfono se pone lento)
 const PERSIGUE_DESDE = 8.5; // las tropas propias no van a buscar enemigos que recién salen del portal
 
 // Enemigos posibles y desde qué oleada aparecen
@@ -48,8 +51,39 @@ const ENEMIGOS = [
 ];
 const JEFES = ['mole', 'globo', 'granadero', 'carpincho', 'yaguarete', 'lobizon', 'gliptodonte'];
 
-export function nivelEnemigo(n) {
-  return Math.min(MAX_NIVEL, 1 + Math.floor((n - 1) / 2));
+// Curva de dificultad. Los enemigos siguen el nivel de las cartas de quien defiende: arrancan 2 niveles
+// abajo, suben uno cada 5 oleadas y nunca pasan de 1 nivel arriba. Desde ahí la dificultad sigue
+// subiendo de a poco (más enemigos y un poco más de vida), sin un muro donde de golpe es imposible.
+export const CURVA = {
+  presupuestoBase: 4, presupuestoOla: 2.6,
+  duo: 1.9, duoOla: 0.035, // de a dos: casi el doble de enemigos, y cada oleada un poco más (dos ejércitos se juntan mucho)
+  nivelesAbajo: 2, olasPorNivel: 5, nivelesArriba: 1,
+  vidaExtra: 0.025, // por oleada, desde que los enemigos llegan a su nivel tope
+  vidaExtraDuo: 0.08, nivelesArribaDuo: 3, // de a dos se aguanta mucho más: los enemigos pueden pasar 3 niveles y ganan vida más rápido
+  dosJefesDesde: 30,
+};
+
+export function nivelEnemigo(n, base = 3, duo = false) {
+  const nv = base - CURVA.nivelesAbajo + Math.floor((n - 1) / CURVA.olasPorNivel);
+  return clamp(nv, 1, Math.min(MAX_NIVEL, base + (duo ? CURVA.nivelesArribaDuo : CURVA.nivelesArriba)));
+}
+
+// oleada desde la que los enemigos ya están en su nivel tope
+function olaTope(base, duo) {
+  const tope = Math.min(MAX_NIVEL, base + (duo ? CURVA.nivelesArribaDuo : CURVA.nivelesArriba));
+  return 1 + Math.max(0, tope - (base - CURVA.nivelesAbajo)) * CURVA.olasPorNivel;
+}
+
+// nivel promedio de las cartas de los que defienden
+function nivelMazos(mazos, niveles, jugadores) {
+  let suma = 0, n = 0;
+  for (let j = 0; j < jugadores; j++) {
+    for (const id of mazos[j] || []) { suma += (niveles[j] && niveles[j][id]) || 1; n++; }
+  }
+  if (!n) return 1;
+  // mejorar las cartas sí ayuda: los enemigos suben solo 6 décimos de lo que suben tus cartas (desde nivel 3)
+  const prom = suma / n;
+  return clamp(Math.round(prom <= 3 ? prom : 3 + (prom - 3) * 0.6), 1, MAX_NIVEL);
 }
 
 export class Defensa extends Batalla {
@@ -59,6 +93,7 @@ export class Defensa extends Batalla {
     super({ mazos: m, niveles: nv, semilla });
     this.modo = 'defensa';
     this.jugadores = jugadores;
+    this.nivelBase = nivelMazos(m, nv, Math.min(2, jugadores));
     this.ents = this.ents.filter((e) => e.team === 0); // no hay torres rivales
     this.portales = PORTALES;
     this.avisoDoble = true;
@@ -80,6 +115,11 @@ export class Defensa extends Batalla {
 
   paso(dt) {
     if (this.fase === 'fin') return;
+    for (const e of this.ents) {
+      if (!e.clon || !e.viva) continue;
+      if (e.tClon === undefined) e.tClon = this.t;
+      else if (this.t - e.tClon > VIDA_CLON) e.hp = 0;
+    }
     super.paso(dt);
     if (this.fase !== 'fin') this.olas(dt);
   }
@@ -129,8 +169,10 @@ export class Defensa extends Batalla {
       if (this.pausa <= 0) this.empezarOla();
       return;
     }
-    this.tOla += dt;
-    while (this.cola.length && this.cola[0].t <= this.tOla) this.soltar(this.cola.shift());
+    if (this.contarEnemigos() < TOPE_ENEMIGOS) {
+      this.tOla += dt;
+      while (this.cola.length && this.cola[0].t <= this.tOla) this.soltar(this.cola.shift());
+    }
     const vivos = this.contarEnemigos();
     if (!this.cola.length && !vivos) this.terminarOla();
     else if (!this.cola.length && this.tOla > this.finCola + PLAZO_EXTRA) this.empezarOla();
@@ -163,25 +205,24 @@ export class Defensa extends Batalla {
     this.faseOla = 'pausa';
     this.pausa = PAUSA;
     const cura = this.oleada % CURA_CADA === 0;
-    if (cura) {
-      for (const t of this.ents) {
-        if (t.clase !== 'torre' || !t.viva) continue;
-        t.hp = Math.min(t.hpMax, t.hp + t.hpMax * CURA);
-      }
+    for (const t of this.ents) {
+      if (t.clase !== 'torre' || !t.viva) continue;
+      t.hp = Math.min(t.hpMax, t.hp + t.hpMax * (cura ? CURA : CURA_OLA));
     }
     this.ev('olaFin', { n: this.oleada, cura });
   }
 
   armarOla(n) {
     const rnd = this.rng;
-    const nivel = nivelEnemigo(n);
-    // pasado el nivel máximo, los enemigos siguen ganando vida
-    const mult = 1 + Math.max(0, n - (2 * (MAX_NIVEL - 1) + 1)) * 0.09;
-    let presupuesto = (4 + n * 2.7 + n * n * 0.07) * (this.jugadores > 1 ? 1.9 : 1);
+    const duo = this.jugadores > 1;
+    const nivel = nivelEnemigo(n, this.nivelBase, duo);
+    // pasado su nivel tope, los enemigos siguen ganando un poco de vida
+    const mult = 1 + Math.max(0, n - olaTope(this.nivelBase, duo)) * (duo ? CURVA.vidaExtraDuo : CURVA.vidaExtra);
+    let presupuesto = (CURVA.presupuestoBase + n * CURVA.presupuestoOla) * (this.jugadores > 1 ? CURVA.duo + n * CURVA.duoOla : 1);
     const elegidas = [];
     const jefe = n % 5 === 0;
     if (jefe) {
-      const cuantos = n >= 20 ? 2 : 1;
+      const cuantos = n >= CURVA.dosJefesDesde ? 2 : 1;
       for (let i = 0; i < cuantos; i++) {
         const id = JEFES[(n / 5 - 1 + i) % JEFES.length];
         elegidas.push({ id, jefe: true });
