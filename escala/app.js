@@ -31,6 +31,11 @@
   // Cada «Lo hice» con su fecha (para Tu cielo). Si no existe todavía, se arma con lo que ya había.
   if (!Array.isArray(estado.log)) estado.log = Object.entries(estado.hechas).filter(([, f]) => typeof f === 'string').map(([id, f]) => ({ f, id }));
   if (!Array.isArray(estado.cartas)) estado.cartas = [];
+  // Última vez que viste cada tarjeta (para no repetirte las mismas). Arranca con lo que ya marcaste.
+  if (!estado.vistas || typeof estado.vistas !== 'object') {
+    estado.vistas = {};
+    for (const e of estado.log) if (!(estado.vistas[e.id] >= e.f)) estado.vistas[e.id] = e.f;
+  }
   let filtro = 'todo';
   function leer() {
     try {
@@ -603,7 +608,7 @@
         <div class="vos r" style="--t:${b + 80}ms"><span class="lbl">Para vos</span><p>${esc(e.v)}</p></div>
       </div>
       <footer class="acciones">
-        <p class="fuente r" style="--t:${b + 150}ms">Fuente: ${esc(e.s)}</p>
+        <p class="fuente r" style="--t:${b + 150}ms">${fuenteHTML(e.s)}</p>
         <div class="botones r" style="--t:${b + 190}ms">
           <button class="accion" type="button" data-acc="guardar" aria-pressed="${guardada}">${ICON.guardar}<span>${guardada ? 'Guardada' : 'Guardar'}</span></button>
           <button class="accion" type="button" data-acc="compartir">${ICON.compartir}<span>Compartir</span></button>
@@ -628,7 +633,7 @@
       <div class="card-in">
         <svg class="fin-aros r" style="--t:0ms" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" stroke="#a790ff" pathLength="100"/><circle cx="60" cy="60" r="33" stroke="#ffb44d" pathLength="100"/><circle cx="60" cy="60" r="16" stroke="#5cc4ff" pathLength="100"/><circle class="nucleo" cx="60" cy="60" r="4.5"/></svg>
         <h2 class="titulo">${palabras(titulo, INICIO_PAL + 260)}</h2>
-        <p class="dato r" style="--t:${b}ms">${cat ? 'Hay mucho más en las otras categorías.' : 'Mañana el orden cambia y te espera otra tarjeta del día.'}</p>
+        <p class="dato r" style="--t:${b}ms">${cat ? 'Hay mucho más en las otras categorías.' : nuevasHoy ? 'Mañana arrancás por las que todavía no viste.' : 'Ya las leíste todas. Desde mañana vuelven primero las que hace más tiempo no ves.'}</p>
         <p class="fin-hoy r" style="--t:${b + 80}ms" id="fin-hoy">${finHoyTxt()}</p>
         <div class="fila r" style="--t:${b + 160}ms">
           <button class="primario" type="button" data-acc="arriba">${ICON.flecha}<span>Volver arriba</span></button>
@@ -642,15 +647,14 @@
      HOY: el feed de tarjetas
      ===================================================================== */
   const feed = $('#feed');
-  let obs = null, tarjetaActiva = null;
+  let obs = null, tarjetaActiva = null, nuevasHoy = TARJETAS.length;
 
-  function ordenDelDia() {
-    const r = azar(semilla('escala-' + hoyISO()));
+  // Mezcla alternando categorías, para que no salgan dos seguidas iguales
+  function intercalar(tarjetas, r, ultima = null) {
     const grupos = {};
-    for (const t of TARJETAS) (grupos[t.c] = grupos[t.c] || []).push(t);
+    for (const t of tarjetas) (grupos[t.c] = grupos[t.c] || []).push(t);
     const colas = Object.keys(grupos).map((k) => mezclar(grupos[k], r));
     const out = [];
-    let ultima = null;
     while (colas.some((c) => c.length)) {
       const distintas = colas.filter((c) => c.length && c[0].c !== ultima);
       const pool = distintas.length ? distintas : colas.filter((c) => c.length);
@@ -662,6 +666,40 @@
     }
     return out;
   }
+
+  // Primero las que nunca viste (o descubriste hoy); después las vistas, de la más olvidada a la más reciente.
+  // El orden se arma una vez por día y queda fijo hasta mañana.
+  function ordenDelDia() {
+    const hoy = hoyISO(), o = estado.orden;
+    if (o && o.dia === hoy && Array.isArray(o.ids) && o.ids.length === TARJETAS.length && o.ids.every((id) => POR_ID[id])) {
+      return { lista: o.ids.map((id) => POR_ID[id]), nuevas: new Set(o.nuevas || []) };
+    }
+    const r = azar(semilla('escala-' + hoy));
+    const vistaAntes = (t) => typeof estado.vistas[t.id] === 'string' && estado.vistas[t.id] < hoy;
+    const nuevas = TARJETAS.filter((t) => !vistaAntes(t));
+    const porDia = {};
+    for (const t of TARJETAS) if (vistaAntes(t)) (porDia[estado.vistas[t.id]] = porDia[estado.vistas[t.id]] || []).push(t);
+    let lista = intercalar(nuevas, r);
+    for (const dia of Object.keys(porDia).sort()) lista = lista.concat(intercalar(porDia[dia], r, lista.length ? lista[lista.length - 1].c : null));
+    estado.orden = { dia: hoy, ids: lista.map((t) => t.id), nuevas: nuevas.map((t) => t.id) };
+    guardar();
+    return { lista, nuevas: new Set(estado.orden.nuevas) };
+  }
+
+  // Marca una tarjeta como vista cuando quedó un rato en pantalla
+  let tVista = 0;
+  function marcarVista(card) {
+    clearTimeout(tVista);
+    const id = card && card.dataset.id;
+    if (!id || !POR_ID[id] || card.classList.contains('efem') || estado.vistas[id] === hoyISO()) return;
+    tVista = setTimeout(() => {
+      if (tarjetaActiva !== card || document.hidden || (vistaActual !== 'hoy' && vistaActual !== null)) return;
+      estado.vistas[id] = hoyISO(); guardar();
+    }, 1500);
+  }
+
+  // La fuente se puede tocar: abre la búsqueda para que la verifiques vos
+  const fuenteHTML = (src) => `Fuente: <a href="https://www.google.com/search?q=${encodeURIComponent(src)}" target="_blank" rel="noopener" aria-label="Buscar la fuente: ${esc(src)}">${esc(src)}<span aria-hidden="true"> ↗</span></a>`;
 
   // Cada palabra del título aparece un poquito después que la anterior
   const PASO_PAL = 30, INICIO_PAL = 130;
@@ -687,7 +725,7 @@
     </article>`;
   }
 
-  function tarjetaHTML(t, i, total, primera) {
+  function tarjetaHTML(t, i, total, primera, nueva) {
     const k = CATS[t.c];
     const guardada = estado.guardadas.includes(t.id);
     const hecha = estado.hechas[t.id] === hoyISO();
@@ -698,7 +736,7 @@
     return `
     <article class="card${cita ? ' cita' : ''}" data-id="${t.id}" data-i="${i}" data-col="${k.col}" style="--c:${k.col}" aria-label="${esc(k.n)}, ${i + 1} de ${total}">
       <div class="card-in">
-        <div class="meta r" style="--t:0ms">${espectro(t.c)}<span class="cat">${k.n}</span><span class="linea">${lineaTxt(t.c)}</span><span class="idx">${i + 1}/${total}</span></div>
+        <div class="meta r" style="--t:0ms">${espectro(t.c)}<span class="cat">${k.n}</span><span class="linea">${lineaTxt(t.c)}</span><span class="idx">${nueva ? '<b class="nueva">Nueva</b>' : ''}${i + 1}/${total}</span></div>
         ${primera ? '<p class="del-dia r" style="--t:70ms">Tarjeta de hoy</p>' : ''}
         ${t.c === 'verificado' ? `<p class="sello ${t.ver ? 'si' : 'no'}" style="--t:${b + 120}ms">${t.ver ? 'Sí lo dijo' : 'No lo dijo'}</p>` : ''}
         <h2 class="titulo">${palabras(tt)}</h2>
@@ -711,7 +749,7 @@
         </div>
       </div>
       <footer class="acciones">
-        <p class="fuente r" style="--t:${b + 300}ms">Fuente: ${esc(t.s)}</p>
+        <p class="fuente r" style="--t:${b + 300}ms">${fuenteHTML(t.s)}</p>
         <div class="botones r" style="--t:${b + 340}ms">
           <button class="accion" type="button" data-acc="guardar" aria-pressed="${guardada}">${ICON.guardar}<span>${guardada ? 'Guardada' : 'Guardar'}</span></button>
           <button class="accion" type="button" data-acc="compartir">${ICON.compartir}<span>Compartir</span></button>
@@ -754,11 +792,14 @@
   }
 
   function renderFeed() {
-    let lista = ordenDelDia();
+    const orden = ordenDelDia();
+    let lista = orden.lista;
     if (filtro !== 'todo') lista = lista.filter((t) => t.c === filtro);
     const todo = filtro === 'todo';
     const conIntro = !estado.vioIntro && todo;
-    const partes = lista.map((t, i) => tarjetaHTML(t, i, lista.length, i === 0 && todo));
+    // Si todavía hay tarjetas sin ver, se marcan; si ya viste todas, nada dice «Nueva»
+    const partes = lista.map((t, i) => tarjetaHTML(t, i, lista.length, i === 0 && todo, orden.nuevas.has(t.id) && orden.nuevas.size < TARJETAS.length));
+    nuevasHoy = orden.nuevas.size;
     // Lo que cambia cada día: la efeméride va segunda y el cielo, un poco después
     if (todo) {
       const ef = efemerideHoy();
@@ -792,6 +833,7 @@
   function activarTarjeta(card) {
     if (!card || card === tarjetaActiva) return;
     tarjetaActiva = card;
+    marcarVista(card);
     if (vistaActual === 'hoy' || vistaActual === null) acento(card.dataset.col || GLOW);
     const hijos = feed.children;
     const conIntro = !!(hijos[0] && hijos[0].classList.contains('intro'));
@@ -869,7 +911,7 @@
         <div><span class="lbl">Hoy <span class="ya">· hecho</span></span><p>${esc(t.h)}</p></div>
         <button class="check" type="button" data-acc="hecho" aria-pressed="${hecha}" aria-label="Lo hice">${ICON.check}</button>
       </div>` : ''}
-      <p class="fuente">Fuente: ${esc(t.s)}</p>
+      <p class="fuente">${fuenteHTML(t.s)}</p>
       <div class="botones">
         <button class="accion" type="button" data-acc="guardar" aria-pressed="${guardada}">${ICON.guardar}<span>${guardada ? 'Guardada' : 'Guardar'}</span></button>
         <button class="accion" type="button" data-acc="compartir">${ICON.compartir}<span>Compartir</span></button>
@@ -1275,6 +1317,7 @@
       pedir();
     }
     function pedir() {
+      if (!enMarcha) arrancar(); else ultimoMov = performance.now();
       if (pend || !activa || enMarcha) return;
       pend = true;
       requestAnimationFrame(() => { pend = false; dibujar(); });
@@ -1407,14 +1450,20 @@
       }
     }
 
-    // Mientras la pestaña está a la vista, los dibujos se mueven solos
-    let enMarcha = false;
+    // Mientras la pestaña está a la vista, los dibujos se mueven solos.
+    // Para cuidar la batería: quieta va a 30 cuadros por segundo, y si nadie la toca
+    // en un minuto y medio se queda en la última imagen hasta el próximo toque.
+    const QUIETA = 2500, DORMIR = 90000;
+    let enMarcha = false, ultimoMov = 0, ultimoCuadro = 0;
     function bucle(ahora) {
       if (!activa || menosMov) { enMarcha = false; return; }
-      dibujar(ahora);
+      const quieta = performance.now() - ultimoMov;
+      if (quieta > DORMIR) { enMarcha = false; return; }
+      if (quieta < QUIETA || ahora - ultimoCuadro > 30) { ultimoCuadro = ahora; dibujar(ahora); }
       requestAnimationFrame(bucle);
     }
     function arrancar() {
+      ultimoMov = performance.now();
       if (enMarcha || menosMov || !activa) return;
       enMarcha = true;
       requestAnimationFrame(bucle);
@@ -1558,6 +1607,7 @@
     const ptrs = new Map();
     let distPrev = 0;
     const distancia = () => { const [a, b] = Array.from(ptrs.values()); return Math.hypot(a.x - b.x, a.y - b.y); };
+    document.addEventListener('pointerdown', arrancar, { passive: true }); // cualquier toque la despierta
     cv.addEventListener('pointerdown', (e) => {
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });

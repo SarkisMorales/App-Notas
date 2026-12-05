@@ -17,7 +17,7 @@
   --star: #eef1fb;
   --mist: #c2c9dc;
   --dust: #8d96b2;
-  --faint: #5d6684;
+  --faint: #7f88a6;
   --glow: #ffd28a;
   --ok: #7cefa6;
   --no: #ff6f61;
@@ -348,7 +348,10 @@ main { position: relative; flex: 1; min-height: 0; pointer-events: none; }
 .sello.si { color: var(--ok); }
 
 .acciones { padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
-.fuente { margin: 0; font: 400 11px/1.45 var(--f-mono); color: var(--faint); }
+.fuente { margin: 0; font: 400 11.5px/1.45 var(--f-mono); color: var(--dust); }
+.fuente a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--dust) 40%, transparent); text-underline-offset: 3px; -webkit-tap-highlight-color: transparent; }
+.fuente a:active { color: var(--star); }
+.meta .idx .nueva { font-weight: 600; color: var(--glow); margin-right: 8px; letter-spacing: 0.12em; }
 .botones { display: flex; gap: 8px; }
 .accion {
   flex: 1; min-width: 0;
