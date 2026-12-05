@@ -83,7 +83,9 @@ export function foto(B, k, eventos, esp = true) {
     tw, u, p, h, ev: eventos,
   };
   if (B.modo === 'defensa') {
-    f.d = [B.oleada, B.superadas, B.faseOla === 'pausa' ? 0 : 1, r2(B.pausa), B.enemigos, r2(B.jug[0].elixir), B.jefeVivo ? 1 : 0];
+    // ... y la Tormenta del invitado y la fuerza de las cartas (en %)
+    f.d = [B.oleada, B.superadas, B.faseOla === 'pausa' ? 0 : 1, r2(B.pausa), B.enemigos, r2(B.jug[0].elixir), B.jefeVivo ? 1 : 0,
+      Math.floor((B.carga?.[1] || 0) * 100), Math.round((B.fuerza || 0) * 100)];
   }
   return f;
 }
@@ -160,7 +162,7 @@ export function fotoBinaria(f, pausa = false) {
   }
   if (f.d) {
     const d = f.d;
-    w.u8(1); w.u16(d[0]); w.u16(d[1]); w.u8(d[2]); w.f32(d[3]); w.u16(d[4]); w.f32(d[5]); w.u8(d[6]);
+    w.u8(1); w.u16(d[0]); w.u16(d[1]); w.u8(d[2]); w.f32(d[3]); w.u16(d[4]); w.f32(d[5]); w.u8(d[6]); w.u8(d[7]); w.u8(d[8]);
   } else w.u8(0);
   return w.fin();
 }
@@ -200,7 +202,7 @@ export function leerFoto(buf) {
   for (let i = 0; i < nh; i++) {
     f.h.push([r.u32(), r.u8(), r.u8(), r.i16c(), r.i16c(), r.u16c(), r.u16c(), r.i16c(), r.i16c()]);
   }
-  if (r.u8() === 1) f.d = [r.u16(), r.u16(), r.u8(), r.f32(), r.u16(), r.f32(), r.u8()];
+  if (r.u8() === 1) f.d = [r.u16(), r.u16(), r.u8(), r.f32(), r.u16(), r.f32(), r.u8(), r.u8(), r.u8()];
   return f;
 }
 
@@ -350,6 +352,8 @@ export class Vista {
       b.enemigos = f.d[4];
       b.jug[1].elixir = f.d[5];
       b.jefeVivo = !!f.d[6];
+      b.carga[0] = (f.d[7] || 0) / 100; // en la vista, el jugador 0 soy yo
+      b.fuerza = (f.d[8] || 0) / 100;
     }
 
     // torres

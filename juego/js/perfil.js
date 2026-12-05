@@ -38,7 +38,7 @@ function base() {
     stats: { victorias: 0, derrotas: 0, empates: 0, coronas: 0, tresCoronas: 0 },
     nuevas: [],
     tutorial: true,
-    defensa: { solo: 0, duo: 0 }, // mejor oleada superada en el modo Defensa
+    defensa: { solo: 0, duo: 0, ganadas: 0 }, // mejor oleada superada en el modo Defensa y veces que se ganó
   };
 }
 
@@ -67,7 +67,7 @@ function reparar(p) {
   p.cofres = cofres.map((c) => (c && TIPOS_COFRE[c.tipo] ? c : null));
   p.nuevas = (p.nuevas || []).filter((id) => IDS.includes(id));
   const d = p.defensa && typeof p.defensa === 'object' ? p.defensa : {};
-  p.defensa = { solo: Math.max(0, Math.floor(+d.solo) || 0), duo: Math.max(0, Math.floor(+d.duo) || 0) };
+  p.defensa = { solo: Math.max(0, Math.floor(+d.solo) || 0), duo: Math.max(0, Math.floor(+d.duo) || 0), ganadas: Math.max(0, Math.floor(+d.ganadas) || 0) };
   for (const k of ['trofeos', 'record', 'oro']) p[k] = Math.max(0, Math.floor(+p[k]) || 0);
   return p;
 }
@@ -249,16 +249,40 @@ export function elixirPromedio(mazo = perfil.mazo) {
   return (mazo.reduce((a, id) => a + CARTAS[id].costo, 0) / mazo.length).toFixed(1);
 }
 
-// Fin de una partida de Defensa: récord y un poco de oro por cada oleada superada
+// Fin de una partida de Defensa: récord y un poco de oro por cada oleada superada.
+// Si se superan todas las oleadas: un premio enorme y todas las cartas desbloqueadas.
 export const ORO_POR_OLEADA = 3;
 export const ORO_MAX_DEFENSA = 60;
-export function registrarDefensa(superadas, duo) {
+export const PREMIO_DEFENSA = { trofeos: 300, oro: 2500 };
+export function registrarDefensa(superadas, duo, gano = false) {
   const clave = duo ? 'duo' : 'solo';
   const antes = perfil.defensa[clave];
   const record = superadas > antes;
   if (record) perfil.defensa[clave] = superadas;
-  const oro = Math.min(ORO_MAX_DEFENSA, superadas * ORO_POR_OLEADA);
-  perfil.oro += oro;
+  const r = { oro: Math.min(ORO_MAX_DEFENSA, superadas * ORO_POR_OLEADA), trofeos: 0, record, antes, mejor: perfil.defensa[clave], gano, cartasNuevas: [], arenaNueva: null };
+  if (gano) {
+    const arenaAntes = arenaActual();
+    perfil.defensa.ganadas = (perfil.defensa.ganadas || 0) + 1;
+    r.trofeos = PREMIO_DEFENSA.trofeos;
+    r.oro += PREMIO_DEFENSA.oro;
+    perfil.trofeos += r.trofeos;
+    perfil.record = Math.max(perfil.record, perfil.trofeos);
+    if (arenaActual().id > arenaAntes.id) r.arenaNueva = arenaActual();
+    r.cartasNuevas = desbloquearTodas();
+  }
+  perfil.oro += r.oro;
   guardar();
-  return { oro, record, antes, mejor: perfil.defensa[clave] };
+  return r;
+}
+
+// Todas las cartas que falten pasan a la colección (a nivel 1)
+export function desbloquearTodas() {
+  const nuevas = [];
+  for (const id of IDS) {
+    if (perfil.cartas[id]) continue;
+    perfil.cartas[id] = { nivel: 1, cant: 0 };
+    nuevas.push(id);
+  }
+  if (nuevas.length) perfil.nuevas = [...new Set([...(perfil.nuevas || []), ...nuevas])];
+  return nuevas;
 }
