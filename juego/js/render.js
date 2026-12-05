@@ -96,7 +96,7 @@ export class Render {
     return [(px - this.L.ox) / this.L.T, (py - this.L.oy) / this.L.T];
   }
 
-  reiniciar() { this.fx.limpiar(); this.vista.clear(); this.fantasmas = []; }
+  reiniciar() { this.fx.limpiar(); this.vista.clear(); this.fantasmas = []; this.nivelNoche = 0; }
 
   // Las tropas que mueren se aplastan y se desvanecen en blanco en vez de desaparecer de golpe
   dibujarFantasmas() {
@@ -214,6 +214,7 @@ export class Render {
     this.hechizos(b);
     this.fx.dibujar(ctx, X, Y, T);
     this.amb.dibujarAire(ctx, X, Y, T);
+    this.noche(b);
     for (const f of barras) f();
     if (extra.preview) this.vistaPrevia(b, extra.preview);
     // online: jugadas mandadas que todavía no confirma el otro celular
@@ -228,6 +229,53 @@ export class Render {
       ctx.fillStyle = `rgba(255,255,235,${this.fx.destelloPantalla * 2.2})`;
       ctx.fillRect(0, 0, this.L.cw || 9999, this.L.ch || 9999);
     }
+  }
+
+  // Mientras haya un Fisura en la arena (ya bajado de la moto) se hace de noche: todo se oscurece
+  // y quedan las antorchas de las torres, la luna y las estrellas.
+  noche(b) {
+    let hay = false;
+    for (const e of b.ents) if (e.viva && e.carta === 'fisura' && e.desplegando <= e.despliegueTotal * 0.2) { hay = true; break; }
+    const dt = Math.max(0, Math.min(0.1, this.t - (this.tNoche ?? this.t)));
+    this.tNoche = this.t;
+    this.nivelNoche = Math.max(0, Math.min(1, (this.nivelNoche || 0) + (hay ? dt * 0.9 : -dt * 0.6)));
+    const n = this.nivelNoche;
+    if (n <= 0.001) return;
+    const ctx = this.ctx, T = this.L.T, X = this.X, Y = this.Y;
+    const w = this.L.cw || 9999, h = this.L.ch || 9999;
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = `rgb(${Math.round(255 - 200 * n)},${Math.round(255 - 185 * n)},${Math.round(255 - 110 * n)})`;
+    ctx.fillRect(-20, -20, w + 40, h + 40);
+    ctx.globalCompositeOperation = 'lighter';
+    // antorchas de las torres
+    for (const t of b.ents) {
+      if (t.clase !== 'torre' || !t.viva) continue;
+      const x = X(t.x), y = Y(t.y) - T * 1.6, r = T * (t.tipoTorre === 'rey' ? 3.6 : 3);
+      const parpadeo = 0.9 + 0.1 * Math.sin(this.t * 9 + t.x);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(255,170,80,${0.32 * n * parpadeo})`); g.addColorStop(1, 'rgba(255,170,80,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // luna y estrellas
+    const lx = X(15.6), ly = Y(1.6);
+    const gl = ctx.createRadialGradient(lx, ly, 0, lx, ly, T * 2.2);
+    gl.addColorStop(0, `rgba(230,235,255,${0.35 * n})`); gl.addColorStop(1, 'rgba(230,235,255,0)');
+    ctx.fillStyle = gl; ctx.fillRect(lx - T * 2.2, ly - T * 2.2, T * 4.4, T * 4.4);
+    ctx.globalAlpha = n;
+    ctx.fillStyle = '#f4f1dc';
+    ctx.beginPath(); ctx.arc(lx, ly, T * 0.75, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(40,45,90,0.9)';
+    ctx.beginPath(); ctx.arc(lx + T * 0.32, ly - T * 0.18, T * 0.62, 0, TAU); ctx.fill();
+    for (let i = 0; i < 26; i++) {
+      const sx = X(((i * 7.31) % 17.4) + 0.3), sy = Y(((i * 3.77) % 30.5) + 0.6);
+      const br = 0.35 + 0.65 * Math.abs(Math.sin(this.t * (0.8 + (i % 5) * 0.3) + i));
+      ctx.globalAlpha = n * br * 0.8;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx, sy, Math.max(1, T * 0.07), Math.max(1, T * 0.07));
+    }
+    ctx.restore();
   }
 
   // Modo Defensa: tres portales donde estarían las torres rivales, de donde salen las oleadas
@@ -447,7 +495,8 @@ export class Render {
     if (u.clase === 'tropa') v.esp = u.dirY < -0.3;
     const vuelo = VUELO[u.carta] || 0;
     let caida = 0, escala = 1;
-    if (u.desplegando > 0) {
+    const enMoto = u.carta === 'fisura' && u.desplegando > 0;
+    if (u.desplegando > 0 && !enMoto) {
       const edad = u.despliegueTotal - u.desplegando;
       if (edad < 0.28) { const k = edad / 0.28; caida = (1 - k) * (1 - k) * 2.5; escala = 0.7 + 0.3 * k; }
     }
@@ -460,6 +509,7 @@ export class Render {
       ang: u.mira, cargando: !!u.cargando,
       furia: u.enFuria || (CARTAS[u.carta]?.stats.furia && u.hp < u.hpMax * CARTAS[u.carta].stats.furia.umbral),
     };
+    if (enMoto) a.moto = 1 - u.desplegando / u.despliegueTotal;
     const s = (T / 32) * escala * K;
     // ---- animación general: pasos con rebote, respiración, inclinarse, cargar y tirarse al golpe
     const quieto = u.lentoT > 0 && u.lentoF === 0;
@@ -481,7 +531,7 @@ export class Render {
       sqy = 1 - golpe * 0.05; sqx = 1 + golpe * 0.04;
     }
     if (u.flash > 0) { const k = Math.min(1, u.flash / 0.12); sqx *= 1 + 0.08 * k; sqy *= 1 - 0.08 * k; }
-    if (u.desplegando > 0) {
+    if (u.desplegando > 0 && !enMoto) {
       const edad = u.despliegueTotal - u.desplegando;
       if (edad >= 0.28 && edad < 0.52) { const k = Math.sin(((edad - 0.28) / 0.24) * Math.PI) * 0.2; sqx *= 1 + k; sqy *= 1 - k; }
     }
@@ -533,7 +583,7 @@ export class Render {
     };
     if (u.clase === 'edificio') a.ang = u.mira;
     if (u.clon) ctx.globalAlpha = 0.72;
-    pintar(true, this.conVolumen && (ALTURA_SPRITE[u.carta] || 1.3) >= 0.9);
+    pintar(true, this.conVolumen && !enMoto && (ALTURA_SPRITE[u.carta] || 1.3) >= 0.9);
     if (u.clon) {
       // copia del espejismo: celeste y transparente, como aire caliente
       ctx.globalAlpha = 0.4 + 0.1 * Math.sin(this.t * 8 + v.semilla);
@@ -572,7 +622,7 @@ export class Render {
       ctx.beginPath(); ctx.ellipse(sx, sy - 8 * s, T * (0.6 + k * 0.4), T * (0.22 + k * 0.12), 0, 0, TAU);
       ctx.globalAlpha = 1 - k; ctx.stroke(); ctx.globalAlpha = 1;
     }
-    if (u.desplegando > 0 && u.despliegueTotal > 0.5) {
+    if (u.desplegando > 0 && u.despliegueTotal > 0.5 && !enMoto) {
       // relojito de despliegue
       const k = 1 - u.desplegando / u.despliegueTotal;
       const cy = sy - ((ALTURA_SPRITE[u.carta] || 1.3) * K + 0.35) * T;
@@ -992,6 +1042,13 @@ export class Render {
         fx.chispas(e.x, e.y, z, ['#cfe6ff', '#ffffff', '#6fb4ff'], e.clase === 'edificio' ? 12 : 6, 2.2, 0.45);
         break;
       }
+      case 'grito': {
+        fx.texto(e.x, e.y, 2.9, '¡MUERTE A LA GORRA!', '#ff5a4a', 1.8, 0.95);
+        fx.anillo(e.x, e.y, e.area, 'rgba(255,90,70,', 0.6, 0.16);
+        fx.anillo(e.x, e.y, e.area * 0.6, 'rgba(255,255,255,', 0.45, 0.1);
+        fx.sacudir(0.45);
+        break;
+      }
       case 'tormenta': {
         // la Tormenta: varios rayos sobre el área, destello grande y temblor
         const n = 7;
@@ -1013,7 +1070,7 @@ export class Render {
       }
       case 'jugar': {
         const c = CARTAS[e.carta];
-        if (c.tipo === 'hechizo') break;
+        if (c.tipo === 'hechizo' || e.carta === 'fisura') break;
         const col = e.team === 0 ? 'rgba(150,200,255,' : 'rgba(255,170,160,';
         const pesado = e.carta === 'mole' || e.carta === 'granadero' || c.tipo === 'edificio';
         fx.despues(0.26, () => {

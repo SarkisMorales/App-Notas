@@ -86,7 +86,7 @@ export class Batalla {
       genera: s.genera || null, tGen: s.genera ? 0.5 : 0, efecto: null,
       factorTorre: s.factorTorre ?? 1, aturde: s.aturde || 0, veneno: s.veneno || null, alAparecer: s.alAparecer || null,
       aura: s.aura || null, cura: s.cura || null, cadena: s.cadena || null, kamikaze: s.kamikaze || null, furia: s.furia || null,
-      muerteCrea: s.muerteCrea || null, trampa: s.trampa || null, elixir: s.elixir || null, quema: !!s.quemaAlrededor,
+      muerteCrea: s.muerteCrea || null, grito: s.grito || null, trampa: s.trampa || null, elixir: s.elixir || null, quema: !!s.quemaAlrededor,
       tPulso: 0.3, tElix: 0, escudo: 0, escudoMax: 0, venT: 0, venD: 0, clon: false, enFuria: false, quien: team,
       estado: 'mover', obj: null, tAtk: 0, tBusca: 0, lentoT: 0, lentoF: 1, flash: 0,
       anda: this.rng() * 6, dirX: 0, dirY: team === 0 ? -1 : 1, viva: true, nacio: this.t,
@@ -213,9 +213,26 @@ export class Batalla {
 
   actTropa(u, dt) {
     if (u.alAparecer && !u.aparecio && u.despliegueTotal - u.desplegando >= Math.min(0.28, u.despliegueTotal)) this.aparecer(u);
-    if (u.desplegando > 0) { u.desplegando -= dt; this.pasarEfecto(u, dt); return; }
+    if (u.desplegando > 0) {
+      u.desplegando -= dt;
+      this.pasarEfecto(u, dt);
+      // el grito sale cuando ya se bajó de la moto (el final del despliegue)
+      if (u.grito && !u.grito.hecho && u.desplegando <= u.despliegueTotal * 0.2) { u.grito = { ...u.grito, hecho: true }; this.gritar(u); }
+      return;
+    }
     if (u.aura || u.cura) this.pulsos(u, dt);
     this.combate(u, dt, true);
+  }
+
+  // El Fisura se baja de la moto y grita: las tropas enemigas de alrededor se quedan duras del susto
+  gritar(u) {
+    const g = u.grito;
+    for (const e of this.ents) {
+      if (!e.viva || e.team === u.team || e.clase !== 'tropa') continue;
+      if (Math.hypot(e.x - u.x, e.y - u.y) - e.r > g.area) continue;
+      this.aplicarEfecto(e, 0, g.aturde, 'aturde');
+    }
+    this.ev('grito', { team: u.team, x: u.x, y: u.y, area: g.area, carta: u.carta });
   }
 
   // Golpe al caer (sapos, vizcachas que salen de la tierra, el viento del Pampero)

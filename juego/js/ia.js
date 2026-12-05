@@ -43,6 +43,9 @@ export class IA {
     if (this.defender(amen)) return;
     if (this.hechizoValor()) return;
     if (this.apoyar()) return;
+    // con una carta carísima en la mano (el Fisura), junta hasta poder tirarla
+    const caro = this.yo.mano.find((id) => CARTAS[id].costo >= 9);
+    if (caro && this.yo.elixir < CARTAS[caro].costo) return;
     const umbral = b.multElixir > 1 ? Math.min(this.umbral, 6 + this.rng() * 2) : this.umbral;
     if (this.yo.elixir >= umbral || this.yo.elixir >= 9.6) {
       if (this.atacar()) this.umbral = this.nuevoUmbral();
@@ -373,7 +376,7 @@ export class IA {
     const hacia = carril === 0 ? 1 : -1; // hacia el centro
     const pick = (fn) => opciones.find(fn);
 
-    const tanque = pick((o) => o.c.rol.includes('tanque'));
+    const tanque = pick((o) => o.c.costo >= 9) || pick((o) => o.c.rol.includes('tanque'));
     if (tanque) return this.tirar(tanque.slot, cx + hacia * 2.5, this.Y(1.5));
 
     // con elixir de sobra y nadie atacando, plantar el yerbatal atrás

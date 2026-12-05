@@ -377,6 +377,14 @@ export const CARTAS = {
     rol: ['dps', 'defensa', 'rapido'],
     stats: { hp: 1300, dano: 205, cadencia: 1.2, carga: 0.4, alcance: 0.8, vel: 2.0, vision: 5.5, objetivos: 'tierra', radio: 0.6, masa: 8, despliegue: 1, alAparecer: { dano: 220, area: 2.2, empuje: 1.3, visual: 'viento' } },
   },
+
+  // Cartas pedidas (siempre al final: el online usa el índice)
+  fisura: {
+    nombre: 'El Fisura', costo: 10, rareza: 'epica', tipo: 'tropa', arena: 0,
+    desc: 'Llega a toda velocidad en la moto haciendo willy, se baja con el fierro y grita «¡Muerte a la gorra!»: los que están cerca se quedan duros del susto y se hace de noche hasta que lo bajan.',
+    rol: ['tanque', 'dps', 'distancia'],
+    stats: { hp: 2000, dano: 150, cadencia: 0.9, carga: 0.25, alcance: 5.0, vel: 1.0, vision: 6.5, objetivos: 'ambos', radio: 0.5, masa: 10, despliegue: 2.2, proyectil: { vel: 20, visual: 'bala' }, grito: { area: 3.5, aturde: 1.5 } },
+  },
 };
 
 // TODAS: también las que crea otra carta (para el motor y la red). IDS: las que se pueden tener y jugar.
