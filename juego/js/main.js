@@ -15,8 +15,13 @@ import {
   perfil, guardar, reiniciarPerfil, ARENAS, arenaActual, siguienteArena, nivelesMazo, puedeMejorar, mejorar,
   CARTAS_POR_NIVEL, ORO_POR_NIVEL, TIPOS_COFRE, armarRival, registrarResultado, estadoCofre, empezarCofre,
   abrirCofre, abriendoAlguno, segundosRestantes, textoTiempo, elixirPromedio, desbloquearPorArena,
-  registrarDefensa, ORO_POR_OLEADA, PREMIO_DEFENSA,
+  registrarDefensa, ORO_POR_OLEADA, PREMIO_DEFENSA, cambiarMazo,
 } from './perfil.js';
+import {
+  misionesHoy, textoMision, emojiMision, anotar, cobrarMision, bonusListo, cobrarBonus, LOGROS, estadoLogro, cobrarLogro,
+  pendientesMisiones, REGALOS, estadoRegalo, cobrarRegalo, ofertasHoy, comprarOferta, comprarCofre, COFRES_TIENDA,
+  hayRegaloTienda, anotarPartida, segundosAMañana, PREMIO_MISIONES,
+} from './progreso.js';
 import { Defensa, nivelEnemigo, OLA_FINAL, CURVA } from './defensa.js';
 
 const $ = (id) => document.getElementById(id);
@@ -54,6 +59,7 @@ let paletaBatalla = 'pampa';
 let tormentaArmada = false; // Defensa: tocaste la Tormenta y falta elegir dónde cae
 let tormentaEnviada = 0; // invitado: cuándo la mandó (hasta que la foto muestre que se usó)
 let ultimoEmote = 0;
+let statsInv = { jugadas: 0, elixirGastado: 0 }; // lo que tiró el invitado (él no corre la batalla)
 const MAZO_BASE = ['escudero', 'honderos', 'ratas', 'gauchos', 'torreta', 'abejas', 'chispas', 'meteorito'];
 const EMOTES = ['👍 ¡Buena!', '😱 ¡Uy!', '😂 Jajaja', '😤 ¡Vamos!', '🙏 ¡Perdón!', '👋 ¡Hola!'];
 
@@ -196,13 +202,33 @@ function pintarPortada() {
 // ================================================================ lobby
 
 function nivelRey() { return Math.min(13, 1 + Math.floor((perfil.stats.victorias + perfil.stats.tresCoronas) / 4)); }
+function xpRey() { return nivelRey() >= 13 ? 1 : ((perfil.stats.victorias + perfil.stats.tresCoronas) % 4) / 4; }
+const TITULOS = ['Recluta', 'Gaucho', 'Baqueano', 'Soldado', 'Cabo', 'Sargento', 'Teniente', 'Capitán', 'Mayor', 'Comandante', 'Coronel', 'General', 'Caudillo'];
 
-let miniArenaPintada = null;
-function actualizarLobby() {
+// Barra de arriba (nivel, nombre, trofeos y oro): se ve en todas las páginas del menú
+function actualizarBarra() {
   $('lobbyTrofeos').textContent = perfil.trofeos;
   $('lobbyNombre').textContent = perfil.nombre || 'Vos';
   $('lobbyOro').textContent = perfil.oro;
   $('lobbyNivel').textContent = nivelRey();
+  $('lobbyXp').style.width = Math.max(4, xpRey() * 100) + '%';
+}
+
+// Globitos de la barra de abajo: regalo listo, cartas para mejorar, misiones para cobrar
+function actualizarGlobos() {
+  const mejorables = Object.keys(perfil.cartas).filter((id) => puedeMejorar(id)).length + (perfil.nuevas || []).length;
+  const valores = { pagTienda: hayRegaloTienda() ? '!' : '', pagCartas: mejorables || '', pagMisiones: pendientesMisiones() || '' };
+  for (const b of document.querySelectorAll('.nav-abajo button')) {
+    const g = b.querySelector('.insignia');
+    const v = valores[b.dataset.pag] || '';
+    g.textContent = v;
+    g.classList.toggle('oculto', !v);
+  }
+}
+
+let miniArenaPintada = null;
+function actualizarLobby() {
+  actualizarBarra();
   const a = arenaActual();
   $('arenaNum').textContent = `Arena ${a.id + 1}`;
   $('arenaNombre').textContent = a.nombre;
@@ -211,12 +237,28 @@ function actualizarLobby() {
   if (sig) {
     const k = (perfil.trofeos - a.desde) / (sig.desde - a.desde);
     $('ctRelleno').style.width = Math.max(3, k * 100) + '%';
-    $('ctTexto').innerHTML = `${ico('trofeo')} ${perfil.trofeos} / ${sig.desde} para ${sig.nombre}`;
+    $('ctTexto').innerHTML = `<span>${ico('trofeo')} ${perfil.trofeos}</span><span class="ct-meta">${sig.nombre} · ${sig.desde}</span>`;
   } else {
     $('ctRelleno').style.width = '100%';
-    $('ctTexto').innerHTML = `${ico('trofeo')} ${perfil.trofeos} · ¡Llegaste a la última arena!`;
+    $('ctTexto').innerHTML = `<span>${ico('trofeo')} ${perfil.trofeos}</span><span class="ct-meta">¡Última arena!</span>`;
   }
+  $('defRecord').textContent = `Récord: ${Math.max(perfil.defensa.solo, perfil.defensa.duo)} oleadas`;
+  pintarEventos();
   pintarCofres();
+  actualizarGlobos();
+}
+
+function pintarEventos() {
+  const r = estadoRegalo();
+  $('evRegaloTxt').textContent = r.listo ? `¡Día ${r.dia} listo!` : `En ${textoTiempo(segundosAMañana())}`;
+  $('evRegaloPunto').classList.toggle('oculto', !r.listo);
+  $('evRegalo').classList.toggle('listo', r.listo);
+  const ms = misionesHoy();
+  const hechas = ms.lista.filter((m) => m.cobrada).length;
+  const pend = pendientesMisiones();
+  $('evMisTxt').textContent = pend ? `¡${pend} para cobrar!` : `${hechas}/3 hechas`;
+  $('evMisPunto').classList.toggle('oculto', !pend);
+  $('evMisiones').classList.toggle('listo', !!pend);
 }
 
 const CANVAS_COFRE = {};
@@ -277,17 +319,68 @@ function pintarCofres() {
 
 function iniciarRelojLobby() {
   detenerRelojLobby();
-  relojLobby = setInterval(() => { if (pantalla === 'lobby' && !$('pagBatalla').classList.contains('oculto')) pintarCofres(); }, 1000);
+  relojLobby = setInterval(() => {
+    if (pantalla !== 'lobby') return;
+    if (paginaActual === 'pagBatalla') { pintarCofres(); pintarEventos(); }
+    else if (paginaActual === 'pagTienda') relojesTienda();
+    else if (paginaActual === 'pagMisiones') $('misReloj').textContent = `Nuevas en ${textoTiempo(segundosAMañana())}`;
+  }, 1000);
 }
 function detenerRelojLobby() { if (relojLobby) clearInterval(relojLobby); relojLobby = null; }
 
+const PAGINAS = ['pagTienda', 'pagCartas', 'pagBatalla', 'pagMisiones', 'pagPerfil'];
+let paginaActual = 'pagBatalla';
 function irPagina(id) {
-  for (const p of ['pagBatalla', 'pagCartas', 'pagPerfil']) $(p).classList.toggle('oculto', p !== id);
+  const antes = PAGINAS.indexOf(paginaActual), ahora = PAGINAS.indexOf(id);
+  for (const p of PAGINAS) $(p).classList.toggle('oculto', p !== id);
   for (const b of document.querySelectorAll('.nav-abajo button')) b.classList.toggle('activo', b.dataset.pag === id);
-  if (id === 'pagCartas') pintarCartas();
-  if (id === 'pagPerfil') pintarPerfil();
-  if (id === 'pagBatalla') actualizarLobby();
+  const pag = $(id);
+  pag.classList.remove('entra-der', 'entra-izq');
+  if (antes !== ahora) { void pag.offsetWidth; pag.classList.add(ahora > antes ? 'entra-der' : 'entra-izq'); pag.scrollTop = 0; }
+  paginaActual = id;
   salirModoCambio();
+  repintar();
+}
+
+// Volver a pintar la página que se está viendo (después de cobrar, comprar o abrir algo)
+function repintar() {
+  actualizarBarra();
+  const f = { pagTienda: pintarTienda, pagCartas: pintarCartas, pagBatalla: actualizarLobby, pagMisiones: pintarMisiones, pagPerfil: pintarPerfil }[paginaActual];
+  if (f) f();
+  actualizarGlobos();
+}
+
+// Monedas que vuelan desde un botón hasta el oro de arriba
+function volarMonedas(desde, n = 8) {
+  const a = desde.getBoundingClientRect(), b = $('chipOro').getBoundingClientRect();
+  const x0 = a.left + a.width / 2, y0 = a.top + a.height / 2, x1 = b.left + 18, y1 = b.top + b.height / 2;
+  for (let i = 0; i < n; i++) {
+    const m = document.createElement('div');
+    m.className = 'moneda-vuela';
+    m.innerHTML = ICONOS.oro;
+    document.body.appendChild(m);
+    const dx = (Math.random() - 0.5) * 90, dy = -30 - Math.random() * 60;
+    const anim = m.animate([
+      { transform: `translate(${x0}px, ${y0}px) scale(0.4)`, opacity: 0 },
+      { transform: `translate(${x0 + dx}px, ${y0 + dy}px) scale(1)`, opacity: 1, offset: 0.35 },
+      { transform: `translate(${x1}px, ${y1}px) scale(0.7)`, opacity: 1 },
+    ], { duration: 650 + i * 45, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
+    anim.onfinish = () => {
+      m.remove();
+      if (i === n - 1) { const c = $('chipOro'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); actualizarBarra(); }
+    };
+  }
+  sonido.play('moneda');
+}
+
+let avisoT = null;
+function avisito(html) {
+  let t = $('avisito');
+  if (!t) { t = document.createElement('div'); t.id = 'avisito'; t.className = 'avisito'; $('juego').appendChild(t); }
+  t.innerHTML = html;
+  t.classList.remove('ver'); void t.offsetWidth; t.classList.add('ver');
+  clearTimeout(avisoT);
+  avisoT = setTimeout(() => t.classList.remove('ver'), 1800);
 }
 
 // ================================================================ cartas y mazo
@@ -311,9 +404,31 @@ function cartaColeccion(id) {
   return el;
 }
 
+let filtroCartas = 'todas', ordenCartas = 0;
+const ORDENES = [
+  { nombre: 'Elixir', f: (a, b) => CARTAS[a].costo - CARTAS[b].costo },
+  { nombre: 'Rareza', f: (a, b) => ['comun', 'especial', 'epica'].indexOf(CARTAS[b].rareza) - ['comun', 'especial', 'epica'].indexOf(CARTAS[a].rareza) || CARTAS[a].costo - CARTAS[b].costo },
+  { nombre: 'Nivel', f: (a, b) => (perfil.cartas[b]?.nivel || 0) - (perfil.cartas[a]?.nivel || 0) || CARTAS[a].costo - CARTAS[b].costo },
+  { nombre: 'Arena', f: (a, b) => CARTAS[a].arena - CARTAS[b].arena || CARTAS[a].costo - CARTAS[b].costo },
+];
+
+function infoMazo() {
+  const m = perfil.mazo.map((id) => CARTAS[id]);
+  const ciclo = m.map((c) => c.costo).sort((a, b) => a - b).slice(0, 4).reduce((a, b) => a + b, 0);
+  const n = (f) => m.filter(f).length;
+  const aire = n((c) => c.tipo !== 'hechizo' && c.stats.objetivos && c.stats.objetivos !== 'tierra');
+  return `<span title="Lo que cuesta tirar tus 4 cartas más baratas">🔄 Ciclo <b>${ciclo}</b></span>` +
+    `<span>⚔️ <b>${n((c) => c.tipo === 'tropa')}</b> tropas</span><span>✨ <b>${n((c) => c.tipo === 'hechizo')}</b> hechizos</span>` +
+    `<span>🏰 <b>${n((c) => c.tipo === 'edificio')}</b> edificios</span><span class="${aire ? '' : 'falta'}">🪽 <b>${aire}</b> contra aire</span>`;
+}
+
 function pintarCartas() {
   const gm = $('grillaMazo'), gc = $('grillaColeccion');
   gm.innerHTML = ''; gc.innerHTML = '';
+  for (const b of $('mazoTabs').children) b.classList.toggle('si', +b.dataset.m === perfil.mazoActivo);
+  for (const b of $('filtros').querySelectorAll('[data-f]')) b.classList.toggle('si', b.dataset.f === filtroCartas);
+  $('ordenTxt').textContent = ORDENES[ordenCartas].nombre;
+  $('mazoInfo').innerHTML = infoMazo();
   perfil.mazo.forEach((id, i) => {
     const el = cartaColeccion(id);
     el.dataset.slot = i;
@@ -330,8 +445,8 @@ function pintarCartas() {
   });
   const gb = $('grillaBloq');
   gb.innerHTML = '';
-  const orden = (a, b) => CARTAS[a].arena - CARTAS[b].arena || CARTAS[a].costo - CARTAS[b].costo;
-  const resto = IDS.filter((id) => !perfil.mazo.includes(id)).sort(orden);
+  const orden = ORDENES[ordenCartas].f;
+  const resto = IDS.filter((id) => !perfil.mazo.includes(id) && (filtroCartas === 'todas' || CARTAS[id].tipo === filtroCartas)).sort(orden);
   // Las nuevas primero, así se ven apenas entrás.
   const nuevas = perfil.nuevas || [];
   resto.sort((a, b) => nuevas.includes(b) - nuevas.includes(a));
@@ -345,6 +460,8 @@ function pintarCartas() {
   const tengo = IDS.filter((id) => perfil.cartas[id]).length;
   $('contColeccion').textContent = `${tengo}/${IDS.length} cartas`;
   $('elixirProm').textContent = elixirPromedio();
+  if (!gc.children.length) gc.innerHTML = '<div class="vacio-txt">No tenés más cartas de este tipo</div>';
+  actualizarGlobos();
 }
 
 // Mantener apretada una carta y arrastrarla: de la colección a un lugar del mazo, o entre lugares del mazo.
@@ -585,10 +702,11 @@ function detalleCarta(id) {
   if (bm) bm.onclick = () => {
     if (mejorar(id)) {
       sonido.play('mejora');
+      anotar('mejora');
       cerrar();
-      pintarCartas();
+      repintar();
       detalleCarta(id);
-      $('lobbyOro').textContent = perfil.oro;
+      caja.ownerDocument.querySelector('#modalCaja .det-cab .carta')?.classList.add('subio');
     }
   };
   const bu = caja.querySelector('#btnUsar');
@@ -602,15 +720,46 @@ function detalleCarta(id) {
   };
 }
 
+function hace(t) {
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return 'recién';
+  if (s < 3600) return `hace ${Math.floor(s / 60)} min`;
+  if (s < 86400) return `hace ${Math.floor(s / 3600)} h`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? 'ayer' : `hace ${d} días`;
+}
+
+function filaHistorial(h) {
+  const def = h.modo === 'defensa' || h.modo === 'defensa-duo';
+  const clase = def ? (h.g === 0 ? 'gano' : 'olas') : h.g === 0 ? 'gano' : h.g === 1 ? 'perdio' : 'empate';
+  const ico1 = { ia: '⚔️', amigo: '🤝', defensa: '🛡️', 'defensa-duo': '🛡️' }[h.modo] || '⚔️';
+  const titulo = def ? (h.g === 0 ? '¡Defensa ganada!' : `${h.olas} oleadas`) : h.g === 0 ? 'Victoria' : h.g === 1 ? 'Derrota' : 'Empate';
+  const sub = def ? (h.modo === 'defensa-duo' ? `Defensa con ${esc(h.rival || 'un amigo')}` : 'Defensa solo') : `${h.modo === 'amigo' ? 'Amistosa con' : 'contra'} ${esc(h.rival || 'Rival')}`;
+  const der = def ? '' : `<div class="h-cor"><b class="azul">${h.cor?.[0] ?? 0}</b>-<b class="rojo">${h.cor?.[1] ?? 0}</b></div>`;
+  const tro = h.tro ? `<div class="h-tro ${h.tro < 0 ? 'menos' : ''}">${ico('trofeo')}${h.tro > 0 ? '+' : ''}${h.tro}</div>` : '';
+  return `<div class="h-fila ${clase}"><div class="h-ico">${ico1}</div><div class="h-txt"><b>${titulo}</b><small>${sub} · ${hace(h.t)}</small></div>${der}${tro}</div>`;
+}
+
 function pintarPerfil() {
   $('perfilNombre').textContent = perfil.nombre && perfil.nombre !== 'Vos' ? perfil.nombre : 'Sin nombre';
+  const nivel = nivelRey();
+  $('perfilNivel').textContent = nivel;
+  $('perfilXp').style.width = Math.max(4, xpRey() * 100) + '%';
+  $('perfilXpTxt').textContent = nivel >= 13 ? 'Nivel máximo' : `${Math.round(xpRey() * 4)}/4 victorias`;
+  $('perfilTitulo').innerHTML = `${TITULOS[nivel - 1]} de ${arenaActual().nombre}`;
+  const fav = perfil.mazo.find((id) => CARTAS[id].tipo === 'tropa') || perfil.mazo[0];
+  $('perfilAvatar').innerHTML = `<img src="${imgCarta(fav)}" alt="">`;
   const st = perfil.stats;
   const total = st.victorias + st.derrotas + st.empates;
+  const c = perfil.contadores;
   $('stats').innerHTML = [
-    ['Trofeos', perfil.trofeos], ['Récord', perfil.record], ['Victorias', st.victorias], ['Derrotas', st.derrotas],
-    ['Victorias de 3 coronas', st.tresCoronas], ['Coronas ganadas', st.coronas],
-    ['Partidas', total], ['% de victorias', total ? Math.round((st.victorias / total) * 100) + '%' : '—'],
-  ].map(([n, v]) => `<div class="stat"><small>${n}</small><b>${v}</b></div>`).join('');
+    ['🏆', 'Trofeos', perfil.trofeos], ['🌟', 'Récord', perfil.record], ['⚔️', 'Victorias', st.victorias], ['💀', 'Derrotas', st.derrotas],
+    ['👑', '3 coronas', st.tresCoronas], ['🎯', 'Coronas', st.coronas],
+    ['🎮', 'Partidas', total], ['📈', '% victorias', total ? Math.round((st.victorias / total) * 100) + '%' : '—'],
+    ['🛡️', 'Defensa solo', perfil.defensa.solo], ['🤝', 'Defensa a dúo', perfil.defensa.duo],
+    ['🧰', 'Cofres abiertos', c.cofres || 0], ['🃏', 'Cartas tiradas', c.carta || 0],
+  ].map(([e, n, v]) => `<div class="stat"><span class="st-ico">${e}</span><div><small>${n}</small><b>${v}</b></div></div>`).join('');
+  $('historial').innerHTML = perfil.historial.length ? perfil.historial.slice(0, 10).map(filaHistorial).join('') : '<div class="vacio-txt">Todavía no jugaste partidas. ¡Andá a la batalla!</div>';
   const cont = $('listaArenas');
   cont.innerHTML = '';
   const actual = arenaActual();
@@ -629,11 +778,162 @@ function pintarPerfil() {
   }
 }
 
+// ================================================================ tienda
+
+const NOMBRE_RAREZA = { comun: 'comunes', especial: 'especiales', epica: 'épica' };
+function iconoRegalo(r) {
+  if (r.oro) return ico('oro');
+  if (r.cofre) return `<img src="${imgCofre(r.cofre)}" alt="">`;
+  return `<span class="mini-carta r-${r.cartas}">🃏</span>`;
+}
+function textoRegalo(r) {
+  if (r.oro) return `${r.oro}`;
+  if (r.cofre) return r.cofre === 'oro' ? 'Cofre de oro' : 'Cofre de plata';
+  return `x${r.cant} cartas`;
+}
+
+function relojesTienda() {
+  const r = estadoRegalo();
+  $('regaloReloj').textContent = r.listo ? `Racha: día ${r.dia} de 7` : `Nuevo en ${textoTiempo(segundosAMañana())}`;
+  $('ofertasReloj').textContent = `Cambian en ${textoTiempo(segundosAMañana())}`;
+}
+
+function pintarTienda() {
+  const e = estadoRegalo();
+  $('racha').innerHTML = REGALOS.map((r, i) => {
+    const d = i + 1;
+    const hecho = e.cobradoHoy ? d <= e.dia : d < e.dia;
+    const toca = d === e.dia && e.listo;
+    return `<div class="dia ${hecho ? 'hecho' : ''} ${toca ? 'hoy' : ''} ${d === 7 ? 'grande' : ''}"><small>Día ${d}</small><div class="dia-ico">${iconoRegalo(r)}</div><b>${textoRegalo(r)}</b>${hecho ? '<i class="tilde">✓</i>' : ''}</div>`;
+  }).join('');
+  const br = $('btnRegalo');
+  br.disabled = !e.listo;
+  br.innerHTML = e.listo ? `¡Reclamar día ${e.dia}!` : 'Volvé mañana por más';
+  relojesTienda();
+  const cont = $('ofertas');
+  cont.innerHTML = '';
+  for (const o of ofertasHoy()) {
+    const el = document.createElement('button');
+    el.className = `oferta r-${CARTAS[o.id].rareza} ${o.comprada ? 'comprada' : ''}`;
+    const carta = crearCarta(o.id);
+    carta.insertAdjacentHTML('beforeend', `<div class="of-cant">x${o.cant}</div>${o.comprada ? '<div class="of-listo">✓</div>' : ''}`);
+    el.appendChild(carta);
+    el.insertAdjacentHTML('beforeend', `<div class="of-precio ${perfil.oro < o.oro && !o.comprada ? 'caro' : ''}">${o.comprada ? 'Comprada' : `${ico('oro')}${o.oro}`}</div>`);
+    el.onclick = () => { sonido.play('boton'); if (!o.comprada) confirmarOferta(o); };
+    cont.appendChild(el);
+  }
+  const ct = $('cofresTienda');
+  ct.innerHTML = '';
+  for (const c of COFRES_TIENDA) {
+    const el = document.createElement('button');
+    el.className = `cofre-tienda ct-${c.tipo}`;
+    el.innerHTML = `<img src="${imgCofre(c.tipo)}" alt=""><b>${TIPOS_COFRE[c.tipo].nombre.replace('Cofre de ', '')}</b><div class="of-precio ${perfil.oro < c.oro ? 'caro' : ''}">${ico('oro')}${c.oro}</div>`;
+    el.onclick = () => { sonido.play('boton'); confirmarCofre(c); };
+    ct.appendChild(el);
+  }
+}
+
+function confirmarOferta(o) {
+  const c = CARTAS[o.id];
+  const { caja, cerrar } = modal(`<h2>${c.nombre}</h2>
+    <div class="compra-cab"><div class="carta r-${c.rareza}"><img class="arte" src="${imgCarta(o.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div>
+    <div><div class="compra-cant">x${o.cant}</div><div class="det-rareza" style="color:${RAREZAS[c.rareza].color}">${RAREZAS[c.rareza].nombre}</div>
+    <div class="compra-tengo">${perfil.cartas[o.id] ? `Tenés ${perfil.cartas[o.id].cant} · Nivel ${perfil.cartas[o.id].nivel}` : '¡No la tenés!'}</div></div></div>
+    <div class="botonera"><button class="btn-verde" id="btnComprar">Comprar · ${ico('oro')} ${o.oro}</button></div>`);
+  cartaViva(caja.querySelector('.compra-cab .carta'), o.id);
+  caja.querySelector('#btnComprar').onclick = (ev) => {
+    const r = comprarOferta(o.id);
+    if (r === 'oro') { sonido.play('error'); avisito(`Te faltan ${ico('oro')} ${o.oro - perfil.oro}`); return; }
+    if (!r || r === 'no') return;
+    sonido.play('mejora');
+    cerrar();
+    repintar();
+    avisito(`¡+${r.cant} ${esc(c.nombre)}!`);
+  };
+}
+
+function confirmarCofre(c) {
+  const t = TIPOS_COFRE[c.tipo];
+  const { caja, cerrar } = modal(`<h2>${t.nombre}</h2>
+    <div class="cofre-compra"><img src="${imgCofre(c.tipo)}" alt=""></div>
+    <p>Trae unas <b>${Math.round(t.cartas * (1 + arenaActual().id * 0.3))} cartas</b> de ${t.tipos} tipos y oro. Se abre en el momento, sin esperar.</p>
+    <div class="botonera"><button class="btn-verde" id="btnComprar">Comprar · ${ico('oro')} ${c.oro}</button></div>`);
+  caja.querySelector('#btnComprar').onclick = () => {
+    const r = comprarCofre(c.tipo);
+    if (r === 'oro') { sonido.play('error'); avisito(`Te faltan ${ico('oro')} ${c.oro - perfil.oro}`); return; }
+    if (!r || r === 'no') return;
+    cerrar();
+    actualizarBarra();
+    mostrarCofre(r);
+  };
+}
+
+function reclamarRegalo() {
+  const r = cobrarRegalo();
+  if (!r) return;
+  if (r.tipo === 'cofre') { mostrarCofre(r.cofre); return; }
+  if (r.tipo === 'oro') { volarMonedas($('btnRegalo'), 10); repintar(); avisito(`¡Día ${r.dia}! +${r.oro} de oro`); return; }
+  const c = CARTAS[r.id];
+  sonido.play('carta-sale');
+  const { caja } = modal(`<h2>¡Regalo del día ${r.dia}!</h2>
+    <div class="premio-grande"><div class="carta r-${c.rareza}" style="width:150px"><img class="arte" src="${imgCarta(r.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div>${r.nueva ? '<div class="nueva">¡Nueva!</div>' : ''}</div><div class="pg-cant">x${r.cant}</div><div class="pg-nombre">${c.nombre}</div></div>
+    <div class="botonera"><button class="btn-amarillo" data-cerrar>¡Genial!</button></div>`, { alCerrar: repintar });
+  cartaViva(caja.querySelector('.premio-grande .carta'), r.id, 300, 375);
+  repintar();
+}
+
+// ================================================================ misiones y logros
+
+function pintarMisiones() {
+  const ms = misionesHoy();
+  $('misReloj').textContent = `Nuevas en ${textoTiempo(segundosAMañana())}`;
+  $('listaMisiones').innerHTML = ms.lista.map((m, i) => {
+    const lista = m.prog >= m.meta;
+    return `<div class="mision ${m.cobrada ? 'cobrada' : lista ? 'lista' : ''}"><div class="m-ico">${emojiMision(m)}</div>
+      <div class="m-cuerpo"><div class="m-txt">${textoMision(m)}</div><div class="barrita"><i style="width:${(m.prog / m.meta) * 100}%"></i><span>${m.prog}/${m.meta}</span></div></div>
+      <button class="m-premio" data-mision="${i}" ${lista && !m.cobrada ? '' : 'disabled'}>${m.cobrada ? '✓' : `${ico('oro')}<b>${m.oro}</b>`}</button></div>`;
+  }).join('');
+  const hechas = ms.lista.filter((m) => m.cobrada).length;
+  $('bonusMis').innerHTML = `<img src="${imgCofre(PREMIO_MISIONES)}" alt=""><div class="bm-txt"><b>${ms.bonus ? '¡Cofre cobrado!' : 'Cofre de oro'}</b><small>${ms.bonus ? 'Volvé mañana por más misiones' : 'Cobrá las 3 misiones del día'}</small><div class="bm-puntos">${[0, 1, 2].map((i) => `<i class="${i < hechas ? 'si' : ''}"></i>`).join('')}</div></div>` +
+    (ms.bonus ? '' : `<button class="btn-amarillo btn-chico" id="btnBonus" ${bonusListo() ? '' : 'disabled'}>Abrir</button>`);
+  $('bonusMis').classList.toggle('listo', bonusListo());
+  let estrellas = 0;
+  $('listaLogros').innerHTML = LOGROS.map((l) => {
+    const e = estadoLogro(l);
+    estrellas += e.paso;
+    const k = e.completo ? 1 : Math.min(1, e.valor / e.meta);
+    return `<div class="logro ${e.completo ? 'completo' : e.listo ? 'lista' : ''}"><div class="m-ico">${l.emoji}</div>
+      <div class="m-cuerpo"><div class="m-txt">${l.nombre} <span class="estrellas">${[0, 1, 2].map((i) => `<i class="${i < e.paso ? 'si' : ''}">★</i>`).join('')}</span></div>
+      <small>${e.completo ? '¡Completo!' : l.txt(e.meta)}</small><div class="barrita"><i style="width:${k * 100}%"></i><span>${Math.min(e.valor, e.meta)}/${e.meta}</span></div></div>
+      ${e.completo ? '<div class="m-premio hecho">🏅</div>' : `<button class="m-premio" data-logro="${l.id}" ${e.listo ? '' : 'disabled'}>${ico('oro')}<b>${e.oro}</b></button>`}</div>`;
+  }).join('');
+  $('logrosCont').textContent = `${estrellas}/${LOGROS.length * 3} ★`;
+}
+
+function tocarMisiones(e) {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.dataset.mision !== undefined) {
+    if (cobrarMision(+b.dataset.mision)) { volarMonedas(b); repintar(); }
+  } else if (b.dataset.logro) {
+    if (cobrarLogro(b.dataset.logro)) { volarMonedas(b, 12); sonido.play('mejora'); repintar(); }
+  } else if (b.id === 'btnBonus') {
+    const r = cobrarBonus();
+    if (r) mostrarCofre(r);
+  }
+}
+
 // ================================================================ cofres
 
 function abrirCofreUI(slot) {
   const res = abrirCofre(slot);
+  if (res) mostrarCofre(res);
+}
+
+// La escena del cofre abriéndose, premio por premio
+function mostrarCofre(res) {
   if (!res) return;
+  anotar('cofre');
   const capa = $('cofreAbrir'), escena = $('cofreEscena'), pie = $('cofrePie');
   capa.classList.remove('oculto');
   $('cofreTitulo').textContent = TIPOS_COFRE[res.tipo].nombre;
@@ -665,7 +965,7 @@ function abrirCofreUI(slot) {
     }
     capa.classList.add('oculto');
     capa.onclick = null;
-    actualizarLobby();
+    repintar();
   };
   function mostrarItem() {
     const it = items[i];
@@ -728,6 +1028,8 @@ function empezarBatalla(cfg = null) {
   caidaDesde = 0; esperandoRed = false; textoLag = '';
   paletaBatalla = cfg ? cfg.paleta : arenaActual().paleta;
   vista = null; rivalIA = null; iaDemo = null;
+  statsInv = { jugadas: 0, elixirGastado: 0 };
+  R.conVolumen = graficos() !== 'ligera';
   if (modo === 'invitado') {
     vista = new Vista({ mazos: cfg.mazos, niveles: cfg.mazos.map(nivelesAmistosos), defensa });
     B = vista.b;
@@ -972,7 +1274,7 @@ let bucleId = 0;
 // Si el teléfono no llega a dibujar fluido, se apaga el sombreado de las tropas (es lo más caro)
 const fluidez = { cuadros: 0, lentos: 0 };
 function vigilarFluidez(dtReal) {
-  if (!R.conVolumen) return;
+  if (!R.conVolumen || graficos() === 'alta') return;
   fluidez.cuadros++;
   if (dtReal > 0.022) fluidez.lentos++;
   if (fluidez.cuadros >= 150) {
@@ -1095,6 +1397,25 @@ function finalizar() {
   finEn = performance.now() + 3000;
 }
 
+// Misiones y totales al terminar una partida; devuelve las misiones que se cumplieron recién
+function anotarFin(cosas) {
+  const antes = misionesHoy().lista.map((m) => m.prog >= m.meta);
+  for (const [k, n] of Object.entries(cosas)) anotar(k, n);
+  const s = modo === 'invitado' ? statsInv : B.stats?.[0];
+  if (s) { anotar('carta', s.jugadas); anotar('elixir', s.elixirGastado); }
+  const ms = misionesHoy().lista;
+  const nuevas = ms.filter((m, i) => !antes[i] && m.prog >= m.meta);
+  $('resMisiones').innerHTML = nuevas.map((m, i) => `<div class="res-mision" style="animation-delay:${1.1 + i * 0.2}s">📜 ¡Misión cumplida! <b>${textoMision(m)}</b></div>`).join('');
+}
+
+function confeti(si) {
+  const c = $('confeti');
+  $('resultado').classList.toggle('gano', !!si);
+  if (!si) { c.innerHTML = ''; return; }
+  const colores = ['#ffd23f', '#ff5a5f', '#3f92ff', '#7fe07a', '#f39bff', '#fff'];
+  c.innerHTML = Array.from({ length: 46 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colores[i % colores.length]};animation-delay:${(Math.random() * 1.4).toFixed(2)}s;animation-duration:${(2.4 + Math.random() * 1.8).toFixed(2)}s;--giro:${Math.round(Math.random() * 720 - 360)}deg;--x:${Math.round(Math.random() * 120 - 60)}px"></i>`).join('');
+}
+
 function textoMotivo(motivo, g) {
   if (motivo === 'desconexion') return 'Se cortó la conexión con tu amigo';
   if (motivo === 'rendicion') return g === 0 ? (modo === 'ia' ? 'Tu rival se rindió' : 'Tu amigo se rindió') : 'Te rendiste';
@@ -1111,7 +1432,10 @@ function mostrarResultado() {
   const g = B.ganador;
   const r = registrarResultado(g, B.coronas);
   if (perfil.tutorial) { perfil.tutorial = false; guardar(); }
+  anotarFin({ partida: 1, victoria: g === 0 ? 1 : 0, corona: B.coronas[0], tres: g === 0 && B.coronas[0] === 3 ? 1 : 0 });
+  anotarPartida({ modo: 'ia', g, rival: rival.nombre, cor: [B.coronas[0], B.coronas[1]], tro: r.trofeos });
   mostrar('resultado');
+  confeti(g === 0);
   const t = $('resTitulo');
   t.textContent = g === 0 ? '¡GANASTE!' : g === 1 ? 'PERDISTE' : 'EMPATE';
   t.className = `res-titulo ${g === 1 ? 'perdiste' : g === -1 ? 'empate' : ''}`;
@@ -1374,7 +1698,10 @@ function mostrarResultadoDefensa() {
   const gano = B.ganador === 0 && B.motivo === 'victoria'; // (un corte también deja ganador 0)
   const n = gano ? OLA_FINAL : B.superadas;
   const r = registrarDefensa(n, duo, gano);
+  anotarFin({ partida: 1, oleada: n, amigo: modo !== 'ia' ? 1 : 0 });
+  anotarPartida({ modo: duo ? 'defensa-duo' : 'defensa', g: gano ? 0 : 1, olas: n, rival: duo && amigo ? amigo.nombre : '', tro: r.trofeos || 0 });
   mostrar('resultado');
+  confeti(gano || r.record);
   const t = $('resTitulo');
   t.innerHTML = gano ? `¡GANARON!<small>Superaron las ${OLA_FINAL} oleadas</small>` : `${n}<small>${n === 1 ? 'oleada superada' : 'oleadas superadas'}</small>`;
   t.className = `res-titulo res-defensa${gano ? ' res-gano' : ''}`;
@@ -1686,6 +2013,7 @@ function intentarInvitado(slot, x, y) {
   if (B.jug[0].elixir < c.costo) { toast('¡Te falta elixir!'); sonido.play('error'); return false; }
   if (!B.zonaValida(0, id, x, y)) { toast('No podés tirarla ahí'); sonido.play('error'); return false; }
   jugadaN++;
+  statsInv.jugadas++; statsInv.elixirGastado += c.costo;
   vista.anotarJugada(jugadaN, slot, c.costo, id, x, y);
   sala.enviar({ t: 'j', n: jugadaN, s: slot, c: id, x, y });
   R.fx.anillo(x, y, c.tipo === 'hechizo' ? c.stats.area : 1, 'rgba(150,200,255,', 0.35, 0.1);
@@ -1830,7 +2158,10 @@ function mostrarGlobo(team, i) {
 
 function mostrarResultadoAmistoso() {
   const g = B.ganador;
+  anotarFin({ partida: 1, victoria: g === 0 ? 1 : 0, corona: B.coronas[0], tres: g === 0 && B.coronas[0] === 3 ? 1 : 0, amigo: 1 });
+  anotarPartida({ modo: 'amigo', g, rival: amigo ? amigo.nombre : 'Tu amigo', cor: [B.coronas[0], B.coronas[1]] });
   mostrar('resultado');
+  confeti(g === 0);
   const t = $('resTitulo');
   t.textContent = g === 0 ? '¡GANASTE!' : g === 1 ? 'PERDISTE' : 'EMPATE';
   t.className = `res-titulo ${g === 1 ? 'perdiste' : g === -1 ? 'empate' : ''}`;
@@ -1878,28 +2209,68 @@ function pintarRevancha() {
 
 // ================================================================ ajustes
 
+function graficos() {
+  const g = localStorage.getItem('fortines-graficos');
+  return g === 'alta' || g === 'ligera' ? g : 'auto';
+}
+
 function ajustes() {
   sonido.play('boton');
-  const { caja, cerrar } = modal(`<h2>Ajustes</h2>
-    <div class="ajuste">Sonidos <button class="interruptor ${sonido.activo ? 'si' : ''}" id="swSonido"></button></div>
-    <div class="ajuste">Música <button class="interruptor ${sonido.musicaActiva ? 'si' : ''}" id="swMusica"></button></div>
-    <div class="ajuste" style="border:0">Cómo se juega</div>
+  const g = graficos();
+  const { caja } = modal(`<h2>Ajustes</h2>
+    <div class="aj-grupo"><div class="aj-tit">Sonido</div>
+      <div class="ajuste"><span>🔊 Efectos</span><button class="interruptor ${sonido.activo ? 'si' : ''}" id="swSonido"></button></div>
+      <input type="range" class="deslizador" id="volFx" min="0" max="100" value="${Math.round(sonido.vol * 100)}" aria-label="Volumen de efectos">
+      <div class="ajuste"><span>🎵 Música</span><button class="interruptor ${sonido.musicaActiva ? 'si' : ''}" id="swMusica"></button></div>
+      <input type="range" class="deslizador" id="volMus" min="0" max="100" value="${Math.round(sonido.volMusica * 100)}" aria-label="Volumen de la música">
+    </div>
+    <div class="aj-grupo"><div class="aj-tit">Juego</div>
+      <div class="ajuste"><span>✨ Gráficos</span><div class="segmentado" id="segGraficos">${['auto', 'alta', 'ligera'].map((x) => `<button data-g="${x}" class="${x === g ? 'si' : ''}">${{ auto: 'Auto', alta: 'Alta', ligera: 'Ligera' }[x]}</button>`).join('')}</div></div>
+      <div class="aj-nota" id="notaGraficos"></div>
+      <div class="ajuste"><span>✏️ Tu nombre: <b>${esc(perfil.nombre && perfil.nombre !== 'Vos' ? perfil.nombre : 'sin nombre')}</b></span><button class="btn-azul btn-chico" id="btnAjNombre">Cambiar</button></div>
+    </div>
+    <details class="aj-grupo aj-reglas"><summary class="aj-tit">📖 Cómo se juega</summary>
     <ul class="reglas">
       <li><b>Arrastrá cartas</b> a tu lado de la arena. Cada una gasta elixir, que se recarga solo.</li>
       <li>Las tropas avanzan por su carril, <b>cruzan los puentes</b> y atacan lo que encuentran.</li>
       <li>Cada torre lateral que tirás es <b>una corona</b>. Si tirás la del rey, ganás al instante.</li>
       <li>Al terminar el tiempo gana el que tiene más coronas. Si hay empate, <b>muerte súbita</b>.</li>
-      <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo.</li>
-    </ul>
-    <div class="ajuste-version">Fortines v2.2</div>
+      <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo. Tenés <b>3 mazos</b> para guardar.</li>
+      <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
+    </ul></details>
+    <div class="ajuste-version">Fortines v2.3</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
+  const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
+  const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
+  nota();
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
   caja.querySelector('#swMusica').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternarMusica()); sonido.play('boton'); };
+  const fx = caja.querySelector('#volFx'), mus = caja.querySelector('#volMus');
+  const pintarRango = (el) => el.style.setProperty('--v', el.value + '%');
+  pintarRango(fx); pintarRango(mus);
+  fx.oninput = () => { sonido.ponerVolumen(fx.value / 100); pintarRango(fx); };
+  fx.onchange = () => sonido.play('moneda');
+  mus.oninput = () => { sonido.ponerVolMusica(mus.value / 100); pintarRango(mus); };
+  caja.querySelector('#segGraficos').onclick = (e) => {
+    const b = e.target.closest('[data-g]');
+    if (!b) return;
+    sonido.play('boton');
+    localStorage.setItem('fortines-graficos', b.dataset.g);
+    for (const x of caja.querySelectorAll('#segGraficos button')) x.classList.toggle('si', x === b);
+    nota();
+  };
+  caja.querySelector('#btnAjNombre').onclick = () => { sonido.play('boton'); pedirNombre(() => { cerrarModal(); repintar(); }, true); };
   caja.querySelector('#btnReiniciar').onclick = () => {
     const { caja: c2 } = modal(`<h2>¿Borrar todo?</h2><p>Se pierden los trofeos, el oro, las cartas y los cofres. No se puede deshacer.</p>
       <div class="botonera"><button class="btn-gris" data-cerrar>Cancelar</button><button class="btn-rojo" id="btnBorrarSi">Borrar</button></div>`);
     c2.querySelector('#btnBorrarSi').onclick = () => { reiniciarPerfil(); cerrarModal(); miniArenaPintada = null; irPagina('pagBatalla'); };
   };
+}
+
+// Lucecitas que suben despacio por el fondo del menú
+function fondoLobby() {
+  const f = $('lobbyFondo');
+  f.innerHTML = Array.from({ length: 16 }, () => `<i style="left:${(Math.random() * 100).toFixed(1)}%;--t:${(9 + Math.random() * 10).toFixed(1)}s;--d:-${(Math.random() * 18).toFixed(1)}s;--s:${(3 + Math.random() * 5).toFixed(1)}px;--x:${Math.round(Math.random() * 60 - 30)}px"></i>`).join('');
 }
 
 function bienvenida() {
@@ -1965,6 +2336,7 @@ async function iniciar() {
   for (const id of document.querySelectorAll('.coronas i')) id.innerHTML = ICONOS.corona;
   try { await Promise.race([document.fonts.load('20px Lilita'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* sin fuente */ }
   desbloquearPorArena();
+  misionesHoy();
   pintarPortada();
   configurarControles();
   // ?sala=PUMA-482: vino de una invitación de un amigo
@@ -1989,7 +2361,31 @@ async function iniciar() {
   $('btnBatalla').addEventListener('click', buscarRival);
   $('btnAmigo').addEventListener('click', menuAmigo);
   $('btnDefensa').addEventListener('click', menuDefensa);
-  $('btnCambiarNombre').addEventListener('click', () => { sonido.play('boton'); pedirNombre(() => { cerrarModal(); pintarPerfil(); }, true); });
+  $('btnCambiarNombre').addEventListener('click', () => { sonido.play('boton'); pedirNombre(() => { cerrarModal(); repintar(); }, true); });
+  $('chipPerfil').addEventListener('click', () => { sonido.play('boton'); irPagina('pagPerfil'); });
+  $('chipOro').addEventListener('click', () => { sonido.play('boton'); irPagina('pagTienda'); });
+  $('evRegalo').addEventListener('click', () => { sonido.play('boton'); irPagina('pagTienda'); });
+  $('evMisiones').addEventListener('click', () => { sonido.play('boton'); irPagina('pagMisiones'); });
+  $('btnRegalo').addEventListener('click', () => { sonido.play('boton'); reclamarRegalo(); });
+  $('pagMisiones').addEventListener('click', tocarMisiones);
+  $('mazoTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-m]');
+    if (!b || +b.dataset.m === perfil.mazoActivo) return;
+    sonido.play('carta');
+    salirModoCambio();
+    cambiarMazo(+b.dataset.m);
+    pintarCartas();
+    $('grillaMazo').classList.remove('cambia-mazo'); void $('grillaMazo').offsetWidth; $('grillaMazo').classList.add('cambia-mazo');
+  });
+  $('filtros').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    sonido.play('boton');
+    if (b.dataset.f) filtroCartas = b.dataset.f;
+    else ordenCartas = (ordenCartas + 1) % ORDENES.length;
+    pintarCartas();
+  });
+  fondoLobby();
   armarEmotes();
   editorMazo();
   $('btnAjustes').addEventListener('click', ajustes);
@@ -1999,7 +2395,7 @@ async function iniciar() {
   else if (q.has('defensa')) { mostrar('lobby'); empezarDefensaSolo(); }
   else if (q.has('lobby')) { mostrar('lobby'); irPagina(q.get('lobby') || 'pagBatalla'); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, detalleCarta };
+  window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, detalleCarta, irPagina, repintar };
 }
 
 iniciar();

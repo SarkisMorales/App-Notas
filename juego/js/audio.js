@@ -46,6 +46,9 @@ class Sonido {
     this.ultimo = {};
     this.activo = localStorage.getItem('fortines-sonido') !== 'no';
     this.musicaActiva = localStorage.getItem('fortines-musica') !== 'no';
+    const v = (k) => { const x = parseFloat(localStorage.getItem(k)); return Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 1; };
+    this.vol = v('fortines-vol'); // volumen de los efectos (0 a 1)
+    this.volMusica = v('fortines-vol-musica');
     this.ruidoBuf = null;
     this.musica = null;
   }
@@ -55,14 +58,18 @@ class Sonido {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.activo ? 0.55 : 0;
+      // efectos -> master (volumen de efectos) -> salida; música -> musicaGain -> salida
+      const salida = this.ctx.createGain();
+      salida.gain.value = 0.55;
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -14; comp.ratio.value = 4;
-      this.master.connect(comp); comp.connect(this.ctx.destination);
+      salida.connect(comp); comp.connect(this.ctx.destination);
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.gananciaEfectos();
+      this.master.connect(salida);
       this.musicaGain = this.ctx.createGain();
-      this.musicaGain.gain.value = this.musicaActiva ? 0.16 : 0;
-      this.musicaGain.connect(this.master);
+      this.musicaGain.gain.value = this.gananciaMusica();
+      this.musicaGain.connect(salida);
       const n = this.ctx.sampleRate;
       this.ruidoBuf = this.ctx.createBuffer(1, n, n);
       const d = this.ruidoBuf.getChannelData(0);
@@ -82,7 +89,7 @@ class Sonido {
       const v = voces.find((x) => /es[-_]AR/i.test(x.lang)) || voces.find((x) => /es[-_](419|MX|US|CO|CL|UY)/i.test(x.lang)) || voces.find((x) => /^es/i.test(x.lang));
       if (v) u.voice = v;
       u.lang = v ? v.lang : 'es-AR';
-      u.rate = 1.1; u.pitch = 0.7; u.volume = 1;
+      u.rate = 1.1; u.pitch = 0.7; u.volume = Math.max(0.05, this.vol);
       ss.cancel();
       ss.speak(u);
     } catch (e) { /* sin voz */ }
@@ -98,15 +105,30 @@ class Sonido {
   alternar() {
     this.activo = !this.activo;
     localStorage.setItem('fortines-sonido', this.activo ? 'si' : 'no');
-    if (this.master) this.master.gain.value = this.activo ? 0.55 : 0;
+    if (this.master) this.master.gain.value = this.gananciaEfectos();
     return this.activo;
   }
 
   alternarMusica() {
     this.musicaActiva = !this.musicaActiva;
     localStorage.setItem('fortines-musica', this.musicaActiva ? 'si' : 'no');
-    if (this.musicaGain) this.musicaGain.gain.value = this.musicaActiva ? 0.16 : 0;
+    if (this.musicaGain) this.musicaGain.gain.value = this.gananciaMusica();
     return this.musicaActiva;
+  }
+
+  gananciaEfectos() { return this.activo ? this.vol : 0; }
+  gananciaMusica() { return this.musicaActiva ? 0.16 * this.volMusica : 0; }
+
+  ponerVolumen(v) {
+    this.vol = Math.max(0, Math.min(1, v));
+    localStorage.setItem('fortines-vol', String(this.vol));
+    if (this.master) this.master.gain.value = this.gananciaEfectos();
+  }
+
+  ponerVolMusica(v) {
+    this.volMusica = Math.max(0, Math.min(1, v));
+    localStorage.setItem('fortines-vol-musica', String(this.volMusica));
+    if (this.musicaGain) this.musicaGain.gain.value = this.gananciaMusica();
   }
 
   limite(nombre, seg) {

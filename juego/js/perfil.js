@@ -3,6 +3,7 @@
 import { CARTAS, IDS, MAX_NIVEL } from './cartas.js';
 
 const CLAVE = 'fortines-perfil-v1';
+export const MAZO_INICIAL = ['escudero', 'honderos', 'ratas', 'gauchos', 'torreta', 'abejas', 'chispas', 'meteorito'];
 
 export const ARENAS = [
   { id: 0, nombre: 'Pampa Verde', desde: 0, paleta: 'pampa' },
@@ -26,13 +27,22 @@ function base() {
   const iniciales = IDS.filter((id) => CARTAS[id].arena === 0);
   const cartas = {};
   for (const id of iniciales) cartas[id] = { nivel: 1, cant: 0 };
+  const mazo = [...MAZO_INICIAL];
   return {
     nombre: 'Vos',
     trofeos: 0,
     record: 0,
     oro: 100,
     cartas,
-    mazo: ['escudero', 'honderos', 'ratas', 'gauchos', 'torreta', 'abejas', 'chispas', 'meteorito'],
+    mazo,
+    mazos: [mazo, [...MAZO_INICIAL], [...MAZO_INICIAL]], // tres mazos guardados; "mazo" es siempre el que está en uso
+    mazoActivo: 0,
+    historial: [], // últimas partidas (lo más nuevo primero)
+    contadores: {}, // totales para los logros: cofres abiertos, cartas tiradas, mejoras, amistosas...
+    misiones: null, // misiones del día (progreso.js)
+    logros: {}, // escalón de cada logro ya cobrado
+    tienda: null, // ofertas compradas hoy
+    racha: { dia: 0, ultimo: '' }, // regalo diario: día de la racha (1 a 7) y fecha del último cobrado
     cofres: [null, null, null, null],
     cicloCofre: 0,
     stats: { victorias: 0, derrotas: 0, empates: 0, coronas: 0, tresCoronas: 0 },
@@ -47,9 +57,28 @@ export let perfil = cargar();
 function cargar() {
   try {
     const p = JSON.parse(localStorage.getItem(CLAVE));
-    if (p && p.cartas && p.mazo) return reparar({ ...base(), ...p });
+    if (p && p.cartas && p.mazo) {
+      if (!Array.isArray(p.mazos)) p.mazos = null; // perfil de antes de los 3 mazos: se arma con su mazo
+      return reparar({ ...base(), ...p });
+    }
   } catch (e) { /* perfil nuevo */ }
   return base();
+}
+
+// Mazo de 8 cartas válidas (que tengas) y sin repetir
+function arreglarMazo(p, lista) {
+  const mazo = [];
+  for (const id of Array.isArray(lista) ? lista : []) if (p.cartas[id] && !mazo.includes(id) && mazo.length < 8) mazo.push(id);
+  for (const id of [...MAZO_INICIAL, ...IDS]) if (mazo.length < 8 && p.cartas[id] && !mazo.includes(id)) mazo.push(id);
+  return mazo;
+}
+
+// Pasar a otro de los tres mazos guardados
+export function cambiarMazo(i) {
+  if (![0, 1, 2].includes(i)) return;
+  perfil.mazoActivo = i;
+  perfil.mazo = perfil.mazos[i];
+  guardar();
 }
 
 // Un perfil viejo o roto no tiene que trabar el juego: mazo de 8 cartas válidas y sin repetir, cofres en su lugar.
@@ -58,10 +87,17 @@ function reparar(p) {
   p.stats = { ...b.stats, ...(p.stats || {}) };
   for (const id of Object.keys(p.cartas)) if (!IDS.includes(id)) delete p.cartas[id];
   for (const id of Object.keys(b.cartas)) if (!p.cartas[id]) p.cartas[id] = { nivel: 1, cant: 0 };
-  const mazo = [];
-  for (const id of Array.isArray(p.mazo) ? p.mazo : []) if (p.cartas[id] && !mazo.includes(id) && mazo.length < 8) mazo.push(id);
-  for (const id of [...b.mazo, ...IDS]) if (mazo.length < 8 && p.cartas[id] && !mazo.includes(id)) mazo.push(id);
-  p.mazo = mazo;
+  if (!Array.isArray(p.mazos) || p.mazos.length !== 3) {
+    const viejo = Array.isArray(p.mazo) ? p.mazo : b.mazo;
+    p.mazos = [viejo, [...viejo], [...viejo]];
+  }
+  p.mazos = p.mazos.map((m) => arreglarMazo(p, m));
+  p.mazoActivo = [0, 1, 2].includes(p.mazoActivo) ? p.mazoActivo : 0;
+  p.mazo = p.mazos[p.mazoActivo];
+  p.historial = Array.isArray(p.historial) ? p.historial.filter((h) => h && typeof h === 'object').slice(0, 15) : [];
+  p.contadores = p.contadores && typeof p.contadores === 'object' ? p.contadores : {};
+  p.logros = p.logros && typeof p.logros === 'object' ? p.logros : {};
+  p.racha = p.racha && typeof p.racha === 'object' ? { dia: Math.max(0, Math.min(7, +p.racha.dia || 0)), ultimo: String(p.racha.ultimo || '') } : { dia: 0, ultimo: '' };
   const cofres = Array.isArray(p.cofres) ? p.cofres.slice(0, 4) : [];
   while (cofres.length < 4) cofres.push(null);
   p.cofres = cofres.map((c) => (c && TIPOS_COFRE[c.tipo] ? c : null));
@@ -73,6 +109,7 @@ function reparar(p) {
 }
 
 export function guardar() {
+  if (Array.isArray(perfil.mazos)) perfil.mazos[perfil.mazoActivo] = perfil.mazo; // por si alguien cambió el mazo entero
   try { localStorage.setItem(CLAVE, JSON.stringify(perfil)); } catch (e) { /* sin espacio */ }
 }
 
@@ -124,6 +161,7 @@ export function mejorar(id) {
   c.cant -= CARTAS_POR_NIVEL[c.nivel];
   perfil.oro -= ORO_POR_NIVEL[c.nivel];
   c.nivel++;
+  perfil.contadores.mejoras = (perfil.contadores.mejoras || 0) + 1;
   guardar();
   return true;
 }
@@ -213,8 +251,19 @@ export function empezarCofre(slot) {
 export function abrirCofre(slot) {
   const c = perfil.cofres[slot];
   if (!c || estadoCofre(c) !== 'listo') return null;
-  const t = TIPOS_COFRE[c.tipo];
-  const arenaId = Math.max(c.arena ?? 0, 0);
+  perfil.cofres[slot] = null;
+  return premiosCofre(c.tipo, c.arena ?? 0);
+}
+
+// Un cofre que se abre en el momento (comprado en la tienda o premio de misiones y regalos)
+export function abrirCofreYa(tipo) {
+  if (!TIPOS_COFRE[tipo]) return null;
+  return premiosCofre(tipo, arenaActual().id);
+}
+
+function premiosCofre(tipo, arena) {
+  const t = TIPOS_COFRE[tipo];
+  const arenaId = Math.max(arena, 0);
   const oro = Math.round((t.oro[0] + Math.random() * (t.oro[1] - t.oro[0])) * (1 + arenaId * 0.25));
   const disponibles = IDS.filter((id) => CARTAS[id].arena <= arenaActual().id);
   const elegidas = [];
@@ -230,9 +279,9 @@ export function abrirCofre(slot) {
     perfil.cartas[p.id].cant += p.cant;
   }
   perfil.oro += oro;
-  perfil.cofres[slot] = null;
+  perfil.contadores.cofres = (perfil.contadores.cofres || 0) + 1;
   guardar();
-  return { tipo: c.tipo, oro, premios };
+  return { tipo, oro, premios };
 }
 
 export function segundosRestantes(c) {
