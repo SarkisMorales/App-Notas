@@ -146,6 +146,41 @@ class Sonido {
     s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
   }
 
+  // Moto del Fisura: llega acelerando con cambios (en willy), corta, petardea y queda en ralentí.
+  // Es el sonido más fuerte del juego a propósito.
+  motoFuerte() {
+    const c = this.ctx, t0 = c.currentTime + 0.02;
+    // vueltas del motor [segundo, Hz]: tres marchas, corte, frenada y ralentí
+    const rpm = [[0, 34], [0.1, 50], [0.5, 120], [0.56, 74], [0.95, 145], [1.0, 95], [1.32, 172], [1.4, 64], [1.75, 36], [2.2, 27], [3.1, 24]];
+    const vol = [[0, 0.0001], [0.07, 0.28], [1.3, 0.78], [1.42, 0.55], [1.7, 0.22], [2.5, 0.12], [3.1, 0.0001]];
+    const curva = (osc, k) => { rpm.forEach(([dt, f], n) => n ? osc.frequency.linearRampToValueAtTime(f * k, t0 + dt) : osc.frequency.setValueAtTime(f * k, t0)); };
+    const o1 = c.createOscillator(), o2 = c.createOscillator(), sub = c.createOscillator();
+    o1.type = 'sawtooth'; o2.type = 'square'; sub.type = 'sine';
+    curva(o1, 1); curva(o2, 1.015); curva(sub, 0.5);
+    // distorsión: el "brrraaa" áspero del escape
+    const sat = c.createWaveShaper(), n = 1024, cur = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; cur[i] = Math.tanh(4 * x); }
+    sat.curve = cur;
+    const fl = c.createBiquadFilter();
+    fl.type = 'lowpass'; fl.Q.value = 4;
+    rpm.forEach(([dt, f], n) => n ? fl.frequency.linearRampToValueAtTime(400 + f * 14, t0 + dt) : fl.frequency.setValueAtTime(400 + f * 14, t0));
+    const env = c.createGain();
+    vol.forEach(([dt, v], n) => n ? env.gain.exponentialRampToValueAtTime(v, t0 + dt) : env.gain.setValueAtTime(v, t0));
+    const mezcla = c.createGain(); mezcla.gain.value = 0.6;
+    const graves = c.createGain(); graves.gain.value = 0.8;
+    o1.connect(mezcla); o2.connect(mezcla); mezcla.connect(sat); sat.connect(fl); fl.connect(env);
+    sub.connect(graves); graves.connect(env);
+    env.connect(this.master);
+    for (const o of [o1, o2, sub]) { o.start(t0); o.stop(t0 + 3.2); }
+    // escape que raspa mientras acelera
+    this.ruido(1.35, 0.22, 'bandpass', 900, 3200, 3, 0.05);
+    // petardeos al cortar y bajarse
+    for (const d of [1.42, 1.56, 1.64, 1.9]) {
+      this.ruido(0.07, 0.6, 'lowpass', 1800, 300, 1, d);
+      this.osc('sine', 110, 40, 0.12, 0.5, d);
+    }
+  }
+
   play(nombre) {
     if (!this.ctx || !this.activo) return;
     switch (nombre) {
@@ -227,16 +262,7 @@ class Sonido {
       case 'carta-sale': this.osc('triangle', 880, 1320, 0.14, 0.18); break;
       case 'moneda': this.osc('square', 1318, 1318, 0.06, 0.08); this.osc('square', 1760, 1760, 0.12, 0.08, 0.06); break;
       case 'mejora': [523, 659, 784, 1047, 1319].forEach((f, i) => this.osc('triangle', f, f, 0.3, 0.2, i * 0.07)); break;
-      case 'moto': {
-        // motor que se acerca acelerando, con cambios
-        for (const [i, f0, f1] of [[0, 70, 150], [0.45, 95, 190], [0.85, 120, 240]]) {
-          this.osc('sawtooth', f0, f1, 0.5, 0.09, i);
-          this.osc('square', f0 * 0.5, f1 * 0.5, 0.5, 0.05, i);
-        }
-        this.ruido(1.3, 0.1, 'bandpass', 300, 900, 2);
-        this.osc('sawtooth', 200, 60, 0.4, 0.08, 1.35);
-        break;
-      }
+      case 'moto': this.motoFuerte(); break;
       case 'grito': this.ruido(0.5, 0.25, 'bandpass', 900, 600, 1.5); this.osc('sawtooth', 260, 180, 0.45, 0.08); break;
       case 'trueno':
         this.ruido(0.08, 0.5, 'highpass', 3000, 6000);
