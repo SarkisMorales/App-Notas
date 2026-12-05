@@ -38,6 +38,7 @@ export class IA {
     if (this.t > 0) return;
     this.t = 0.35 + (1 - this.hab) * 0.7 + this.rng() * 0.45;
 
+    if (b.modo === 'defensa' && this.usarTormenta()) return;
     const amen = this.analizar();
     if (this.defender(amen)) return;
     if (this.hechizoValor()) return;
@@ -47,6 +48,25 @@ export class IA {
       if (this.atacar()) this.umbral = this.nuevoUmbral();
       else if (this.yo.elixir >= 9.6) this.ciclarHechizo();
     }
+  }
+
+  // Defensa: la Tormenta va donde más enemigos se juntan (o sobre un jefe que ya llega a las torres)
+  usarTormenta() {
+    const b = this.b;
+    if (!b.carga || !(b.carga[this.quien] >= 1) || b.faseOla !== 'ataque') return false;
+    const en = b.ents.filter((e) => e.viva && e.team !== this.team && e.clase !== 'torre');
+    const area = 3.3;
+    let mejor = null, bs = 0, urgente = false;
+    for (const c of en) {
+      const ry = this.R(c.y);
+      if (ry > 23) continue; // todavía saliendo del portal
+      if (ry < 13) urgente = true;
+      let s = 0;
+      for (const e of en) if (Math.hypot(e.x - c.x, e.y - c.y) <= area) s += this.valorUnidad(e) * (e.jefe ? 2.5 : 1);
+      if (s > bs) { bs = s; mejor = c; }
+    }
+    if (!mejor || bs < (urgente ? 3 : 7)) return false;
+    return b.tormenta(this.quien, mejor.x, mejor.y) === 'ok';
   }
 
   // Con el elixir lleno y solo hechizos en la mano: usarlos igual en vez de quedarse trabado

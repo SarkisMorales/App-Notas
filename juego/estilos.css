@@ -398,6 +398,21 @@ button:disabled { filter: grayscale(0.9) brightness(0.8); pointer-events: none; 
 #batalla.defensa .globo.rival { background: #e1f0ff; }
 #batalla.defensa .globo.rival::after { top: auto; bottom: -10px; border-bottom: 0; border-top: 8px solid var(--c); }
 
+/* Defensa: la Tormenta (se carga derrotando enemigos) y la fuerza ganada con los jefes */
+.btn-tormenta { position: absolute; right: 10px; width: 58px; height: 58px; border-radius: 50%; z-index: 3; padding: 0; border: 3px solid var(--c); box-shadow: 0 3px 0 var(--c); background: #2a1650; display: grid; place-items: center; color: #fff; --carga: 0; touch-action: manipulation; }
+.btn-tormenta .bt-anillo { position: absolute; inset: 3px; border-radius: 50%; background: conic-gradient(#ffe066 calc(var(--carga) * 1turn), rgba(255,255,255,0.12) 0); -webkit-mask: radial-gradient(circle, transparent 58%, #000 60%); mask: radial-gradient(circle, transparent 58%, #000 60%); }
+.btn-tormenta .bt-ico { font-size: 24px; line-height: 1; filter: grayscale(1) brightness(0.8); margin-top: -6px; }
+.btn-tormenta small { position: absolute; bottom: 7px; font-size: 10px; text-shadow: var(--contorno-fino); }
+.btn-tormenta.lista { background: radial-gradient(circle at 50% 40%, #fff6b0, #ffb020 60%, #b05a00); animation: latir 0.9s ease-in-out infinite; }
+.btn-tormenta.lista .bt-ico { filter: none; }
+.btn-tormenta.lista .bt-anillo { display: none; }
+.btn-tormenta.armada { background: radial-gradient(circle at 50% 40%, #ffffff, #8fd8ff 60%, #2f6fd6); box-shadow: 0 0 0 4px #fff6b0, 0 3px 0 var(--c); animation: none; }
+.btn-tormenta.armada .bt-ico { filter: none; }
+.btn-tormenta.apagada { opacity: 0.55; }
+.btn-tormenta:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--c); }
+.fuerza { position: absolute; right: 10px; z-index: 3; background: rgba(20,12,40,0.78); border: 2px solid var(--c); border-radius: 10px; padding: 1px 7px 2px; font-size: 13px; text-shadow: var(--contorno-fino); pointer-events: none; }
+.fuerza b { color: #ffcf3a; }
+#mano .carta.espera .arte { filter: grayscale(0.6) brightness(0.75); }
 .elixir-amigo { position: absolute; right: 10px; z-index: 3; display: flex; align-items: center; gap: 6px; background: rgba(20,12,40,0.78); border: 2px solid var(--c); border-radius: 12px; padding: 3px 8px 4px; font-size: 13px; text-shadow: var(--contorno-fino); pointer-events: none; max-width: 52%; }
 .elixir-amigo span { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #bfe3ff; }
 .ea-barra { width: 64px; height: 9px; border-radius: 5px; background: rgba(255,255,255,0.15); border: 1.5px solid #120a24; overflow: hidden; }
@@ -408,4 +423,6 @@ button:disabled { filter: grayscale(0.9) brightness(0.8); pointer-events: none; 
 #resultado.defensa .res-lado { display: none; }
 .res-titulo.res-defensa { display: flex; flex-direction: column; align-items: center; line-height: 0.95; font-size: clamp(70px, 24vw, 110px); }
 .res-titulo.res-defensa small { font-size: clamp(22px, 7vw, 30px); color: #fff; }
+.res-titulo.res-defensa.res-gano { font-size: clamp(54px, 17vw, 84px); color: var(--amarillo); }
+.premio-cartas { flex-wrap: wrap; gap: 6px; max-height: 38vh; overflow-y: auto; }
 .premio.record { color: var(--amarillo); animation: caer 0.5s cubic-bezier(.2,1.6,.4,1) both, latir 1.4s 1s ease-in-out infinite; }

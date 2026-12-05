@@ -280,6 +280,7 @@ class Sonido {
         break;
       case 'explosion': this.play(e.tipo === 'bomba' ? 'bomba' : 'explosion'); break;
       case 'rayo': this.play('trueno'); break;
+      case 'tormenta': this.play('trueno'); this.play('meteoro'); break;
       case 'helada': this.play('helada'); break;
       case 'mate': this.play('mate'); break;
       case 'aplasta': this.play('aplasta'); break;

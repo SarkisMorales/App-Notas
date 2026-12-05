@@ -985,6 +985,32 @@ export class Render {
         for (const t of b.ents) if (t.clase === 'torre' && t.viva) fx.chispas(t.x, t.y, 2, ['#fff6b0', '#ffffff', '#8dff8a'], 10, 3, 0.6);
         break;
       }
+      case 'vuelve': {
+        // la tropa entra al fuerte: un destellito azul
+        const z = e.aereo ? 1.4 : 0.4;
+        fx.destello(e.x, e.y, (e.r || 0.5) * 2 + 0.4, 'rgba(170,220,255,', 0.3);
+        fx.chispas(e.x, e.y, z, ['#cfe6ff', '#ffffff', '#6fb4ff'], e.clase === 'edificio' ? 12 : 6, 2.2, 0.45);
+        break;
+      }
+      case 'tormenta': {
+        // la Tormenta: varios rayos sobre el área, destello grande y temblor
+        const n = 7;
+        for (let i = 0; i < n; i++) {
+          const an = (i / n) * TAU + Math.random() * 0.6, r = i === 0 ? 0 : (0.35 + Math.random() * 0.65) * e.area;
+          const x = e.x + Math.cos(an) * r, y = e.y + Math.sin(an) * r;
+          fx.despues(i * 0.07, () => {
+            fx.agregar({ tipo: 'rayo', x, y, vida: 0.4, semilla: Math.random() * 100 });
+            fx.chispas(x, y, 0.2, ['#fff27a', '#ffffff', '#bfe9ff'], 8, 3.5, 0.35);
+            fx.marca(x, y, 0.7, 3);
+          });
+        }
+        fx.destello(e.x, e.y, e.area * 1.3, 'rgba(255,255,210,', 0.45);
+        fx.anillo(e.x, e.y, e.area, 'rgba(255,250,160,', 0.6, 0.18);
+        fx.anillo(e.x, e.y, e.area * 0.6, 'rgba(190,230,255,', 0.5, 0.12);
+        fx.sacudir(0.7);
+        fx.destelloPantalla = 0.25;
+        break;
+      }
       case 'jugar': {
         const c = CARTAS[e.carta];
         if (c.tipo === 'hechizo') break;

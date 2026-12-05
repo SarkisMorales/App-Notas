@@ -15,9 +15,9 @@ import {
   perfil, guardar, reiniciarPerfil, ARENAS, arenaActual, siguienteArena, nivelesMazo, puedeMejorar, mejorar,
   CARTAS_POR_NIVEL, ORO_POR_NIVEL, TIPOS_COFRE, armarRival, registrarResultado, estadoCofre, empezarCofre,
   abrirCofre, abriendoAlguno, segundosRestantes, textoTiempo, elixirPromedio, desbloquearPorArena,
-  registrarDefensa, ORO_POR_OLEADA,
+  registrarDefensa, ORO_POR_OLEADA, PREMIO_DEFENSA,
 } from './perfil.js';
-import { Defensa, nivelEnemigo } from './defensa.js';
+import { Defensa, nivelEnemigo, OLA_FINAL, CURVA } from './defensa.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -51,6 +51,8 @@ let defensa = false; // la batalla en curso es del modo Defensa
 let tipoSala = 'duelo'; // lo que se juega en la sala que creé: duelo | defensa
 let soloDesde = false; // en la Defensa online, el anfitrión siguió solo porque se fue el amigo
 let paletaBatalla = 'pampa';
+let tormentaArmada = false; // Defensa: tocaste la Tormenta y falta elegir dónde cae
+let tormentaEnviada = 0; // invitado: cuándo la mandó (hasta que la foto muestre que se usó)
 let ultimoEmote = 0;
 const MAZO_BASE = ['escudero', 'honderos', 'ratas', 'gauchos', 'torreta', 'abejas', 'chispas', 'meteorito'];
 const EMOTES = ['👍 ¡Buena!', '😱 ¡Uy!', '😂 Jajaja', '😤 ¡Vamos!', '🙏 ¡Perdón!', '👋 ¡Hola!'];
@@ -714,6 +716,8 @@ function medirBatalla() {
   $('tutorial').style.bottom = panelH + 14 + 'px';
   $('btnEmote').style.bottom = panelH + 12 + 'px';
   $('elixirAmigo').style.bottom = panelH + 14 + 'px';
+  $('btnTormenta').style.bottom = panelH + 50 + 'px';
+  $('fuerza').style.bottom = panelH + 116 + 'px';
   $('emotes').style.bottom = panelH + 64 + 'px';
 }
 
@@ -744,6 +748,9 @@ function empezarBatalla(cfg = null) {
   for (const id of ['senal', 'btnEmote']) $(id).classList.toggle('oculto', !online);
   $('batalla').classList.toggle('defensa', defensa);
   $('elixirAmigo').classList.toggle('oculto', !(defensa && online));
+  $('btnTormenta').classList.toggle('oculto', !defensa);
+  $('fuerza').classList.add('oculto');
+  tormentaArmada = false; tormentaEnviada = 0;
   if (defensa && online && amigo) $('eaNombre').textContent = amigo.nombre;
   $('emotes').classList.add('oculto');
   $('lag').classList.add('oculto');
@@ -765,7 +772,7 @@ function empezarBatalla(cfg = null) {
   $('tutorial').classList.toggle('oculto', !perfil.tutorial || online || defensa);
   acumulado = 0;
   ultimo = performance.now();
-  if (defensa) aviso(`¡A DEFENDER!<small>${online ? 'Cada uno con su elixir · ' : ''}Los enemigos salen de los portales</small>`);
+  if (defensa) aviso(`¡A DEFENDER!<small>${online ? 'Cada uno con su elixir · ' : ''}Aguanten ${OLA_FINAL} oleadas y ganan</small>`);
   else aviso('¡A PELEAR!');
   sonido.iniciarMusica();
   const id = ++bucleId;
@@ -813,6 +820,7 @@ function hud() {
     const cara = CARTAS[j.mano[i]].costo > j.elixir;
     if (!cara && el.classList.contains('cara')) { el.classList.remove('lista'); void el.offsetWidth; el.classList.add('lista'); }
     el.classList.toggle('cara', cara);
+    el.classList.toggle('espera', defensa && B.faseOla === 'pausa' && B.fase !== 'fin');
     el.classList.toggle('pendiente', !!vista && (!vista.ultima || vista.slotsPendientes.has(i)));
   }
   if (modo !== 'ia') hudRed();
@@ -840,7 +848,7 @@ function hud() {
 // La parte de arriba de la pantalla en la Defensa: oleada, récord, enemigos o cuenta para la próxima
 function hudDefensa() {
   const duo = modo !== 'ia' || soloDesde;
-  $('nombreRival').textContent = `Oleada ${Math.max(1, B.oleada + (B.faseOla === 'pausa' ? 1 : 0))}`;
+  $('nombreRival').textContent = `Oleada ${Math.min(OLA_FINAL, Math.max(1, B.oleada + (B.faseOla === 'pausa' ? 1 : 0)))}/${OLA_FINAL}`;
   $('trofeosRival').textContent = `Récord ${perfil.defensa[duo ? 'duo' : 'solo']}`;
   const rel = $('reloj').parentElement;
   if (B.fase === 'fin') {
@@ -868,11 +876,66 @@ function hudDefensa() {
   const m = B.multElixir;
   const multi = $('multi');
   if (m > 1 && B.fase !== 'fin') { multi.classList.remove('oculto'); multi.textContent = 'x' + m; } else multi.classList.add('oculto');
+  hudTormenta();
   if (modo !== 'ia') {
     const otro = B.jug[1].elixir;
     $('eaRelleno').style.width = (otro / 10) * 100 + '%';
     $('eaNum').textContent = Math.floor(otro);
   }
+}
+
+// La Tormenta: el botón se va llenando con los enemigos derrotados
+function cargaTormenta() {
+  if (!B || !B.carga) return 0;
+  if (vista) return tormentaEnviada && performance.now() - tormentaEnviada < 2500 ? 0 : B.carga[0];
+  return B.carga[miJugador()];
+}
+
+function hudTormenta() {
+  const bt = $('btnTormenta');
+  const c = cargaTormenta();
+  const lista = c >= 1 && B.fase !== 'fin';
+  if (!lista && tormentaArmada) tormentaArmada = false;
+  bt.style.setProperty('--carga', Math.min(1, c).toFixed(3));
+  bt.classList.toggle('lista', lista && !tormentaArmada);
+  bt.classList.toggle('armada', tormentaArmada);
+  bt.classList.toggle('apagada', B.faseOla === 'pausa' && !lista);
+  const txt = tormentaArmada ? '¡Tocá!' : lista ? '¡Lista!' : Math.floor(c * 100) + '%';
+  if ($('btTexto').textContent !== txt) $('btTexto').textContent = txt;
+  const f = Math.round((B.fuerza || 0) * 100);
+  const fz = $('fuerza');
+  fz.classList.toggle('oculto', !f || B.fase === 'fin');
+  if (f && $('fuerzaNum').textContent !== `+${f}%`) $('fuerzaNum').textContent = `+${f}%`;
+}
+
+function tocarTormenta() {
+  if (pantalla !== 'batalla' || !B || !defensa || B.fase === 'fin' || pausado) return;
+  if (B.faseOla === 'pausa') { toast('Esperá a que salga la oleada'); sonido.play('error'); return; }
+  const c = cargaTormenta();
+  if (c < 1) { toast(`La Tormenta se carga derrotando enemigos (${Math.floor(c * 100)}%)`); sonido.play('error'); return; }
+  sonido.play('boton');
+  tormentaArmada = !tormentaArmada;
+  if (tormentaArmada) {
+    elegida = null;
+    for (const el of $('mano').children) el.classList.remove('elegida');
+    toast('Tocá la arena donde querés que caiga la Tormenta');
+  }
+}
+
+function lanzarTormenta(cx, cy) {
+  tormentaArmada = false;
+  const [x, y] = R.aArena(cx, cy);
+  if (x < 0 || x > W || y < 0 || y > H) return;
+  if (modo === 'invitado') {
+    if (!sala || !sala.conectada || vista.pausa) { toast('Esperá: se está recuperando la conexión'); sonido.play('error'); return; }
+    sala.enviar({ t: 'tor', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 });
+    tormentaEnviada = performance.now();
+    R.fx.anillo(x, y, 3.5, 'rgba(255,250,160,', 0.4, 0.1);
+    return;
+  }
+  if (modo === 'anfitrion' && esperandoRed) { toast('Esperá: se está recuperando la conexión'); sonido.play('error'); return; }
+  const r = B.tormenta(miJugador(), x, y);
+  if (r === 'espera') { toast('Esperá a que salga la oleada'); sonido.play('error'); }
 }
 
 // mi número de jugador: en la Defensa online el anfitrión es el 0 y el invitado el 1
@@ -967,12 +1030,25 @@ function eventoDefensa(e) {
       if (e.jefe) aviso(`¡OLEADA ${e.n}!<small>¡Se viene un jefe!</small>`, 'naranja');
       else aviso(`¡OLEADA ${e.n}!<small>${e.enemigos} enemigos</small>`, 'morado');
       sonido.play('cuerno');
-      if (e.n === 6 || e.n === 12) setTimeout(() => toast(`¡Ahora el elixir carga x${e.n === 12 ? 2 : 1.5}!`), 1600);
+      if (e.n === OLA_FINAL) setTimeout(() => aviso('¡OLEADA FINAL!<small>Aguanten esta y ganan</small>', 'naranja'), 1700);
+      else {
+        const m = CURVA.elixir.find(([desde]) => desde === e.n);
+        if (m) setTimeout(() => toast(`¡Ahora el elixir carga x${m[1]}!`), 1600);
+      }
       return true;
-    case 'olaFin':
-      aviso(`¡OLEADA ${e.n} SUPERADA!${e.cura ? '<small>Las torres se curan</small>' : ''}`);
-      sonido.play(e.cura ? 'mejora' : 'corona');
+    case 'olaFin': {
+      const extra = e.fuerza ? `Tus cartas: +${e.fuerza}% de fuerza` : e.cura ? 'Las torres se curan' : 'Las tropas vuelven al fuerte';
+      aviso(`¡OLEADA ${e.n} SUPERADA!<small>${extra}</small>`);
+      sonido.play(e.cura || e.fuerza ? 'mejora' : 'corona');
       for (const t of B.ents) if (t.clase === 'torre' && t.viva && (e.cura || t.hp < t.hpMax)) R.fx.texto(t.x, t.y, 3, '+vida', '#8dff8a', e.cura ? 1.2 : 0.9, e.cura ? 0.7 : 0.5);
+      return true;
+    }
+    case 'devuelto':
+      if (e.p === miJugador()) R.fx.texto(9, 26.4, 2.4, `+${e.cant} elixir`, '#f6b6ff', 1.3, 0.6);
+      return true;
+    case 'tormenta':
+      R.fx.texto(e.x, e.y, 3, '¡TORMENTA!', '#fff27a', 1.2, 0.85);
+      if (amigo && modo !== 'ia' && e.p !== miJugador()) R.fx.texto(e.x, e.y, 1.6, amigo.nombre, '#bfe3ff', 1.3, 0.5);
       return true;
     case 'jugar':
       // las cartas del compañero llevan su nombre, para saber quién tiró qué
@@ -993,8 +1069,17 @@ function finalizar() {
   const g = B.ganador;
   $('emotes').classList.add('oculto');
   $('lag').classList.add('oculto');
+  tormentaArmada = false;
   if (defensa) {
     const n = B.superadas;
+    if (B.ganador === 0 && B.motivo === 'victoria') {
+      setTimeout(() => {
+        sonido.play('victoria');
+        aviso(`¡VICTORIA!<small>¡Superaron las ${OLA_FINAL} oleadas!</small>`);
+      }, 600);
+      finEn = performance.now() + 3600;
+      return;
+    }
     setTimeout(() => {
       sonido.play('derrota');
       aviso((B.motivo === 'desconexion' ? 'SE CORTÓ' : B.motivo === 'rendicion' ? 'FIN DE LA DEFENSA' : '¡CAYÓ EL REY!') + `<small>${n === 1 ? 'Superaron 1 oleada' : `Superaron ${n} oleadas`}</small>`, 'naranja');
@@ -1097,6 +1182,7 @@ function intentar(slot, cx, cy) {
   if (r === 'elixir') { toast('¡Te falta elixir!'); sonido.play('error'); }
   else if (r === 'zona') { toast('No podés tirarla ahí'); sonido.play('error'); }
   else if (r === 'lleno') { toast('Ya tenés demasiadas tropas en el campo'); sonido.play('error'); }
+  else if (r === 'espera') { toast('Esperá a que salga la oleada'); sonido.play('error'); }
   return false;
 }
 
@@ -1105,7 +1191,7 @@ function calcularPreview(slot, cx, cy) {
   const [ax, ay] = R.aArena(cx, cy);
   if (ax < -0.5 || ax > W + 0.5 || ay < -0.5 || ay > H + 0.5) return null;
   const [x, y] = B.ajustarCasilla(ax, ay);
-  return { carta: id, x, y, valida: B.zonaValida(0, id, x, y) };
+  return { carta: id, x, y, valida: B.zonaValida(0, id, x, y) && !(defensa && B.faseOla === 'pausa') };
 }
 
 function sobreArena(cy) {
@@ -1128,6 +1214,7 @@ function configurarControles() {
     const slot = +el.dataset.slot;
     if (vista && vista.slotsPendientes.has(slot)) return;
     drag = { slot, id: B.jug[0].mano[slot], x0: e.clientX, y0: e.clientY, moviendo: false, el, pid: e.pointerId };
+    tormentaArmada = false;
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
     sonido.play('carta');
   });
@@ -1173,6 +1260,7 @@ function configurarControles() {
   window.addEventListener('pointercancel', soltar);
   lienzo.addEventListener('pointerdown', (e) => {
     if (pantalla !== 'batalla' || !B || B.fase === 'fin' || pausado) return;
+    if (tormentaArmada) { lanzarTormenta(e.clientX, e.clientY); return; }
     if (elegida !== null) {
       intentar(elegida, e.clientX, e.clientY);
       preview = null;
@@ -1180,6 +1268,7 @@ function configurarControles() {
     }
   });
   $('btnPausa').addEventListener('click', () => { sonido.play('boton'); pausar(); });
+  $('btnTormenta').addEventListener('click', tocarTormenta);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && modo === 'ia') pausar();
     // la música no sigue sonando con el juego cerrado
@@ -1241,8 +1330,9 @@ function menuDefensa() {
   sonido.play('boton');
   const d = perfil.defensa;
   const { caja } = modal(`<h2>Defensa del fortín</h2>
-    <p>Salen oleadas y oleadas de enemigos de los portales. Defendé tus torres con tus cartas: si cae el rey, se termina. Después de cada oleada las torres recuperan un poco de vida, y cada 5 viene un jefe y se curan bastante. Los enemigos se ajustan al nivel de tus cartas: cada oleada es un poco más difícil, pero nunca imposible.</p>
-    <div class="def-records"><span>Solo <b>${d.solo}</b></span><span>Con amigo <b>${d.duo}</b></span></div>
+    <p>Salen oleadas de enemigos de los portales. Defendé tus torres con tus cartas: si cae el rey, se termina. Aguantá las <b>${OLA_FINAL} oleadas</b> y ganás <b>${PREMIO_DEFENSA.trofeos} trofeos, ${PREMIO_DEFENSA.oro} de oro y todas las cartas que te falten</b>.</p>
+    <p class="def-nota">Entre oleadas tus tropas vuelven al fuerte y te devuelven elixir. Cada 5 viene un jefe: si lo vencés, tus cartas se hacen más fuertes. Derrotando enemigos cargás la ⚡ Tormenta: tocala y elegí dónde cae.</p>
+    <div class="def-records"><span>Solo <b>${d.solo}</b></span><span>Con amigo <b>${d.duo}</b></span>${d.ganadas ? `<span>Ganadas <b>${d.ganadas}</b></span>` : ''}</div>
     <div class="botonera"><button class="btn-amarillo" id="btnDefSolo">Jugar solo</button></div>
     <div class="botonera"><button class="btn-azul" id="btnDefAmigo">Con un amigo</button></div>
     <p class="def-nota">Con un amigo cada uno juega desde su celular, con su propio elixir y sus cartas, y los dos defienden el mismo lado. Ganás ${ORO_POR_OLEADA} de oro por oleada.</p>`);
@@ -1281,21 +1371,29 @@ function seguirSolo() {
 
 function mostrarResultadoDefensa() {
   const duo = modo !== 'ia' || soloDesde;
-  const n = B.superadas;
-  const r = registrarDefensa(n, duo);
+  const gano = B.ganador === 0 && B.motivo === 'victoria'; // (un corte también deja ganador 0)
+  const n = gano ? OLA_FINAL : B.superadas;
+  const r = registrarDefensa(n, duo, gano);
   mostrar('resultado');
   const t = $('resTitulo');
-  t.innerHTML = `${n}<small>${n === 1 ? 'oleada superada' : 'oleadas superadas'}</small>`;
-  t.className = 'res-titulo res-defensa';
+  t.innerHTML = gano ? `¡GANARON!<small>Superaron las ${OLA_FINAL} oleadas</small>` : `${n}<small>${n === 1 ? 'oleada superada' : 'oleadas superadas'}</small>`;
+  t.className = `res-titulo res-defensa${gano ? ' res-gano' : ''}`;
   $('resCoronas0').innerHTML = '';
   $('resCoronas1').innerHTML = '';
   const prem = [];
-  prem.push(`<div class="premio ${r.record ? 'record' : ''}" style="animation-delay:.5s">${r.record ? '🏆 ¡Nuevo récord!' : `Récord ${duo ? 'con amigo' : 'solo'}: ${r.mejor}`}</div>`);
-  if (r.oro) prem.push(`<div class="premio" style="animation-delay:.7s">${ico('oro')} +${r.oro}</div>`);
+  if (gano) {
+    prem.push(`<div class="premio record" style="animation-delay:.5s">${ico('trofeo')} +${r.trofeos}</div>`);
+    prem.push(`<div class="premio record" style="animation-delay:.65s">${ico('oro')} +${r.oro}</div>`);
+    prem.push(`<div class="premio" style="animation-delay:.8s;font-size:17px">${r.cartasNuevas.length ? `🔓 ¡${r.cartasNuevas.length === 1 ? 'Se desbloqueó 1 carta' : `Se desbloquearon ${r.cartasNuevas.length} cartas`}!` : '🔓 Ya tenías todas las cartas'}</div>`);
+  } else {
+    prem.push(`<div class="premio ${r.record ? 'record' : ''}" style="animation-delay:.5s">${r.record ? '🏆 ¡Nuevo récord!' : `Récord ${duo ? 'con amigo' : 'solo'}: ${r.mejor}`}</div>`);
+    if (r.oro) prem.push(`<div class="premio" style="animation-delay:.7s">${ico('oro')} +${r.oro}</div>`);
+  }
   if (duo && amigo) prem.push(`<div class="premio" style="animation-delay:.85s;font-size:17px">${ico('amigos')} Con ${esc(amigo.nombre)}</div>`);
   if (B.motivo === 'desconexion') prem.push('<div class="premio" style="animation-delay:.95s;font-size:17px">Se cortó la conexión con tu amigo</div>');
   $('resPremios').innerHTML = prem.join('');
-  if (r.record) sonido.play('mejora');
+  if (r.record || gano) sonido.play('mejora');
+  if (gano) setTimeout(() => { if (pantalla === 'resultado') mostrarPremioDefensa(r); }, 1600);
   $('btnAceptar').textContent = 'Salir';
   $('btnAceptar').onclick = () => {
     sonido.play('boton');
@@ -1324,6 +1422,17 @@ function mostrarResultadoDefensa() {
     $('btnRevancha').textContent = 'Otra vez';
     $('resEstado').textContent = '';
   }
+}
+
+// Ganaron la Defensa: cartel con todo lo que se llevan (y las cartas que se desbloquearon)
+function mostrarPremioDefensa(r) {
+  const cartas = r.cartasNuevas.map((id) => `<div class="carta r-${CARTAS[id].rareza}" style="width:64px"><img class="arte" src="${imgCarta(id)}" alt=""></div>`).join('');
+  modal(`<h2>¡Ganaron la Defensa!</h2>
+    <p>Aguantaron las ${OLA_FINAL} oleadas. Se llevan <b>${r.trofeos} trofeos</b> y <b>${r.oro} de oro</b>.</p>
+    ${r.cartasNuevas.length ? `<p>Cartas desbloqueadas:</p><div class="botonera premio-cartas">${cartas}</div><p>Ya están en tu colección: ponelas en tu mazo cuando quieras.</p>` : '<p>Ya tenías todas las cartas desbloqueadas.</p>'}
+    ${r.arenaNueva ? `<p>¡Y llegaste a la arena <b>${r.arenaNueva.nombre}</b>!</p>` : ''}
+    <div class="botonera"><button class="btn-amarillo" data-cerrar>¡Vamos!</button></div>`);
+  sonido.play('cofre');
 }
 
 function nuevaSala() {
@@ -1465,7 +1574,12 @@ function mensajeRed(m) {
         if (m.res === 'elixir') { toast('¡Te falta elixir!'); sonido.play('error'); }
         else if (m.res === 'zona') { toast('No podés tirarla ahí'); sonido.play('error'); }
         else if (m.res === 'lleno') { toast('Ya tenés demasiadas tropas en el campo'); sonido.play('error'); }
+        else if (m.res === 'espera') { toast('Esperá a que salga la oleada'); sonido.play('error'); }
       }
+      break;
+    case 'tor':
+      // el invitado tiró su Tormenta
+      if (modo === 'anfitrion' && defensa && pantalla === 'batalla' && B && B.fase !== 'fin' && B.tormenta) B.tormenta(1, +m.x, +m.y);
       break;
     case 'j':
       if (modo === 'anfitrion') jugadaAmigo(m);
@@ -1568,6 +1682,7 @@ function intentarInvitado(slot, x, y) {
   const id = B.jug[0].mano[slot];
   const c = CARTAS[id];
   if (!c) return false;
+  if (defensa && B.faseOla === 'pausa') { toast('Esperá a que salga la oleada'); sonido.play('error'); return false; }
   if (B.jug[0].elixir < c.costo) { toast('¡Te falta elixir!'); sonido.play('error'); return false; }
   if (!B.zonaValida(0, id, x, y)) { toast('No podés tirarla ahí'); sonido.play('error'); return false; }
   jugadaN++;
@@ -1776,7 +1891,7 @@ function ajustes() {
       <li>Al terminar el tiempo gana el que tiene más coronas. Si hay empate, <b>muerte súbita</b>.</li>
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo.</li>
     </ul>
-    <div class="ajuste-version">Fortines v1.9</div>
+    <div class="ajuste-version">Fortines v2.0</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
   caja.querySelector('#swMusica').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternarMusica()); sonido.play('boton'); };
