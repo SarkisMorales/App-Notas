@@ -9,6 +9,7 @@ import { IA } from './ia.js';
 import { Render } from './render.js';
 import { sonido } from './audio.js';
 import { retrato, animarRetrato, lienzoCofre, dibujarSprite, EQUIPOS, torreLateral, torreRey } from './dibujo.js';
+import { portadaViva, EscenaCofre, TONO } from './escenas.js';
 import { pintarArena, PALETAS } from './arena.js';
 import { ICONOS, ponerIconos, ico } from './iconos.js';
 import {
@@ -172,31 +173,9 @@ function pintarMiniArena(cv, paletaId, conTropas = true) {
   torre(3.5, 25.5, 0); torre(14.5, 25.5, 0);
 }
 
+let portada = null;
 function pintarPortada() {
-  const cont = $('inicioArte');
-  const cv = document.createElement('canvas');
-  const r = cont.getBoundingClientRect();
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  cv.width = Math.max(300, r.width) * dpr; cv.height = Math.max(200, r.height) * dpr;
-  const ctx = cv.getContext('2d');
-  const s = Math.min(cv.width / 330, cv.height / 190);
-  ctx.translate(cv.width / 2, cv.height * 0.86);
-  ctx.scale(s, s);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath(); ctx.ellipse(0, 4, 160, 22, 0, 0, 7); ctx.fill();
-  const lista = [
-    ['hechicera', -120, -14, 1.5, -1, 0], ['carpincho', 112, -10, 1.45, -1, 1], ['buho', -64, -96, 1.55, 1, 1],
-    ['mole', 0, -16, 1.9, 1, 0], ['gauchos', -60, 6, 1.6, 1, 1], ['escudero', 62, 8, 1.7, -1, 0], ['abejas', 82, -110, 1.6, -1, 1], ['ratas', -150, 12, 1.5, 1, 1],
-  ];
-  for (const [id, x, y, k, flip, team] of lista) {
-    ctx.save(); ctx.translate(x, y); ctx.scale(k * flip, k);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    if (id !== 'buho' && id !== 'abejas') { ctx.beginPath(); ctx.ellipse(0, 0, 16, 6, 0, 0, 7); ctx.fill(); }
-    dibujarSprite(ctx, id, { eq: EQUIPOS[team], anda: 0.8, mov: false, alza: id === 'escudero' ? 0.7 : 0, golpe: 0, espalda: false, t: 0.7, semilla: x, ang: 0 });
-    ctx.restore();
-  }
-  cont.innerHTML = '';
-  cont.appendChild(cv);
+  portada = portadaViva($('portada'), $('inicioArte'));
 }
 
 // ================================================================ lobby
@@ -931,56 +910,205 @@ function abrirCofreUI(slot) {
 }
 
 // La escena del cofre abriéndose, premio por premio
+let escenaCofre = null;
+const RANGO_RAREZA = { comun: 0, especial: 1, epica: 2 };
+const PAUSA_RAREZA = { comun: 0.08, especial: 0.5, epica: 1.15 };
+
+// Apertura de cofre: cae, tiembla, revienta en luz y cada premio sale volando del cofre.
+// Las cartas salen boca abajo y se dan vuelta; las especiales y épicas hacen esperar un poquito.
 function mostrarCofre(res) {
   if (!res) return;
   anotar('cofre');
-  const capa = $('cofreAbrir'), escena = $('cofreEscena'), pie = $('cofrePie');
-  capa.classList.remove('oculto');
-  $('cofreTitulo').textContent = TIPOS_COFRE[res.tipo].nombre;
-  const cv = lienzoCofre(res.tipo, 300, 250);
-  cv.className = 'tiembla';
+  const capa = $('cofreAbrir'), escena = $('cofreEscena'), pie = $('cofrePie'), titulo = $('cofreTitulo');
+  capa.className = 'capa';
+  capa.dataset.tono = '';
+  titulo.textContent = TIPOS_COFRE[res.tipo].nombre;
   escena.innerHTML = '';
-  escena.appendChild(cv);
   pie.textContent = 'Tocá para abrir';
-  const items = [{ oro: res.oro }, ...res.premios];
-  let i = -1, esperando = false;
+  pie.classList.remove('ver'); pie.classList.add('esconder');
+  if (!escenaCofre) escenaCofre = new EscenaCofre($('cofreFx'));
+  const E = escenaCofre;
+  const re = escena.getBoundingClientRect();
+  const W = window.innerHeight;
+  const rp = pie.getBoundingClientRect();
+  E.empezar(res.tipo, {
+    centro: { x: re.left + re.width / 2, y: re.top + re.height * 0.55 },
+    abajo: { x: re.left + re.width / 2, y: Math.min(W - 62 - seguridad().abajo, rp.bottom + 70) },
+    alCaer: () => { sonido.play('cofre-cae'); sacudir(capa, 'chica'); pie.classList.remove('esconder'); pie.classList.add('ver'); },
+  });
+  const premios = [...res.premios].sort((a, b) => RANGO_RAREZA[CARTAS[a.id].rareza] - RANGO_RAREZA[CARTAS[b.id].rareza]);
+  const items = [{ oro: res.oro }, ...premios];
+  let i = -1, ocupado = false, apurar = null;
+  E.ponerQuedan(items.length);
+
   capa.onclick = () => {
-    if (esperando) return; // mientras se abre la tapa, un segundo toque no saltea el primer premio
+    if (apurar) { apurar(); return; }
+    if (ocupado) return;
     if (i === -1) {
-      sonido.play('cofre');
-      escena.innerHTML = '';
-      escena.appendChild(lienzoCofre(res.tipo, 300, 250, { abierto: 1 }));
       i = 0;
-      esperando = true;
-      setTimeout(() => { esperando = false; mostrarItem(); }, 380);
-      pie.textContent = '';
+      ocupado = true;
+      pie.classList.remove('ver'); pie.classList.add('esconder');
+      sonido.play('cofre-carga');
+      capa.classList.add('cargando');
+      E.abrir(() => {
+        sonido.play('cofre');
+        sonido.play('estallido');
+        capa.classList.remove('cargando');
+        destello();
+        sacudir(capa, 'grande');
+      }, () => { ocupado = false; siguiente(); });
       return;
     }
-    if (i < items.length) { mostrarItem(); return; }
-    if (i === items.length) {
-      i++;
-      escena.innerHTML = `<div class="resumen-cofre">${res.premios.map((p) => `<div class="rc"><div class="carta r-${CARTAS[p.id].rareza}"><img class="arte" src="${imgCarta(p.id)}" alt=""></div>x${p.cant}</div>`).join('')}<div class="rc rc-oro">${ico('oro')}${res.oro}</div></div>`;
-      pie.textContent = 'Tocá para seguir';
-      return;
-    }
-    capa.classList.add('oculto');
-    capa.onclick = null;
-    repintar();
+    siguiente();
   };
-  function mostrarItem() {
-    const it = items[i];
-    i++;
-    if (it.oro !== undefined) {
-      sonido.play('moneda');
-      escena.innerHTML = `<div class="premio-grande">${ico('oro')}<div class="pg-cant">+${it.oro}</div><div class="pg-nombre">Oro</div></div>`;
-    } else {
-      sonido.play('carta-sale');
-      const c = CARTAS[it.id];
-      escena.innerHTML = `<div class="premio-grande"><div class="carta r-${c.rareza}"><img class="arte" src="${imgCarta(it.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div>${it.nueva ? '<div class="nueva">¡Nueva!</div>' : ''}</div><div class="pg-cant">x${it.cant}</div><div class="pg-nombre">${c.nombre}</div></div>`;
-      cartaViva(escena.querySelector('.premio-grande .carta'), it.id, 300, 375);
-    }
-    pie.textContent = i < items.length ? `Quedan ${items.length - i}` : 'Tocá para ver todo';
+
+  function siguiente() {
+    if (i < items.length) { revelar(items[i++]); return; }
+    if (i === items.length) { i++; resumen(); return; }
+    cerrar();
   }
+
+  function sacar() {
+    const viejo = escena.firstElementChild;
+    if (!viejo) return;
+    viejo.classList.add('se-va');
+    setTimeout(() => viejo.remove(), 260);
+  }
+
+  function revelar(it) {
+    sacar();
+    E.ponerQuedan(items.length - i);
+    pie.classList.remove('ver'); pie.classList.add('esconder');
+    const boca = E.boca();
+    if (it.oro !== undefined) {
+      capa.dataset.tono = 'oro';
+      E.ponerTono(TONO.oro);
+      const el = document.createElement('div');
+      el.className = 'premio-grande pg-oro';
+      el.innerHTML = `<div class="pg-moneda">${ico('oro')}</div><div class="pg-cant">+0</div><div class="pg-nombre">Oro</div>`;
+      escena.appendChild(el);
+      const m = el.querySelector('.pg-moneda').getBoundingClientRect();
+      el.style.setProperty('--dx', `${boca.x - (m.left + m.width / 2)}px`);
+      el.style.setProperty('--dy', `${boca.y - (m.top + m.height / 2)}px`);
+      el.classList.add('sale');
+      sonido.play('woosh');
+      E.monedas(m.left + m.width / 2, m.top + m.height / 2, 16);
+      const cant = el.querySelector('.pg-cant');
+      const t0 = performance.now();
+      let ultimoTic = 0;
+      const contar = (ahora) => {
+        if (!el.isConnected) return;
+        const p = Math.min(1, (ahora - t0 - 250) / 650);
+        cant.textContent = '+' + Math.round(it.oro * Math.max(0, 1 - Math.pow(1 - Math.max(0, p), 3)));
+        if (p > 0 && ahora - ultimoTic > 85 && p < 1) { ultimoTic = ahora; sonido.play('moneda'); }
+        if (p < 1) requestAnimationFrame(contar);
+        else { cant.classList.add('listo'); verPie(); }
+      };
+      requestAnimationFrame(contar);
+      return;
+    }
+    const c = CARTAS[it.id];
+    const el = document.createElement('div');
+    el.className = `premio-grande pg-carta pr-${c.rareza}`;
+    el.innerHTML = `<div class="vuelo"><div class="giro"><div class="dorso"><i></i></div>` +
+      `<div class="carta r-${c.rareza}"><img class="arte" src="${imgCarta(it.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div></div></div>` +
+      `<div class="pg-info"><div class="pg-cant">x${it.cant}</div><div class="pg-nombre">${c.nombre}</div><div class="pg-rareza">${RAREZA_TITULO[c.rareza] || ''}</div></div>` +
+      (it.nueva ? '<div class="sello">¡Nueva!</div>' : '');
+    escena.appendChild(el);
+    const vuelo = el.querySelector('.vuelo');
+    const r = vuelo.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    vuelo.style.setProperty('--dx', `${boca.x - cx}px`);
+    vuelo.style.setProperty('--dy', `${boca.y - cy}px`);
+    el.classList.add('sale');
+    sonido.play('woosh');
+    const pausa = PAUSA_RAREZA[c.rareza] || 0;
+    const timers = [setTimeout(() => el.classList.remove('sale'), 520)]; // si no, al sacar 'suspenso' vuelve a volar desde el cofre
+    if (c.rareza !== 'comun') {
+      timers.push(setTimeout(() => {
+        el.classList.add('suspenso');
+        capa.dataset.tono = c.rareza;
+        E.ponerTono(TONO[c.rareza]);
+        E.remolino(cx, cy, c.rareza, pausa);
+        sonido.play(c.rareza === 'epica' ? 'suspenso-largo' : 'suspenso');
+      }, 530));
+    } else {
+      capa.dataset.tono = '';
+      E.ponerTono(TONO.comun);
+    }
+    let dada = false;
+    const darVuelta = () => {
+      if (dada) return;
+      dada = true;
+      timers.forEach(clearTimeout);
+      apurar = null;
+      el.classList.remove('suspenso');
+      el.classList.add('abierta');
+      capa.dataset.tono = c.rareza === 'comun' ? '' : c.rareza;
+      E.ponerTono(TONO[c.rareza]);
+      E.revelar(cx, cy, c.rareza);
+      sonido.play(c.rareza === 'epica' ? 'revela-epica' : c.rareza === 'especial' ? 'revela-especial' : 'carta-sale');
+      if (c.rareza === 'epica') sacudir(capa, 'grande');
+      cartaViva(el.querySelector('.carta'), it.id, 300, 375);
+      const cant = el.querySelector('.pg-cant');
+      const t0 = performance.now();
+      const contar = (ahora) => {
+        if (!el.isConnected) return;
+        const p = Math.min(1, (ahora - t0) / 450);
+        cant.textContent = 'x' + Math.max(1, Math.round(it.cant * p));
+        if (p < 1) requestAnimationFrame(contar);
+      };
+      requestAnimationFrame(contar);
+      verPie();
+    };
+    apurar = darVuelta;
+    timers.push(setTimeout(darVuelta, (0.53 + pausa) * 1000));
+  }
+
+  function verPie() {
+    pie.textContent = i < items.length ? 'Tocá para seguir' : 'Tocá para ver todo';
+    pie.classList.remove('esconder'); pie.classList.add('ver');
+  }
+
+  function resumen() {
+    sacar();
+    E.irse();
+    capa.dataset.tono = '';
+    sonido.play('resumen');
+    const fichas = res.premios.map((p) => `<div class="rc"><div class="carta r-${CARTAS[p.id].rareza}"><img class="arte" src="${imgCarta(p.id)}" alt=""></div><span>x${p.cant}</span>${p.nueva ? '<em>¡Nueva!</em>' : ''}</div>`);
+    fichas.push(`<div class="rc rc-oro">${ico('oro')}<span>${res.oro}</span></div>`);
+    setTimeout(() => {
+      escena.innerHTML = `<div class="resumen-cofre">${fichas.map((f, k) => f.replace('class="rc', `style="--k:${k}" class="rc`)).join('')}</div>`;
+    }, 200);
+    pie.textContent = 'Tocá para seguir';
+    pie.classList.remove('ver'); pie.classList.add('esconder');
+    setTimeout(() => { pie.classList.remove('esconder'); pie.classList.add('ver'); }, 200 + fichas.length * 90);
+  }
+
+  function cerrar() {
+    capa.onclick = null;
+    capa.classList.add('cerrando');
+    sonido.play('boton');
+    setTimeout(() => {
+      capa.classList.add('oculto');
+      capa.classList.remove('cerrando');
+      E.parar();
+      escena.innerHTML = '';
+      repintar();
+    }, 260);
+  }
+}
+
+const RAREZA_TITULO = { comun: 'Común', especial: 'Especial', epica: 'Épica' };
+
+function destello() {
+  const f = $('cofreFlash');
+  f.classList.remove('ya'); void f.offsetWidth; f.classList.add('ya');
+}
+
+function sacudir(el, fuerza) {
+  el.classList.remove('sacude-chica', 'sacude-grande'); void el.offsetWidth;
+  el.classList.add('sacude-' + fuerza);
 }
 
 // ================================================================ batalla
@@ -2238,7 +2366,7 @@ function ajustes() {
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo. Tenés <b>3 mazos</b> para guardar.</li>
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v2.3</div>
+    <div class="ajuste-version">Fortines v2.4</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
@@ -2346,9 +2474,16 @@ async function iniciar() {
     $('toca').textContent = 'Tocá para entrar a la sala de tu amigo';
     history.replaceState(null, '', location.pathname);
   }
-  $('inicio').addEventListener('click', () => {
+  let entrando = false;
+  $('inicio').addEventListener('click', async () => {
+    if (entrando) return;
+    entrando = true;
     sonido.desbloquear();
-    sonido.play('boton');
+    sonido.play('entrar');
+    $('inicio').classList.add('saliendo');
+    if (portada) portada.salir();
+    await new Promise((r) => setTimeout(r, 340));
+    if (portada) portada.parar();
     mostrar('lobby');
     irPagina('pagBatalla');
     if (salaLink) {
@@ -2395,7 +2530,7 @@ async function iniciar() {
   else if (q.has('defensa')) { mostrar('lobby'); empezarDefensaSolo(); }
   else if (q.has('lobby')) { mostrar('lobby'); irPagina(q.get('lobby') || 'pagBatalla'); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, detalleCarta, irPagina, repintar };
+  window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, detalleCarta, irPagina, repintar, mostrarCofre };
 }
 
 iniciar();

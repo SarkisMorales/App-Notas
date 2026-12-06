@@ -151,6 +151,20 @@ class Sonido {
     o.start(t); o.stop(t + dur + 0.02);
   }
 
+  // Como osc, pero el volumen crece hasta el final (para cargas y suspenso)
+  subida(tipo, f0, f1, dur, vol, cuando = 0) {
+    const c = this.ctx, t = c.currentTime + cuando;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = tipo;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.95);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.06);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.1);
+  }
+
   ruido(dur, vol, filtro = 'lowpass', f0 = 1000, f1 = f0, q = 1, cuando = 0) {
     const c = this.ctx, t = c.currentTime + cuando;
     const s = c.createBufferSource();
@@ -282,6 +296,33 @@ class Sonido {
         [659, 784, 988, 1319].forEach((f, i) => this.osc('triangle', f, f, 0.4, 0.18, 0.1 + i * 0.07));
         break;
       case 'carta-sale': this.osc('triangle', 880, 1320, 0.14, 0.18); break;
+      case 'entrar':
+        this.ruido(0.35, 0.16, 'bandpass', 500, 3000, 1.5);
+        [523, 784, 1047].forEach((f, i) => this.osc('triangle', f, f, 0.25, 0.16, 0.05 + i * 0.06));
+        break;
+      case 'cofre-cae': this.osc('sine', 150, 45, 0.3, 0.55); this.ruido(0.25, 0.22, 'lowpass', 900, 150); this.osc('square', 300, 120, 0.06, 0.05); break;
+      case 'cofre-carga':
+        this.subida('sawtooth', 160, 620, 0.76, 0.07);
+        this.subida('triangle', 320, 1240, 0.76, 0.1);
+        [0, 0.18, 0.34, 0.48, 0.6, 0.7].forEach((d) => this.ruido(0.06, 0.12, 'lowpass', 1400, 300, 1, d));
+        break;
+      case 'estallido': this.ruido(0.6, 0.3, 'lowpass', 3000, 200); this.osc('sine', 110, 40, 0.4, 0.4); break;
+      case 'woosh': this.ruido(0.28, 0.14, 'bandpass', 600, 2400, 1.2); break;
+      case 'suspenso': [587, 698].forEach((f, i) => this.osc('triangle', f, f * 1.01, 0.18, 0.12, i * 0.16)); break;
+      case 'suspenso-largo':
+        [392, 466, 554, 659, 784].forEach((f, i) => this.osc('triangle', f, f, 0.2, 0.12, i * 0.2));
+        this.subida('sine', 200, 800, 1.1, 0.08);
+        break;
+      case 'revela-especial':
+        [784, 988, 1175, 1568].forEach((f, i) => this.osc('triangle', f, f, 0.35, 0.16, i * 0.05));
+        this.ruido(0.3, 0.12, 'highpass', 4000, 8000);
+        break;
+      case 'revela-epica':
+        [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => this.osc('triangle', f, f, 0.5, 0.16, i * 0.055));
+        this.osc('sawtooth', 131, 131, 0.8, 0.07, 0.05);
+        this.ruido(0.6, 0.16, 'highpass', 3000, 9000);
+        break;
+      case 'resumen': [659, 784, 1047].forEach((f, i) => this.osc('triangle', f, f, 0.22, 0.14, i * 0.08)); break;
       case 'moneda': this.osc('square', 1318, 1318, 0.06, 0.08); this.osc('square', 1760, 1760, 0.12, 0.08, 0.06); break;
       case 'mejora': [523, 659, 784, 1047, 1319].forEach((f, i) => this.osc('triangle', f, f, 0.3, 0.2, i * 0.07)); break;
       case 'moto': this.motoFuerte(); break;
