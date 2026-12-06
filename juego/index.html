@@ -23,13 +23,15 @@
   <!-- ============ INICIO ============ -->
   <section id="inicio" class="capa">
     <div class="inicio-fondo"></div>
+    <div class="inicio-halo"></div>
+    <canvas class="portada" id="portada"></canvas>
     <div class="logo">
-      <div class="logo-titulo">FORTINES</div>
-      <div class="logo-sub">Duelo de Torres</div>
+      <div class="logo-titulo" aria-label="FORTINES"><span style="--i:0">F</span><span style="--i:1">O</span><span style="--i:2">R</span><span style="--i:3">T</span><span style="--i:4">I</span><span style="--i:5">N</span><span style="--i:6">E</span><span style="--i:7">S</span></div>
+      <div class="logo-sub"><i class="cola izq"></i><i class="cola der"></i><span>Duelo de Torres</span></div>
     </div>
     <div class="inicio-arte" id="inicioArte"></div>
     <div class="toca" id="toca">Tocá para jugar</div>
-    <div class="version">v2.3</div>
+    <div class="version">v2.4</div>
   </section>
 
   <!-- ============ LOBBY ============ -->
@@ -220,9 +222,12 @@
 
   <div id="cofreAbrir" class="capa oculto">
     <div class="cofre-luz"></div>
+    <div class="cofre-tono"></div>
+    <canvas class="cofre-fx" id="cofreFx"></canvas>
     <div class="cofre-titulo" id="cofreTitulo">Cofre</div>
     <div class="cofre-escena" id="cofreEscena"></div>
     <div class="cofre-pie" id="cofrePie">Tocá para abrir</div>
+    <div class="cofre-flash" id="cofreFlash"></div>
   </div>
 </div>
 <script type="module" src="js/main.js"></script>
