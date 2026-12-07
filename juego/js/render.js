@@ -13,7 +13,8 @@ const COL_VIDA_O = ['#1c56c4', '#b51d24'];
 const lerp = (a, b, t) => a + (b - a) * t;
 // qué tan alto vuela cada proyectil (los que van en curva)
 const ARCO = { piedra: 1.2, bala: 0.6, petardo: 1.6, roca: 3.2, escupida: 0.8, boleadora: 0.7, hoja: 0.5, semilla: 0.4 };
-const K = 1.2; // tamaño de las tropas respecto de la casilla
+const K = 1.58; // tamaño de las tropas respecto de la casilla
+const E = K / 1.2; // cuánto más grandes que el tamaño original (sombras, barras y disparos acompañan)
 
 // cuánto dura la animación del golpe (segundos)
 const DUR_GOLPE = { catapulta: 0.55, globo: 0.45, granadero: 0.32, yaguarete: 0.3 };
@@ -177,7 +178,7 @@ export class Render {
       const x = lerp(e.px, e.x, alpha), y = lerp(e.py, e.y, alpha);
       const vuelo = VUELO[e.carta] || 0;
       ctx.fillStyle = vuelo ? 'rgba(0,0,0,0.16)' : 'rgba(0,0,0,0.26)';
-      const r = e.r * T * (vuelo ? 0.8 : 1.05);
+      const r = e.r * T * (vuelo ? 0.8 : 1.05) * (e.clase === 'tropa' ? E * 0.92 : 1);
       ctx.beginPath(); ctx.ellipse(X(x), Y(y) + T * 0.04, r, r * 0.5, 0, 0, TAU); ctx.fill();
       if (e.jefe) {
         // aura del jefe: anillo rojo y dorado que late
@@ -673,7 +674,7 @@ export class Render {
 
   barraUnidad(u, sx, y) {
     const ctx = this.ctx, T = this.L.T;
-    const w = Math.min(1.7, Math.max(0.75, u.r * 2.3)) * T * (u.jefe ? 1.45 : 1), h = Math.max(3, T * (u.jefe ? 0.22 : 0.17));
+    const w = Math.min(1.9, Math.max(0.85, u.r * 2.5)) * T * (u.jefe ? 1.45 : 1), h = Math.max(3, T * (u.jefe ? 0.22 : 0.18));
     const x = sx - w / 2;
     if (u.jefe) {
       ctx.font = `${Math.round(h * 1.9)}px Lilita, system-ui, sans-serif`;
@@ -712,8 +713,8 @@ export class Render {
       if (!!p.aereoObj !== aereos) continue;
       const resto = Math.hypot(p.tx - p.x, p.ty - p.y);
       const k = Math.max(0, Math.min(1, 1 - resto / p.total));
-      const zFin = p.aereoObj ? 1.1 : 0.45;
-      let z = lerp(p.z0, zFin, k);
+      const zFin = (p.aereoObj ? 1.1 : 0.45) * E;
+      let z = lerp(p.z0 < 1 ? p.z0 * E : p.z0, zFin, k);
       if (ARCO[p.visual]) z += Math.sin(k * Math.PI) * ARCO[p.visual] * Math.min(1.6, p.total / 5);
       const sx = X(p.x), sy = Y(p.y) - z * T;
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
@@ -1252,7 +1253,7 @@ export class Render {
         break;
       }
       case 'golpe': {
-        const z = e.aereo ? 1.1 : 0.5;
+        const z = (e.aereo ? 1.1 : 0.5) * E;
         const mx = (e.x * 2 + e.ox) / 3, my = (e.y * 2 + e.oy) / 3;
         const fuerte = e.carta === 'mole' || e.carta === 'carpincho' || e.carta === 'yaguarete' || e.carta === 'granadero';
         fx.estrella(mx, my, z, '#fff6c0', fuerte ? 0.75 : 0.5);
@@ -1269,7 +1270,7 @@ export class Render {
         break;
       }
       case 'impacto': {
-        const z = e.aereo ? 1.1 : 0.3;
+        const z = (e.aereo ? 1.1 : 0.3) * E;
         if (e.visual === 'hielo') {
           fx.hielo(e.x, e.y, z, 12, 2.6);
           fx.anillo(e.x, e.y, e.area, 'rgba(170,235,255,', 0.45, 0.16);
