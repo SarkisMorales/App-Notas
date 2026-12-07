@@ -586,3 +586,46 @@ export class EscenaCofre {
     this.fx.paso(ctx, dt);
   }
 }
+
+// ------------------------------------------------------------------ pantalla VS
+
+// Brasas que suben por la pantalla y, en choque(), la explosión de chispas del VS.
+// Se frena sola cuando el lienzo queda oculto.
+export function escenaVS(cv) {
+  const ctx = cv.getContext('2d');
+  const fx = new Chispas();
+  let antes = performance.now(), vivo = true, libre = 0, onda = 0, ondaX = 0, ondaY = 0;
+  const paso = (ahora) => {
+    if (!vivo || !cv.isConnected || cv.offsetParent === null) { vivo = false; return; }
+    requestAnimationFrame(paso);
+    const dt = Math.min(0.05, (ahora - antes) / 1000);
+    antes = ahora;
+    const L = medirLienzo(cv, ctx);
+    ctx.clearRect(0, 0, L.w, L.h);
+    libre -= dt;
+    while (libre < 0) {
+      libre += 0.07;
+      fx.add({ x: azar(0, L.w), y: L.h + 6, vx: azar(-12, 12), vy: azar(-90, -40), arr: 0, vida: azar(3, 6), tam: azar(1.4, 3.2), color: elegir(['#ffb04a', '#ffd23f', '#ff7a4a']), tipo: 'chispa' });
+    }
+    if (onda > 0) {
+      onda = Math.max(0, onda - dt * 1.7);
+      resplandor(ctx, ondaX, ondaY, 120 + (1 - onda) * 160, '#fff3b0', onda * 0.9);
+    }
+    fx.paso(ctx, dt);
+  };
+  requestAnimationFrame(paso);
+  return {
+    choque(x, y) {
+      onda = 1; ondaX = x; ondaY = y;
+      fx.rafaga(x, y, 46, { vel: 520, vida: 0.9, tam: 4, colores: ['#ffd23f', '#fff3b0', '#ffb04a', '#fff'], arr: 2.4, g: 260 });
+      fx.rafaga(x, y, 14, { vel: 300, vida: 1.1, tam: 11, colores: ['#fff3b0', '#ffd23f'], tipo: 'estrella', arr: 2 });
+      fx.add({ x, y, vida: 0.55, tam: 150, color: '#ffe66b', tipo: 'anillo' });
+      fx.add({ x, y, vida: 0.8, tam: 230, color: '#ffb04a', tipo: 'anillo' });
+    },
+    // chispas de un color saliendo desde un costado (el cartel que entra)
+    estela(x, y, color, dir) {
+      fx.rafaga(x, y, 18, { vel: 260, vida: 0.7, tam: 3.4, colores: [color, '#fff'], ang: dir > 0 ? 0 : Math.PI, abre: 1.2, dy: 60, arr: 2.6 });
+    },
+    parar() { vivo = false; },
+  };
+}

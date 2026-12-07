@@ -1157,13 +1157,13 @@ export class Render {
         break;
       }
       case 'pulso': {
-        if (e.tipo === 'sismo') {
+        if (e.sub === 'sismo') {
           fx.sacudir(0.55);
           fx.anillo(e.x, e.y, e.area, 'rgba(200,150,100,', 0.5, 0.2);
           fx.escombros(e.x, e.y, 10, ['#a87448', '#8a5a34', '#9a95ab'], 3.5, 0.15);
           fx.polvo(e.x, e.y, 'rgba(210,175,130,', 14, e.area * 1.2, 0.45);
           if (e.n === 0) fx.marca(e.x, e.y, e.area * 0.8, 6, 'rgba(60,35,20,');
-        } else if (e.tipo === 'granizo') {
+        } else if (e.sub === 'granizo') {
           for (let i = 0; i < 14; i++) {
             const an = Math.random() * TAU, r = Math.sqrt(Math.random()) * e.area;
             const x = e.x + Math.cos(an) * r, y = e.y + Math.sin(an) * r * 0.75;
@@ -1171,10 +1171,10 @@ export class Render {
             fx.despues(0.24, () => fx.hielo(x, y, 0.1, 3, 1.6));
           }
           fx.anillo(e.x, e.y, e.area, 'rgba(210,245,255,', 0.35, 0.1);
-        } else if (e.tipo === 'jejenes') {
+        } else if (e.sub === 'jejenes') {
           if (e.n % 2 === 0) fx.anillo(e.x, e.y, e.area, 'rgba(90,80,60,', 0.4, 0.06);
           for (let i = 0; i < 4; i++) fx.agregar({ tipo: 'bicho', x: e.x + (Math.random() - 0.5) * e.area * 1.6, y: e.y + (Math.random() - 0.5) * e.area, z: 0.4 + Math.random(), vz: 0.5, vida: 0.5, color: '#2b2235', tam: 0.05 });
-        } else if (e.tipo === 'zonda') {
+        } else if (e.sub === 'zonda') {
           fx.anillo(e.x, e.y, e.area, 'rgba(242,216,168,', 0.4, 0.1);
         }
         break;
@@ -1308,7 +1308,7 @@ export class Render {
         break;
       }
       case 'explosion': {
-        if (e.tipo === 'bomba' || e.tipo === 'polvora') {
+        if (e.sub === 'bomba' || e.sub === 'polvora') {
           fx.destello(e.x, e.y, e.area * 1.3, 'rgba(255,210,130,', 0.3);
           fx.fuego(e.x, e.y, 0.4, 24, 0.5, 3.5);
           fx.humo(e.x, e.y, 10, 0.55, true);
@@ -1316,7 +1316,7 @@ export class Render {
           fx.anillo(e.x, e.y, e.area, 'rgba(255,200,120,', 0.5, 0.18);
           fx.marca(e.x, e.y, e.area * 0.8, 5);
           fx.sacudir(0.8);
-        } else if (e.tipo === 'meteorito') {
+        } else if (e.sub === 'meteorito') {
           fx.destello(e.x, e.y, e.area * 1.3, 'rgba(255,220,140,', 0.3);
           fx.fuego(e.x, e.y, 0.3, 26, 0.55, 4);
           fx.humo(e.x, e.y, 10, 0.6, true);
@@ -1358,7 +1358,7 @@ export class Render {
         break;
       }
       case 'torreCae': {
-        const grande = e.tipo === 'rey';
+        const grande = e.torre === 'rey';
         fx.destello(e.x, e.y - 1, grande ? 5 : 4, 'rgba(255,230,170,', 0.4);
         fx.escombros(e.x, e.y, grande ? 40 : 28, ['#b7b3c6', '#8b86a0', '#d8d5e3', EQUIPOS[e.team].p], 6, 0.3);
         fx.humo(e.x, e.y, grande ? 24 : 16, 0.8, true);
