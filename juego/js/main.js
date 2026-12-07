@@ -2579,7 +2579,7 @@ function ajustes() {
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo. Tenés <b>3 mazos</b> para guardar.</li>
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v2.5</div>
+    <div class="ajuste-version">Fortines v2.6</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
