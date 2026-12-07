@@ -54,6 +54,9 @@ export class Render {
     this.paletaId = 'pampa';
     this.t = 0;
     this.L = null;
+    this.numeros = true;
+    this.vidas = new Map();
+    this.cam = null;
   }
 
   medir(paletaId, arriba, abajo) {
@@ -97,7 +100,90 @@ export class Render {
     return [(px - this.L.ox) / this.L.T, (py - this.L.oy) / this.L.T];
   }
 
-  reiniciar() { this.fx.limpiar(); this.vista.clear(); this.fantasmas = []; this.nivelNoche = 0; }
+  reiniciar() {
+    this.fx.limpiar(); this.vista.clear(); this.fantasmas = []; this.nivelNoche = 0;
+    this.vidas = new Map(); this.cam = null; this.frenoPedido = 0; this.ultimaTorre = null;
+  }
+
+  // ---------------------------------------------------------------- sensación de golpe
+
+  // La cámara se acerca a un punto: z es el zoom, dur cuánto dura (segundos de juego dibujado)
+  enfocar(x, y, z, dur, entra = 0.25) { this.cam = { x, y, z, dur, entra, t: 0 }; }
+
+  zoomActual() {
+    const c = this.cam;
+    if (!c) return 1;
+    if (c.t >= c.dur) { this.cam = null; return 1; }
+    const sube = Math.min(1, c.t / c.entra), baja = Math.min(1, (c.dur - c.t) / 0.35);
+    const k = Math.min(sube, baja);
+    const suave = k * k * (3 - 2 * k);
+    return 1 + (c.z - 1) * suave;
+  }
+
+  // Pide frenar la batalla un instante (lo decide main.js, que maneja el tiempo)
+  frenar(ms) { this.frenoPedido = Math.max(this.frenoPedido || 0, ms); }
+  tomarFreno() { const f = this.frenoPedido || 0; this.frenoPedido = 0; return f; }
+
+  // Números de daño: se mira cuánta vida perdió cada cosa entre cuadro y cuadro (así anda igual en el
+  // celular del invitado, que solo recibe fotos). Los golpes seguidos se juntan en un solo número.
+  seguirVida(b) {
+    if (!this.vidas) this.vidas = new Map();
+    const ahora = this.t;
+    const marca = (this.marcaVida = (this.marcaVida || 0) + 1);
+    for (const e of b.ents) {
+      if (e.id == null || !e.viva) continue;
+      const hp = Math.max(0, e.hp);
+      const s = this.vidas.get(e.id);
+      if (!s) { this.vidas.set(e.id, { hp, acc: 0, t0: 0, ult: 0, m: marca }); continue; }
+      s.m = marca;
+      const d = s.hp - hp;
+      s.hp = hp;
+      if (d > 0.5) {
+        if (!s.acc) s.t0 = ahora;
+        s.acc += d; s.ult = ahora;
+        if (d >= 380 && e.clase !== 'torre') this.frenar(d >= 600 ? 95 : 65);
+      } else if (d < -60 && e.team === 0 && e.clase !== 'torre' && this.numeros) {
+        this.fx.numero(e.x + (Math.random() - 0.5) * 0.5, e.y, this.alturaNumero(e), '+' + Math.round(-d), '#8dff8a', 0.6);
+      }
+      if (s.acc > 0 && (ahora - s.ult > 0.12 || ahora - s.t0 > 0.45)) this.soltarNumero(e, s);
+    }
+    if (marca % 90 === 0) for (const [id, s] of this.vidas) if (s.m !== marca) this.vidas.delete(id);
+  }
+
+  alturaNumero(e) {
+    if (e.clase === 'torre') return e.tipoTorre === 'rey' ? 3.9 : 3.4;
+    return (e.aereo ? 2.3 : 1.25) * E + (e.r || 0.5) * 0.6;
+  }
+
+  soltarNumero(e, s) {
+    const n = Math.round(s.acc);
+    s.acc = 0;
+    if (!this.numeros || n < 1) return;
+    const mio = e.team === 0;
+    // de lo tuyo solo se muestran las torres (si no, la pantalla se llena de números)
+    if (mio && e.clase !== 'torre') return;
+    if (!mio && e.clase !== 'torre' && n < 30) return;
+    const grande = n >= 300, enorme = n >= 600;
+    // si caen muchos golpes juntos (un hechizo sobre un montón), se escalonan y no se muestran todos
+    const ahora = this.t;
+    this.recientes = (this.recientes || []).filter((t) => ahora - t < 0.3);
+    const juntos = this.recientes.length;
+    if (juntos >= 6 && e.clase !== 'torre' && !grande) return;
+    this.recientes.push(ahora);
+    const color = mio ? '#ff7b7b' : enorme ? '#ff9a3c' : grande ? '#ffd84a' : '#ffffff';
+    const tam = enorme ? 0.95 : grande ? 0.8 : e.clase === 'torre' ? 0.62 : 0.56;
+    this.fx.numero(e.x + (Math.random() - 0.5) * 0.7, e.y, this.alturaNumero(e) + (juntos % 3) * 0.45, String(n), color, tam, enorme);
+    if (enorme) this.fx.sacudir(0.35);
+  }
+
+  // La tropa murió de un golpe: el resto de la vida que le quedaba también cuenta
+  muerteNumero(e) {
+    const s = this.vidas && this.vidas.get(e.id);
+    if (!s) return;
+    s.acc += s.hp; s.hp = 0;
+    this.soltarNumero(e, s);
+    this.vidas.delete(e.id);
+  }
 
   // Las tropas que mueren se aplastan y se desvanecen en blanco en vez de desaparecer de golpe
   dibujarFantasmas() {
@@ -161,9 +247,14 @@ export class Render {
     if (this.fx.sacudon > 0) {
       const f = this.fx.sacudon * T * 0.35;
       sx = (Math.random() - 0.5) * f; sy = (Math.random() - 0.5) * f;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(this.fondo, sx * dpr, sy * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
+    }
+    // cámara: acercamiento (cámara lenta del final y el "empujón" de los golpes fuertes)
+    const z = this.zoomActual();
+    if (z !== 1 || sx || sy) {
+      const ox = (z !== 1 ? X(this.cam.x) * (1 - z) : 0) + sx, oy = (z !== 1 ? Y(this.cam.y) * (1 - z) : 0) + sy;
+      ctx.setTransform(z, 0, 0, z, ox * dpr, oy * dpr);
+      ctx.drawImage(this.fondo, 0, 0);
+      ctx.setTransform(dpr * z, 0, 0, dpr * z, ox * dpr, oy * dpr);
     }
     pintarOlas(ctx, this.L, this.t, this.paleta);
     this.amb.dibujarSuelo(ctx, X, Y, T);
@@ -226,6 +317,7 @@ export class Render {
       ctx.restore();
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.seguirVida(b);
     if (this.fx.destelloPantalla > 0) {
       ctx.fillStyle = `rgba(255,255,235,${this.fx.destelloPantalla * 2.2})`;
       ctx.fillRect(0, 0, this.L.cw || 9999, this.L.ch || 9999);
@@ -1309,6 +1401,7 @@ export class Render {
         break;
       }
       case 'explosion': {
+        if (e.sub === 'meteorito' || e.sub === 'polvora') this.frenar(80);
         if (e.sub === 'bomba' || e.sub === 'polvora') {
           fx.destello(e.x, e.y, e.area * 1.3, 'rgba(255,210,130,', 0.3);
           fx.fuego(e.x, e.y, 0.4, 24, 0.5, 3.5);
@@ -1345,6 +1438,7 @@ export class Render {
         break;
       }
       case 'muerte': {
+        this.muerteNumero(e);
         const v = this.vista.get(e.id);
         if (v) {
           if (this.fantasmas.length < 40) this.fantasmas.push({ carta: e.carta, team: e.team, x: e.x, y: e.y, flip: v.flip ?? 1, esp: v.esp, sem: v.semilla || 0, clase: e.clase, ang: e.mira, t: 0 });
@@ -1366,6 +1460,9 @@ export class Render {
         fx.fuego(e.x, e.y, 1, 20, 0.6, 3);
         fx.anillo(e.x, e.y, grande ? 5 : 4, 'rgba(255,255,255,', 0.6, 0.25);
         fx.sacudir(grande ? 1.6 : 1.2);
+        this.ultimaTorre = e;
+        this.frenar(grande ? 0 : 140);
+        if (!grande) this.enfocar(e.x, e.y, 1.12, 0.7, 0.08);
         break;
       }
       case 'reyActivo': {
@@ -1377,6 +1474,7 @@ export class Render {
 
   tick(dt) {
     this.t += dt;
+    if (this.cam) this.cam.t += dt;
     if (this.brilloPortal) for (const k in this.brilloPortal) this.brilloPortal[k] = Math.max(0, this.brilloPortal[k] - dt * 1.6);
     for (const f of this.fantasmas) f.t += dt;
     this.fantasmas = this.fantasmas.filter((f) => f.t < 0.38);
