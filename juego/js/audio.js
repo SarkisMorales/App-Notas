@@ -80,7 +80,7 @@ class Sonido {
   }
 
   // Voz del teléfono (para el grito del Fisura). En iPhone hay que "despertarla" con un toque.
-  hablar(texto) {
+  hablar(texto, { pitch = 0.7, rate = 1.1 } = {}) {
     const ss = window.speechSynthesis;
     if (!this.activo || !ss || !window.SpeechSynthesisUtterance) return;
     try {
@@ -89,7 +89,7 @@ class Sonido {
       const v = voces.find((x) => /es[-_]AR/i.test(x.lang)) || voces.find((x) => /es[-_](419|MX|US|CO|CL|UY)/i.test(x.lang)) || voces.find((x) => /^es/i.test(x.lang));
       if (v) u.voice = v;
       u.lang = v ? v.lang : 'es-AR';
-      u.rate = 1.1; u.pitch = 0.7; u.volume = Math.max(0.05, this.vol);
+      u.rate = rate; u.pitch = pitch; u.volume = Math.max(0.05, this.vol);
       ss.cancel();
       ss.speak(u);
     } catch (e) { /* sin voz */ }
@@ -297,6 +297,11 @@ class Sonido {
         [392, 523, 659, 784].forEach((f, i) => { this.osc('sawtooth', f, f, 0.32, 0.07, 0.05 + i * 0.07); this.osc('triangle', f * 2, f * 2, 0.3, 0.1, 0.05 + i * 0.07); });
         break;
       case 'contador': if (this.limite(nombre, 0.045)) this.osc('square', 1100 + Math.random() * 300, 1500, 0.035, 0.05); break;
+      case 'anuncio':
+        // golpe de tambor + fanfarria corta, para las rachas
+        this.osc('sine', 120, 40, 0.3, 0.5); this.ruido(0.22, 0.25, 'lowpass', 2200, 300);
+        [659, 880, 1175].forEach((f, i) => { this.osc('sawtooth', f, f, 0.2, 0.06, 0.08 + i * 0.08); this.osc('triangle', f, f * 1.01, 0.32, 0.14, 0.08 + i * 0.08); });
+        break;
       case 'golpe-corona': this.osc('sine', 140, 50, 0.22, 0.45); this.ruido(0.16, 0.22, 'lowpass', 1200, 200); [1047, 1319].forEach((f, i) => this.osc('triangle', f, f, 0.22, 0.12, 0.03 + i * 0.05)); break;
       case 'cofre-llega': this.ruido(0.25, 0.14, 'bandpass', 500, 2200, 1.3); this.osc('sine', 160, 50, 0.25, 0.45, 0.22); this.ruido(0.2, 0.2, 'lowpass', 900, 150, 1, 0.22); break;
       case 'portal': if (this.limite(nombre, 0.15)) { this.osc('sine', 160, 520, 0.4, 0.1); this.ruido(0.45, 0.08, 'bandpass', 300, 1400, 3); } break;

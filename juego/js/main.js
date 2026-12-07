@@ -7,6 +7,7 @@ import { CARTAS, RAREZAS, IDS, statsCarta, TEXTO_OBJETIVOS, textoVel, MAX_NIVEL 
 import { Batalla } from './motor.js';
 import { IA } from './ia.js';
 import { Render } from './render.js';
+import { vibrar, vibracionActiva, ponerVibracion, locutorActivo, ponerLocutor } from './sensacion.js';
 import { sonido } from './audio.js';
 import { retrato, animarRetrato, lienzoCofre, dibujarSprite, EQUIPOS, torreLateral, torreRey } from './dibujo.js';
 import { portadaViva, EscenaCofre, TONO, escenaVS } from './escenas.js';
@@ -41,6 +42,11 @@ let ultimaCuenta = 99;
 let introHasta = 0, cuentaIntro = 0; // cuenta 3-2-1 antes de que arranque la batalla contra la IA
 let elixirEntero = -1, torreCayo = null;
 let usadas = {}; // cuántas veces tiraste cada carta en esta partida
+// sensación de golpe: freno de un instante en los golpes fuertes y cámara lenta al final
+let frenoHasta = 0, ultimoFreno = 0, lentoHasta = 0;
+// rachas para los anuncios (doble derribo, barrida, remontada, tres coronas)
+let racha = null;
+const nuevaRacha = () => ({ coronas: [0, 0], ultimaTorre: -1e9, estuvoAbajo: false, muertes: [], barrida: 0, barridaHasta: 0 });
 let resTimers = [];
 let finEn = 0;
 let modoCambio = null;
@@ -1284,6 +1290,9 @@ function empezarBatalla(cfg = null) {
   elegida = null; preview = null; drag = null;
   pausado = false; finEn = 0; ultimaCuenta = 99;
   introHasta = 0; elixirEntero = -1; torreCayo = null; usadas = {};
+  frenoHasta = 0; ultimoFreno = 0; lentoHasta = 0; racha = nuevaRacha();
+  R.numeros = numerosActivos();
+  $('anuncio').className = 'anuncio';
   $('panel').querySelector('.elixir').classList.remove('lleno');
   mostrar('batalla');
   armarMano();
@@ -1493,11 +1502,78 @@ function coronaVuela(team, total, torre) {
   }, 1150);
 }
 
+// ---------------------------------------------------------------- anuncios y cámara lenta
+
+// Cartel grande de racha, con voz de locutor (si está activada)
+function anunciar(txt, chico = '', voz = '') {
+  const el = $('anuncio');
+  el.innerHTML = txt + (chico ? `<small>${chico}</small>` : '');
+  el.className = 'anuncio';
+  void el.offsetWidth;
+  el.className = 'anuncio ver';
+  sonido.play('anuncio');
+  vibrar('fuerte');
+  if (voz && locutorActivo()) setTimeout(() => sonido.hablar(voz, { pitch: 1.05, rate: 1.12 }), 120);
+}
+
+function anotarCorona(e) {
+  const r = racha;
+  r.coronas[e.team] = e.total;
+  if (r.coronas[1] > r.coronas[0]) r.estuvoAbajo = true;
+  if (e.total >= 3) return;
+  if (e.team === 1) { aviso('¡PERDISTE UNA TORRE!', 'naranja'); return; }
+  const ahora = performance.now();
+  if (ahora - r.ultimaTorre < 12000) anunciar('¡DOBLE DERRIBO!', 'Dos torres seguidas', '¡Doble derribo!');
+  else if (e.total === 1 && r.coronas[1] === 0) aviso('¡PRIMERA TORRE!<small>Vas ganando 1 a 0</small>');
+  else aviso('¡TORRE DESTRUIDA!');
+  r.ultimaTorre = ahora;
+}
+
+// Muchas tropas enemigas caídas de golpe: ¡barrida!
+function anotarBarrida() {
+  const r = racha;
+  if (!r || B.fase === 'fin') return;
+  const ahora = performance.now();
+  r.muertes.push(ahora);
+  while (r.muertes.length && ahora - r.muertes[0] > 900) r.muertes.shift();
+  const n = r.muertes.length, min = defensa ? 6 : 4;
+  if (n < min) return;
+  if (ahora < r.barridaHasta) {
+    // la misma barrida sigue sumando: solo se actualiza el número
+    if (n > r.barrida) { r.barrida = n; const s = $('anuncio').querySelector('small'); if (s) s.textContent = `${n} tropas de un saque`; }
+    r.barridaHasta = ahora + 1200;
+    return;
+  }
+  r.barrida = n; r.barridaHasta = ahora + 1200;
+  anunciar('¡BARRIDA!', `${n} tropas de un saque`, '¡Barrida!');
+}
+
+// Cuando cae el rey, la cámara se acerca y todo va en cámara lenta un momento
+function camaraLentaFinal(e) {
+  const t = R.ultimaTorre;
+  const ahora = performance.now();
+  if (t && t.torre === 'rey') {
+    lentoHasta = ahora + 1500;
+    R.enfocar(t.x, t.y, 1.3, 1.05, 0.12);
+  }
+  vibrar(e.ganador === 0 ? 'victoria' : e.ganador === 1 ? 'derrota' : 'golpe');
+}
+
+function velocidadDibujo(ahora) {
+  if (ahora < frenoHasta) return 0.06;
+  if (ahora < lentoHasta) return 0.3;
+  return 1;
+}
+
+function numerosActivos() { return localStorage.getItem('fortines-numeros') !== 'no'; }
+
 function procesarEventos() {
   if (modo === 'anfitrion') for (const e of B.eventos) salidaEventos.push(defensa ? e : espejarEvento(e));
   for (const e of B.eventos) {
     R.evento(e, B);
     sonido.evento(e);
+    if (e.tipo === 'muerte' && e.team === 1 && e.clase === 'tropa') anotarBarrida();
+    if (e.tipo === 'fin') camaraLentaFinal(e);
     if (defensa && eventoDefensa(e)) continue;
     switch (e.tipo) {
       case 'torreCae': torreCayo = e; break;
@@ -1505,7 +1581,8 @@ function procesarEventos() {
       case 'corona': {
         coronaVuela(e.team, e.total, torreCayo);
         torreCayo = null;
-        if (e.total < 3) aviso(e.team === 0 ? '¡TORRE DESTRUIDA!' : '¡PERDISTE UNA TORRE!', e.team === 0 ? '' : 'naranja');
+        vibrar(e.team === 0 ? 'torre' : 'fuerte');
+        anotarCorona(e);
         break;
       }
       case 'doble': aviso('¡ELIXIR x2!<small>Último minuto</small>', 'morado'); sonido.acelerarMusica(); break;
@@ -1543,6 +1620,7 @@ function cuentaInicial(ahora) {
     $('cuenta').className = 'cuenta';
     aviso('¡A PELEAR!', 'pelear');
     sonido.play('pelear');
+    vibrar('fuerte');
     return;
   }
   const c = Math.ceil(resta / 600);
@@ -1554,6 +1632,7 @@ function cuentaInicial(ahora) {
     void el.offsetWidth;
     el.className = 'cuenta ver inicio';
     sonido.play('cuenta');
+    vibrar('toque');
   }
 }
 
@@ -1569,7 +1648,8 @@ function bucle(ahora, id) {
     // el invitado no simula: dibuja lo que manda el anfitrión
     const k = vista.actualizar(ahora);
     procesarEventos();
-    R.tick(dt);
+    if (R.tomarFreno()) vibrar('golpe');
+    R.tick(dt * velocidadDibujo(ahora));
     R.dibujar(B, k, { preview, fantasmas: vista.fantasmas() });
     hud();
     vigilarConexion();
@@ -1582,7 +1662,14 @@ function bucle(ahora, id) {
     if (++pasosRed % 8 === 0) enviarFoto();
   } else if (!pausado) {
     if (introHasta) cuentaInicial(ahora);
-    if (!introHasta) acumulado += dt;
+    // golpe fuerte: la batalla se frena un instante (solo sin red: con un amigo el anfitrión no puede frenar)
+    const freno = R.tomarFreno();
+    if (freno && ahora - ultimoFreno > 280) {
+      ultimoFreno = ahora;
+      vibrar('golpe');
+      if (modo === 'ia') frenoHasta = ahora + freno;
+    }
+    if (!introHasta && ahora >= frenoHasta) acumulado += dt;
     let n = 0;
     while (acumulado >= PASO && n < 5) {
       if (rivalIA) rivalIA.paso(PASO);
@@ -1594,7 +1681,7 @@ function bucle(ahora, id) {
       n++;
     }
     if (n === 5) acumulado = 0;
-    R.tick(dt);
+    R.tick(dt * velocidadDibujo(ahora));
   }
   R.dibujar(B, Math.min(1, acumulado / PASO), { preview });
   hud();
@@ -1633,6 +1720,7 @@ function eventoDefensa(e) {
       if (amigo && modo !== 'ia' && e.p !== miJugador()) R.fx.texto(e.x, e.y, 1.6, amigo.nombre, '#bfe3ff', 1.3, 0.5);
       return true;
     case 'corona':
+      vibrar('fuerte');
       if (e.total < 3) aviso('¡CAYÓ UNA TORRE!<small>Defiendan al rey</small>', 'naranja');
       return true;
     case 'fin': finalizar(); return true;
@@ -1666,11 +1754,16 @@ function finalizar() {
     return;
   }
   const extra = textoMotivo(B.motivo, g);
+  const lento = lentoHasta > performance.now();
   setTimeout(() => {
     sonido.play(g === 0 ? 'victoria' : g === 1 ? 'derrota' : 'empate');
     aviso((g === 0 ? '¡VICTORIA!' : g === 1 ? 'DERROTA' : 'EMPATE') + (extra ? `<small>${extra}</small>` : ''), g === 1 ? 'naranja' : '');
-  }, 600);
-  finEn = performance.now() + 3000;
+  }, lento ? 900 : 600);
+  if (g === 0 && racha && B.motivo !== 'rendicion' && B.motivo !== 'desconexion') {
+    if (racha.estuvoAbajo) setTimeout(() => anunciar('¡REMONTADA!', 'Ibas perdiendo y lo diste vuelta', '¡Qué remontada!'), 1700);
+    else if (racha.coronas[0] >= 3) setTimeout(() => anunciar('¡TRES CORONAS!', 'Victoria perfecta', '¡Tres coronas!'), 1700);
+  }
+  finEn = performance.now() + (lento ? 3600 : 3000);
 }
 
 // Misiones y totales al terminar una partida; devuelve las misiones que se cumplieron recién
@@ -1843,6 +1936,7 @@ function intentar(slot, cx, cy) {
   if (introHasta) { toast('¡Esperá que termine la cuenta!'); sonido.play('error'); return false; }
   const r = B.jugar(0, slot, x, y);
   if (r === 'ok') {
+    vibrar('toque');
     elegida = null;
     if (perfil.tutorial) $('tutorial').classList.add('oculto');
     armarMano();
@@ -2356,6 +2450,7 @@ function intentarInvitado(slot, x, y) {
   statsInv.jugadas++; statsInv.elixirGastado += c.costo;
   vista.anotarJugada(jugadaN, slot, c.costo, id, x, y);
   sala.enviar({ t: 'j', n: jugadaN, s: slot, c: id, x, y });
+  vibrar('toque');
   R.fx.anillo(x, y, c.tipo === 'hechizo' ? c.stats.area : 1, 'rgba(150,200,255,', 0.35, 0.1);
   elegida = null;
   if (perfil.tutorial) $('tutorial').classList.add('oculto');
@@ -2568,6 +2663,9 @@ function ajustes() {
     <div class="aj-grupo"><div class="aj-tit">Juego</div>
       <div class="ajuste"><span>✨ Gráficos</span><div class="segmentado" id="segGraficos">${['auto', 'alta', 'ligera'].map((x) => `<button data-g="${x}" class="${x === g ? 'si' : ''}">${{ auto: 'Auto', alta: 'Alta', ligera: 'Ligera' }[x]}</button>`).join('')}</div></div>
       <div class="aj-nota" id="notaGraficos"></div>
+      <div class="ajuste"><span>📳 Vibración</span><button class="interruptor ${vibracionActiva() ? 'si' : ''}" id="swVibrar"></button></div>
+      <div class="ajuste"><span>🎙️ Locutor</span><button class="interruptor ${locutorActivo() ? 'si' : ''}" id="swLocutor"></button></div>
+      <div class="ajuste"><span>💥 Números de daño</span><button class="interruptor ${numerosActivos() ? 'si' : ''}" id="swNumeros"></button></div>
       <div class="ajuste"><span>✏️ Tu nombre: <b>${esc(perfil.nombre && perfil.nombre !== 'Vos' ? perfil.nombre : 'sin nombre')}</b></span><button class="btn-azul btn-chico" id="btnAjNombre">Cambiar</button></div>
     </div>
     <details class="aj-grupo aj-reglas"><summary class="aj-tit">📖 Cómo se juega</summary>
@@ -2579,12 +2677,15 @@ function ajustes() {
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo. Tenés <b>3 mazos</b> para guardar.</li>
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v2.6</div>
+    <div class="ajuste-version">Fortines v2.7</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
   nota();
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
+  caja.querySelector('#swVibrar').onclick = (e) => { const si = !vibracionActiva(); ponerVibracion(si); e.currentTarget.classList.toggle('si', si); sonido.play('boton'); vibrar('fuerte'); };
+  caja.querySelector('#swLocutor').onclick = (e) => { const si = !locutorActivo(); ponerLocutor(si); e.currentTarget.classList.toggle('si', si); sonido.play('boton'); if (si) sonido.hablar('¡Barrida!', { pitch: 1.05, rate: 1.12 }); };
+  caja.querySelector('#swNumeros').onclick = (e) => { const si = !numerosActivos(); localStorage.setItem('fortines-numeros', si ? 'si' : 'no'); R.numeros = si; e.currentTarget.classList.toggle('si', si); sonido.play('boton'); };
   caja.querySelector('#swMusica').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternarMusica()); sonido.play('boton'); };
   const fx = caja.querySelector('#volFx'), mus = caja.querySelector('#volMus');
   const pintarRango = (el) => el.style.setProperty('--v', el.value + '%');

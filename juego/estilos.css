@@ -457,6 +457,22 @@ button:disabled::after { animation: none !important; display: none; }
 @keyframes aviso { 0% { transform: scale(0.3); opacity: 0; } 15% { transform: scale(1.1); opacity: 1; } 25% { transform: scale(1); } 80% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.3); } }
 .aviso.morado { color: #ff9cf2; }
 .aviso.naranja { color: #ffb04a; }
+/* anuncio de racha: sello dorado inclinado con cinta */
+.anuncio { position: absolute; left: 0; right: 0; top: 17%; margin: 0 auto; width: max-content; max-width: 92vw; text-align: center; font-size: clamp(30px, 10vw, 54px); line-height: 1; color: #fff3b0; pointer-events: none !important; opacity: 0; padding: 10px 26px 12px; z-index: 6;
+  background: linear-gradient(90deg, rgba(120,20,30,0) 0%, rgba(160,30,40,0.92) 14%, rgba(205,50,40,0.96) 50%, rgba(160,30,40,0.92) 86%, rgba(120,20,30,0) 100%);
+  text-shadow: 0 3px 0 #7a2a00, 0 0 3px #3a0d00, 2px 2px 0 #3a0d00, -2px 2px 0 #3a0d00, 2px -2px 0 #3a0d00, -2px -2px 0 #3a0d00, 0 0 18px rgba(255,210,80,0.8); }
+.anuncio::before, .anuncio::after { content: ''; position: absolute; left: 8%; right: 8%; height: 3px; background: linear-gradient(90deg, transparent, #ffd84a, transparent); }
+.anuncio::before { top: 2px; } .anuncio::after { bottom: 2px; }
+.anuncio small { display: block; font-size: 0.36em; color: #fff; margin-top: 4px; text-shadow: var(--contorno-fino); }
+.anuncio.ver { animation: anuncio 2.2s cubic-bezier(.2,1.5,.4,1) both; }
+@keyframes anuncio {
+  0% { transform: scale(2.6) rotate(-14deg); opacity: 0; filter: brightness(3); }
+  12% { transform: scale(0.92) rotate(-5deg); opacity: 1; filter: brightness(1.6); }
+  20% { transform: scale(1.06) rotate(-6deg); filter: brightness(1); }
+  28% { transform: scale(1) rotate(-6deg); }
+  82% { transform: scale(1) rotate(-6deg); opacity: 1; }
+  100% { transform: scale(0.9) rotate(-6deg) translateY(-30px); opacity: 0; }
+}
 .cuenta { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 110px; color: #fff; text-shadow: var(--contorno); pointer-events: none !important; opacity: 0; }
 .cuenta.ver { animation: cuenta 0.95s ease-out both; }
 @keyframes cuenta { from { transform: scale(1.8); opacity: 0.95; } to { transform: scale(0.8); opacity: 0; } }
