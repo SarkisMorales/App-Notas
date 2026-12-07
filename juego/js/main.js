@@ -2676,6 +2676,7 @@ function ajustes() {
       <li>Al terminar el tiempo gana el que tiene más coronas. Si hay empate, <b>muerte súbita</b>.</li>
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo. Tenés <b>3 mazos</b> para guardar.</li>
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
+      <li>Si no te gusta la <b>vibración</b>, el <b>locutor</b> o los <b>números de daño</b>, los apagás acá arriba.</li>
     </ul></details>
     <div class="ajuste-version">Fortines v2.7</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
