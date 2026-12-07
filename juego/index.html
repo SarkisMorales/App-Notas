@@ -31,7 +31,7 @@
     </div>
     <div class="inicio-arte" id="inicioArte"></div>
     <div class="toca" id="toca">Tocá para jugar</div>
-    <div class="version">v2.4</div>
+    <div class="version">v2.5</div>
   </section>
 
   <!-- ============ LOBBY ============ -->
@@ -147,15 +147,30 @@
 
   <!-- ============ BUSCANDO / VS ============ -->
   <section id="buscando" class="capa oculto">
+    <div class="vs-fondo"><div class="vs-rayos"></div></div>
+    <div class="vs-buscar">
+      <div class="vs-radar"><i></i><i></i><img id="vsRuleta" alt=""></div>
+      <div class="vs-buscar-txt" id="vsBuscarTxt">Buscando rival<span>.</span><span>.</span><span>.</span></div>
+    </div>
     <div class="vs-mitad vs-rojo">
-      <div class="vs-nombre" id="vsRival">Rival</div>
-      <div class="vs-trofeos"><i class="ico" data-ico="trofeo"></i><b id="vsRivalTrofeos">0</b></div>
+      <div class="vs-heroe"><canvas id="vsHeroe1" width="240" height="300"></canvas></div>
+      <div class="vs-datos">
+        <div class="vs-nombre" id="vsRival">Rival</div>
+        <div class="vs-trofeos"><i class="ico" data-ico="trofeo"></i><b id="vsRivalTrofeos">0</b></div>
+      </div>
     </div>
-    <div class="vs-centro"><div class="vs-rayos"></div><span id="vsTexto">Buscando rival…</span></div>
     <div class="vs-mitad vs-azul">
-      <div class="vs-nombre" id="vsYoNombre">Vos</div>
-      <div class="vs-trofeos"><i class="ico" data-ico="trofeo"></i><b id="vsYoTrofeos">0</b></div>
+      <div class="vs-datos">
+        <div class="vs-nombre" id="vsYoNombre">Vos</div>
+        <div class="vs-trofeos"><i class="ico" data-ico="trofeo"></i><b id="vsYoTrofeos">0</b></div>
+      </div>
+      <div class="vs-heroe"><canvas id="vsHeroe0" width="240" height="300"></canvas></div>
     </div>
+    <div class="vs-centro"><div class="vs-escudo"><span id="vsTexto">VS</span></div></div>
+    <div class="vs-arena" id="vsArena"></div>
+    <div class="vs-consejo" id="vsConsejo"></div>
+    <canvas class="vs-chispas" id="vsChispas"></canvas>
+    <div class="vs-flash"></div>
   </section>
 
   <!-- ============ BATALLA ============ -->
@@ -207,6 +222,7 @@
       <div class="res-nombre">Vos</div>
     </div>
     <div class="res-premios" id="resPremios"></div>
+    <div class="res-stats oculto" id="resStats"></div>
     <div class="res-misiones" id="resMisiones"></div>
     <div class="res-estado" id="resEstado"></div>
     <div class="botonera">

@@ -589,7 +589,7 @@ export class Batalla {
     if (u.kamikaze) {
       // la mula explota contra el edificio y se termina
       this.areaDano(u.team, u.x, u.y, u.kamikaze.area + u.r, dano, 'tierra', { factorTorre: 1 });
-      this.ev('explosion', { x: u.x, y: u.y, area: u.kamikaze.area, tipo: 'polvora', team: u.team });
+      this.ev('explosion', { x: u.x, y: u.y, area: u.kamikaze.area, sub: 'polvora', team: u.team });
       u.hp = 0;
       return;
     }
@@ -724,7 +724,7 @@ export class Batalla {
       if (h.tipo === 'meteorito') {
         if (h.t >= h.dur) {
           this.areaDano(h.team, h.x, h.y, h.s.area, h.s.dano, 'ambos', { factorTorre: FACTOR_TORRE, empuje: h.s.empuje });
-          this.ev('explosion', { x: h.x, y: h.y, area: h.s.area, tipo: 'meteorito', team: h.team });
+          this.ev('explosion', { x: h.x, y: h.y, area: h.s.area, sub: 'meteorito', team: h.team });
           h.fin = true;
         }
       } else if (h.s.pulsos) {
@@ -734,7 +734,7 @@ export class Batalla {
           this.areaDano(h.team, h.x, h.y, h.s.area, h.s.dano, h.s.objetivos || 'ambos', {
             factorTorre: h.s.factorTorre ?? FACTOR_TORRE, factorEdificio: h.s.factorEdificio || 1, lento: h.s.lento,
           });
-          this.ev(h.tipo === 'chispas' ? 'chispazo' : 'pulso', { tipo: h.tipo, x: h.x, y: h.y, area: h.s.area, n: h.pulso, team: h.team });
+          this.ev(h.tipo === 'chispas' ? 'chispazo' : 'pulso', { sub: h.tipo, x: h.x, y: h.y, area: h.s.area, n: h.pulso, team: h.team });
           h.pulso++;
         }
         if (h.pulso >= h.s.pulsos && h.t >= (h.dur || 0)) h.fin = true;
@@ -841,7 +841,7 @@ export class Batalla {
       e.viva = false; e.hp = 0; alguna = true;
       if (e.clase === 'torre') {
         const rival = 1 - e.team;
-        this.ev('torreCae', { team: e.team, tipo: e.tipoTorre, x: e.x, y: e.y, lado: e.lado });
+        this.ev('torreCae', { team: e.team, torre: e.tipoTorre, x: e.x, y: e.y, lado: e.lado });
         if (e.tipoTorre === 'rey') {
           this.coronas[rival] = 3;
           this.ev('corona', { team: rival, total: 3 });
@@ -855,7 +855,7 @@ export class Batalla {
         this.ev('muerte', { id: e.id, team: e.team, x: e.x, y: e.y, carta: e.carta, aereo: e.aereo, r: e.r, clase: e.clase, mira: e.mira });
         if (e.dmgMuerte) {
           this.areaDano(e.team, e.x, e.y, e.dmgMuerte.area, e.dmgMuerte.dano, 'tierra');
-          this.ev('explosion', { x: e.x, y: e.y, area: e.dmgMuerte.area, tipo: e.dmgMuerte.visual || 'rocas', team: e.team });
+          this.ev('explosion', { x: e.x, y: e.y, area: e.dmgMuerte.area, sub: e.dmgMuerte.visual || 'rocas', team: e.team });
         }
         if (e.muerteCrea) nacen.push(e);
       }

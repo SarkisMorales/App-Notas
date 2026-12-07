@@ -282,6 +282,23 @@ class Sonido {
         [523, 659, 784, 1047].forEach((f, i) => this.osc('square', f, f, 0.14, 0.1, i * 0.08));
         break;
       case 'tic': this.osc('square', 880, 880, 0.07, 0.12); break;
+      case 'vs-entra': this.ruido(0.4, 0.2, 'bandpass', 400, 2600, 1.2); this.ruido(0.4, 0.16, 'bandpass', 2600, 500, 1.2, 0.08); break;
+      case 'vs-choque':
+        // espadas que chocan: metal agudo, golpe grave y un brillo que queda sonando
+        this.ruido(0.5, 0.5, 'lowpass', 2400, 90, 1);
+        this.osc('sine', 120, 38, 0.45, 0.6);
+        [1870, 2490, 3130].forEach((f, i) => this.osc('triangle', f, f * 0.985, 0.9, 0.09 - i * 0.02));
+        this.ruido(0.18, 0.25, 'bandpass', 5200, 3800, 5);
+        break;
+      case 'cuenta': this.osc('square', 660, 660, 0.12, 0.13); this.osc('sine', 165, 120, 0.15, 0.3); break;
+      case 'pelear':
+        this.ruido(0.5, 0.35, 'lowpass', 1800, 120, 1);
+        this.osc('sine', 110, 45, 0.35, 0.5);
+        [392, 523, 659, 784].forEach((f, i) => { this.osc('sawtooth', f, f, 0.32, 0.07, 0.05 + i * 0.07); this.osc('triangle', f * 2, f * 2, 0.3, 0.1, 0.05 + i * 0.07); });
+        break;
+      case 'contador': if (this.limite(nombre, 0.045)) this.osc('square', 1100 + Math.random() * 300, 1500, 0.035, 0.05); break;
+      case 'golpe-corona': this.osc('sine', 140, 50, 0.22, 0.45); this.ruido(0.16, 0.22, 'lowpass', 1200, 200); [1047, 1319].forEach((f, i) => this.osc('triangle', f, f, 0.22, 0.12, 0.03 + i * 0.05)); break;
+      case 'cofre-llega': this.ruido(0.25, 0.14, 'bandpass', 500, 2200, 1.3); this.osc('sine', 160, 50, 0.25, 0.45, 0.22); this.ruido(0.2, 0.2, 'lowpass', 900, 150, 1, 0.22); break;
       case 'portal': if (this.limite(nombre, 0.15)) { this.osc('sine', 160, 520, 0.4, 0.1); this.ruido(0.45, 0.08, 'bandpass', 300, 1400, 3); } break;
       case 'cuerno': this.osc('sawtooth', 147, 147, 0.55, 0.1); this.osc('sawtooth', 196, 196, 0.7, 0.1, 0.3); this.osc('triangle', 294, 294, 0.7, 0.08, 0.3); break;
       case 'victoria':
@@ -403,7 +420,7 @@ class Sonido {
         else if (e.visual === 'bomba') this.play('bomba');
         else this.play('impacto');
         break;
-      case 'explosion': this.play(e.tipo === 'bomba' ? 'bomba' : 'explosion'); break;
+      case 'explosion': this.play(e.sub === 'bomba' ? 'bomba' : 'explosion'); break;
       case 'rayo': this.play('trueno'); break;
       case 'grito': this.play('grito'); this.hablar('¡Muerte a la gorra!'); break;
       case 'tormenta': this.play('trueno'); this.play('meteoro'); break;
@@ -424,10 +441,10 @@ class Sonido {
       case 'llamarada': this.play('fuego'); break;
       case 'brota': this.play('brote'); break;
       case 'pulso':
-        if (e.tipo === 'sismo') this.play('roca');
-        else if (e.tipo === 'granizo') this.play('hielo');
-        else if (e.tipo === 'zonda' && e.n === 0) this.play('fardo');
-        else if (e.tipo === 'jejenes' && e.n % 3 === 0) this.play('zumbido');
+        if (e.sub === 'sismo') this.play('roca');
+        else if (e.sub === 'granizo') this.play('hielo');
+        else if (e.sub === 'zonda' && e.n === 0) this.play('fardo');
+        else if (e.sub === 'jejenes' && e.n % 3 === 0) this.play('zumbido');
         break;
       case 'muerte': this.play('muerte'); break;
       case 'torreCae': this.play('torre'); break;
