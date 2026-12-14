@@ -53,6 +53,11 @@ let modoCambio = null;
 let relojLobby = null;
 let cartaHUDSig = null;
 let iaDemo = null; // con ?demo la computadora juega por vos (para probar)
+// modo Comandante: elegís tus tropas en el mapa y las mandás adonde quieras (pegan solas a lo que tengan a tiro)
+let comandante = false;
+let mandoSel = null; // grupos elegidos: Set de ids de grupo, 'todas' o null
+let mandoToque = null; // dedo apoyado sobre una tropa (para arrastrar una orden)
+let mandoAyuda = 0; // cuántas veces se mostró "tocá una tropa"
 
 // ---- partidas con amigos
 let modo = 'ia'; // ia | anfitrion (corre la batalla) | invitado (la ve y manda jugadas)
@@ -721,9 +726,9 @@ function hace(t) {
 function filaHistorial(h) {
   const def = h.modo === 'defensa' || h.modo === 'defensa-duo';
   const clase = def ? (h.g === 0 ? 'gano' : 'olas') : h.g === 0 ? 'gano' : h.g === 1 ? 'perdio' : 'empate';
-  const ico1 = { ia: '⚔️', amigo: '🤝', defensa: '🛡️', 'defensa-duo': '🛡️' }[h.modo] || '⚔️';
+  const ico1 = { ia: '⚔️', amigo: '🤝', defensa: '🛡️', 'defensa-duo': '🛡️', comandante: '🎯' }[h.modo] || '⚔️';
   const titulo = def ? (h.g === 0 ? '¡Defensa ganada!' : `${h.olas} oleadas`) : h.g === 0 ? 'Victoria' : h.g === 1 ? 'Derrota' : 'Empate';
-  const sub = def ? (h.modo === 'defensa-duo' ? `Defensa con ${esc(h.rival || 'un amigo')}` : 'Defensa solo') : `${h.modo === 'amigo' ? 'Amistosa con' : 'contra'} ${esc(h.rival || 'Rival')}`;
+  const sub = def ? (h.modo === 'defensa-duo' ? `Defensa con ${esc(h.rival || 'un amigo')}` : 'Defensa solo') : `${h.modo === 'amigo' ? 'Amistosa con' : h.modo === 'comandante' ? 'Comandante contra' : 'contra'} ${esc(h.rival || 'Rival')}`;
   const der = def ? '' : `<div class="h-cor"><b class="azul">${h.cor?.[0] ?? 0}</b>-<b class="rojo">${h.cor?.[1] ?? 0}</b></div>`;
   const tro = h.tro ? `<div class="h-tro ${h.tro < 0 ? 'menos' : ''}">${ico('trofeo')}${h.tro > 0 ? '+' : ''}${h.tro}</div>` : '';
   return `<div class="h-fila ${clase}"><div class="h-ico">${ico1}</div><div class="h-txt"><b>${titulo}</b><small>${sub} · ${hace(h.t)}</small></div>${der}${tro}</div>`;
@@ -1238,6 +1243,7 @@ function medirBatalla() {
   $('btnEmote').style.bottom = panelH + 12 + 'px';
   $('elixirAmigo').style.bottom = panelH + 14 + 'px';
   $('btnTormenta').style.bottom = panelH + 50 + 'px';
+  $('mando').style.bottom = panelH + 12 + 'px';
   $('fuerza').style.bottom = panelH + 116 + 'px';
   $('emotes').style.bottom = panelH + 64 + 'px';
 }
@@ -1245,6 +1251,8 @@ function medirBatalla() {
 function empezarBatalla(cfg = null) {
   if (!cfg || cfg.solo) modo = 'ia';
   defensa = !!(cfg && cfg.modo === 'defensa');
+  comandante = !!(cfg && cfg.modo === 'comandante');
+  mandoSel = null; mandoToque = null; mandoAyuda = 0;
   soloDesde = false;
   caidaDesde = 0; esperandoRed = false; textoLag = '';
   paletaBatalla = cfg ? cfg.paleta : arenaActual().paleta;
@@ -1264,6 +1272,7 @@ function empezarBatalla(cfg = null) {
     iaDemo = new URLSearchParams(location.search).has('demo') ? new IA(B, 0, { habilidad: 0.8, semilla: 5 }) : null;
   } else {
     B = new Batalla({ mazos: [perfil.mazo, rival.mazo], niveles: [nivelesMazo(), rival.niveles] });
+    if (comandante) B.mando[0] = true;
     rivalIA = new IA(B, 1, { habilidad: rival.habilidad, semilla: (Math.random() * 1e9) | 0 });
     iaDemo = new URLSearchParams(location.search).has('demo') ? new IA(B, 0, { habilidad: 0.8, semilla: 5 }) : null;
   }
@@ -1272,6 +1281,8 @@ function empezarBatalla(cfg = null) {
   $('batalla').classList.toggle('defensa', defensa);
   $('elixirAmigo').classList.toggle('oculto', !(defensa && online));
   $('btnTormenta').classList.toggle('oculto', !defensa);
+  $('batalla').classList.toggle('comandante', comandante);
+  $('mando').classList.toggle('oculto', !comandante);
   $('fuerza').classList.add('oculto');
   tormentaArmada = false; tormentaEnviada = 0;
   if (defensa && online && amigo) $('eaNombre').textContent = amigo.nombre;
@@ -1297,7 +1308,8 @@ function empezarBatalla(cfg = null) {
   mostrar('batalla');
   armarMano();
   medirBatalla();
-  $('tutorial').classList.toggle('oculto', !perfil.tutorial || online || defensa);
+  $('tutorial').textContent = comandante ? 'Tirá una tropa y tocá adónde querés que vaya' : 'Arrastrá una carta a tu lado de la arena';
+  $('tutorial').classList.toggle('oculto', comandante ? false : !perfil.tutorial || online || defensa);
   acumulado = 0;
   ultimo = performance.now();
   if (defensa) aviso(`¡A DEFENDER!<small>${online ? 'Cada uno con su elixir · ' : ''}Aguanten ${OLA_FINAL} oleadas y ganan</small>`);
@@ -1683,7 +1695,8 @@ function bucle(ahora, id) {
     if (n === 5) acumulado = 0;
     R.tick(dt * velocidadDibujo(ahora));
   }
-  R.dibujar(B, Math.min(1, acumulado / PASO), { preview });
+  R.dibujar(B, Math.min(1, acumulado / PASO), { preview, mando: extraMando() });
+  if (comandante) hudMando();
   hud();
   vigilarConexion();
   if (finEn && ahora >= finEn) { finEn = 0; mostrarResultado(); }
@@ -1863,6 +1876,7 @@ function mostrarResultado() {
   $('resultado').classList.toggle('defensa', defensa);
   if (defensa) { mostrarResultadoDefensa(); return; }
   if (modo !== 'ia') { mostrarResultadoAmistoso(); return; }
+  if (comandante) { mostrarResultadoComandante(); return; }
   $('btnRevancha').classList.add('oculto');
   $('resEstado').textContent = '';
   $('btnAceptar').textContent = 'Aceptar';
@@ -1938,7 +1952,9 @@ function intentar(slot, cx, cy) {
   if (r === 'ok') {
     vibrar('toque');
     elegida = null;
-    if (perfil.tutorial) $('tutorial').classList.add('oculto');
+    // Comandante: las tropas que acabás de tirar quedan elegidas, así el próximo toque les dice adónde ir
+    if (comandante && B.ultimoGrupo && B.tropasMando(0, new Set([B.ultimoGrupo])).length) mandoSel = new Set([B.ultimoGrupo]);
+    if (perfil.tutorial && !comandante) $('tutorial').classList.add('oculto');
     armarMano();
     return true;
   }
@@ -1947,6 +1963,124 @@ function intentar(slot, cx, cy) {
   else if (r === 'lleno') { toast('Ya tenés demasiadas tropas en el campo'); sonido.play('error'); }
   else if (r === 'espera') { toast('Esperá a que salga la oleada'); sonido.play('error'); }
   return false;
+}
+
+// ---------------------------------------------------------------- modo Comandante
+
+// La tropa tuya (que obedece) más cerca del dedo. Las que vuelan se dibujan más arriba: se las busca ahí.
+function tropaCerca(ax, ay) {
+  let mejor = null, md = Infinity;
+  for (const u of B.ents) {
+    if (!u.viva || !u.mando || u.team !== 0) continue;
+    const d = Math.min(Math.hypot(u.x - ax, u.y - ay), u.aereo ? Math.hypot(u.x - ax, u.y - 1.3 - ay) : Infinity) - u.r;
+    if (d < md) { md = d; mejor = u; }
+  }
+  return md < 0.9 ? mejor : null;
+}
+
+function elegidaMando(u) { return !!mandoSel && (mandoSel === 'todas' || mandoSel.has(u.grupo)); }
+
+function tocarMando(e) {
+  if (introHasta) return;
+  const [ax, ay] = R.aArena(e.clientX, e.clientY);
+  const u = tropaCerca(ax, ay);
+  if (u) {
+    // tocar una tropa la elige (con todo su grupo); tocar de nuevo una ya elegida la suelta
+    const ya = mandoSel instanceof Set && mandoSel.size === 1 && mandoSel.has(u.grupo);
+    mandoSel = new Set([u.grupo]);
+    mandoToque = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, moviendo: false, yaElegida: ya };
+    if (!ya) { sonido.play('carta'); vibrar('toque'); }
+    return;
+  }
+  if (mandoSel) { ordenarA(e.clientX, e.clientY); return; }
+  if (B.tropasMando(0, 'todas').length && mandoAyuda++ < 3) toast('Tocá una de tus tropas para elegirla');
+}
+
+function ordenarA(cx, cy) {
+  const [ax, ay] = R.aArena(cx, cy);
+  if (ax < 0 || ax > W || ay < 0 || ay > H) return;
+  const blanco = B.enemigoEn(0, ax, ay);
+  const n = B.ordenar(0, mandoSel, ax, ay);
+  if (!n) { mandoSel = null; return; }
+  if (blanco) { R.fx.anillo(blanco.x, blanco.y, blanco.clase === 'torre' ? 2 : 1.1, 'rgba(255,90,70,', 0.5, 0.14); sonido.play('carta'); vibrar('golpe'); }
+  else { R.fx.anillo(ax, ay, 0.9, 'rgba(150,255,120,', 0.5, 0.12); sonido.play('boton'); vibrar('toque'); }
+  $('tutorial').classList.add('oculto');
+}
+
+// Lo que se dibuja del modo: tropas elegidas, rutas y la flecha que estás arrastrando
+function extraMando() {
+  if (!comandante) return null;
+  let linea = null;
+  if (mandoToque && mandoToque.moviendo && mandoSel) {
+    let x0 = 0, y0 = 0, n = 0;
+    for (const u of B.ents) if (u.viva && u.mando && u.team === 0 && elegidaMando(u)) { x0 += u.x; y0 += u.y; n++; }
+    if (n) {
+      const [x1, y1] = R.aArena(mandoToque.cx, mandoToque.cy);
+      linea = { x0: x0 / n, y0: y0 / n, x1, y1 };
+    }
+  }
+  return { sel: mandoSel, linea };
+}
+
+function hudMando() {
+  // si se murieron todas las elegidas, no queda nada elegido
+  if (mandoSel && !B.ents.some((u) => u.viva && u.mando && u.team === 0 && elegidaMando(u))) {
+    mandoSel = mandoSel === 'todas' && mandoToque ? mandoSel : null;
+  }
+  $('btnTodas').classList.toggle('activo', mandoSel === 'todas');
+  $('btnAlAtaque').classList.toggle('oculto', !mandoSel);
+}
+
+function menuComandante() {
+  if (pantalla !== 'lobby') return;
+  sonido.play('boton');
+  const { caja } = modal(`<h2>🎯 Comandante</h2>
+    <p class="def-nota">Modo experimental: no suma ni resta trofeos.</p>
+    <p>Vos manejás a tus tropas. <b>Tocá una tropa tuya</b> para elegirla y después <b>tocá adónde querés que vaya</b> (o arrastrá desde la tropa hasta ahí).</p>
+    <p>Pegan <b>solas</b> a todo lo que les quede a tiro, según su alcance: las de distancia desde lejos y las de cuerpo a cuerpo de cerca. Si tocás <b>un enemigo o una torre</b>, van derecho a atacarlo.</p>
+    <p class="def-nota">Las que tirás quedan quietas donde caen y ya elegidas: tocá adónde van. Cada orden nueva las hace correr un segundo sin pelear (sirve para escapar). 👥 Todas las elige a todas y ⚔️ ¡Al ataque! las larga solas a la torre, como en una batalla común.</p>
+    <div class="botonera"><button class="btn-amarillo" id="btnComJugar">¡A jugar!</button></div>`);
+  caja.querySelector('#btnComJugar').onclick = () => { cerrarModal(); jugarComandante(); };
+}
+
+function jugarComandante() {
+  if (pantalla !== 'lobby') return;
+  sonido.play('boton');
+  cerrarSala();
+  modo = 'ia';
+  rival = armarRival();
+  const vs = armarVS({ nombre: rival.nombre, trofeos: rival.trofeos, mazoRival: rival.mazo, buscar: 'Preparando el campo' });
+  setTimeout(() => vs.listo(), 1250);
+  setTimeout(() => {
+    if (pantalla !== 'buscando' || modo !== 'ia') return;
+    empezarBatalla({ modo: 'comandante', solo: true, paleta: arenaActual().paleta });
+    salirVS();
+  }, 3600);
+}
+
+function mostrarResultadoComandante() {
+  $('btnRevancha').classList.remove('oculto');
+  $('btnRevancha').disabled = false;
+  $('btnRevancha').textContent = 'Otra vez';
+  $('resEstado').textContent = 'Modo Comandante · no suma trofeos';
+  $('btnAceptar').textContent = 'Aceptar';
+  const g = B.ganador;
+  const oro = g === 0 ? 8 + B.coronas[0] * 3 : 0;
+  if (oro) { perfil.oro += oro; guardar(); }
+  anotarPartida({ modo: 'comandante', g, rival: rival.nombre, cor: [B.coronas[0], B.coronas[1]] });
+  mostrar('resultado');
+  confeti(g === 0);
+  const t = $('resTitulo');
+  t.textContent = g === 0 ? '¡GANASTE!' : g === 1 ? 'PERDISTE' : 'EMPATE';
+  t.className = `res-titulo ${g === 1 ? 'perdiste' : g === -1 ? 'empate' : ''}`;
+  $('resRival').textContent = rival.nombre;
+  limpiarRes();
+  let ms = coronasResultado(B.coronas) + 150;
+  ms = premiosResultado(oro ? [{ html: `${ico('oro')} <b>0</b>`, cuenta: oro }] : [{ html: 'Sin trofeos en este modo', clase: 'chico' }], ms);
+  statsResultado(B.stats?.[0], ms + 100);
+  const salir = () => { limpiarRes(); $('btnRevancha').onclick = null; };
+  $('btnAceptar').onclick = () => { salir(); sonido.play('boton'); mostrar('lobby'); irPagina('pagBatalla'); };
+  $('btnRevancha').onclick = () => { salir(); mostrar('lobby'); irPagina('pagBatalla'); jugarComandante(); };
 }
 
 function calcularPreview(slot, cx, cy) {
@@ -2028,7 +2162,42 @@ function configurarControles() {
       intentar(elegida, e.clientX, e.clientY);
       preview = null;
       for (const c of mano.children) c.classList.toggle('elegida', +c.dataset.slot === elegida);
+      return;
     }
+    if (comandante) tocarMando(e);
+  });
+  window.addEventListener('pointermove', (e) => {
+    const m = mandoToque;
+    if (!m || e.pointerId !== m.pid) return;
+    if (!m.moviendo && Math.hypot(e.clientX - m.x0, e.clientY - m.y0) > 14) m.moviendo = true;
+    if (m.moviendo) { m.cx = e.clientX; m.cy = e.clientY; }
+  });
+  const soltarMando = (e) => {
+    const m = mandoToque;
+    if (!m || e.pointerId !== m.pid) return;
+    mandoToque = null;
+    if (pantalla !== 'batalla' || !B || B.fase === 'fin') return;
+    if (m.moviendo) { if (e.type === 'pointerup' && sobreArena(e.clientY)) ordenarA(e.clientX, e.clientY); }
+    else if (m.yaElegida && e.type === 'pointerup') { mandoSel = null; sonido.play('boton'); }
+  };
+  window.addEventListener('pointerup', soltarMando);
+  window.addEventListener('pointercancel', soltarMando);
+  $('btnTodas').addEventListener('click', () => {
+    if (pantalla !== 'batalla' || !B || pausado) return;
+    sonido.play('boton');
+    if (mandoSel === 'todas') { mandoSel = null; return; }
+    if (!B.tropasMando(0, 'todas').length) { toast('No tenés tropas en el campo'); return; }
+    mandoSel = 'todas';
+    vibrar('toque');
+  });
+  $('btnAlAtaque').addEventListener('click', () => {
+    if (pantalla !== 'batalla' || !B || pausado || !mandoSel) return;
+    const n = B.soltar(0, mandoSel);
+    mandoSel = null;
+    if (!n) return;
+    sonido.play('cuerno');
+    vibrar('fuerte');
+    toast(n > 1 ? '¡Van solas a la torre!' : '¡Va sola a la torre!');
   });
   $('btnPausa').addEventListener('click', () => { sonido.play('boton'); pausar(); });
   $('btnTormenta').addEventListener('click', tocarTormenta);
@@ -2678,7 +2847,7 @@ function ajustes() {
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
       <li>Si no te gusta la <b>vibración</b>, el <b>locutor</b> o los <b>números de daño</b>, los apagás acá arriba.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v2.7</div>
+    <div class="ajuste-version">Fortines v2.8</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
@@ -2811,6 +2980,7 @@ async function iniciar() {
   $('btnBatalla').addEventListener('click', buscarRival);
   $('btnAmigo').addEventListener('click', menuAmigo);
   $('btnDefensa').addEventListener('click', menuDefensa);
+  $('btnComandante').addEventListener('click', menuComandante);
   $('btnCambiarNombre').addEventListener('click', () => { sonido.play('boton'); pedirNombre(() => { cerrarModal(); repintar(); }, true); });
   $('chipPerfil').addEventListener('click', () => { sonido.play('boton'); irPagina('pagPerfil'); });
   $('chipOro').addEventListener('click', () => { sonido.play('boton'); irPagina('pagTienda'); });
@@ -2843,9 +3013,10 @@ async function iniciar() {
   // para probar: ?batalla abre directo una partida
   if (q.has('batalla')) { mostrar('lobby'); rival = armarRival(); empezarBatalla(); }
   else if (q.has('defensa')) { mostrar('lobby'); empezarDefensaSolo(); }
+  else if (q.has('comandante')) { mostrar('lobby'); rival = armarRival(); empezarBatalla({ modo: 'comandante', solo: true, paleta: arenaActual().paleta }); }
   else if (q.has('lobby')) { mostrar('lobby'); irPagina(q.get('lobby') || 'pagBatalla'); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, detalleCarta, irPagina, repintar, mostrarCofre };
+  window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, get mandoSel() { return mandoSel; }, set mandoSel(v) { mandoSel = v; }, ordenarA, tocarMando, detalleCarta, irPagina, repintar, mostrarCofre };
 }
 
 iniciar();

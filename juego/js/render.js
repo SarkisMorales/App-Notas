@@ -286,6 +286,8 @@ export class Render {
       }
     }
 
+    if (extra.mando) this.marcasMando(b, extra.mando, alpha);
+
     // terrestres y torres, ordenados por profundidad
     const tierra = [], aire = [];
     for (const e of b.ents) {
@@ -322,6 +324,95 @@ export class Render {
       ctx.fillStyle = `rgba(255,255,235,${this.fx.destelloPantalla * 2.2})`;
       ctx.fillRect(0, 0, this.L.cw || 9999, this.L.ch || 9999);
     }
+  }
+
+  // Modo Comandante: anillo en las tropas que obedecen (fuerte en las elegidas), la ruta hasta
+  // adonde van con una banderita, y la flecha mientras arrastrás una orden.
+  marcasMando(b, m, alpha) {
+    const ctx = this.ctx, T = this.L.T, X = this.X, Y = this.Y;
+    const p = 0.5 + 0.5 * Math.sin(this.t * 7);
+    const elegida = (u) => m.sel && (m.sel === 'todas' || m.sel.has(u.grupo));
+    const destinos = [], focos = [];
+    ctx.save();
+    for (const u of b.ents) {
+      if (!u.viva || !u.mando || u.team !== 0) continue;
+      const x = lerp(u.px, u.x, alpha), y = lerp(u.py, u.y, alpha);
+      const r = u.r * T * E * 1.15 + T * 0.12;
+      const sel = elegida(u);
+      if (sel && u.foco && u.foco.viva) {
+        ctx.strokeStyle = 'rgba(255,110,90,0.85)';
+        ctx.lineWidth = T * 0.11;
+        ctx.setLineDash([T * 0.22, T * 0.18]);
+        ctx.lineDashOffset = -this.t * T * 1.2;
+        ctx.beginPath(); ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(u.foco.x), Y(u.foco.y)); ctx.stroke();
+        ctx.setLineDash([]);
+        if (!focos.includes(u.foco)) focos.push(u.foco);
+      }
+      if (sel && u.destino) {
+        ctx.strokeStyle = 'rgba(150,255,120,0.8)';
+        ctx.lineWidth = T * 0.11;
+        ctx.setLineDash([T * 0.22, T * 0.18]);
+        ctx.lineDashOffset = -this.t * T * 1.2;
+        ctx.beginPath(); ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(u.destino.x), Y(u.destino.y)); ctx.stroke();
+        ctx.setLineDash([]);
+        destinos.push(u.destino);
+      }
+      ctx.strokeStyle = sel ? `rgba(150,255,120,${0.8 + p * 0.2})` : 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = sel ? T * (0.15 + p * 0.05) : T * 0.06;
+      ctx.beginPath(); ctx.ellipse(X(x), Y(y) + T * 0.04, r * (sel ? 1.12 + p * 0.08 : 1), r * 0.5 * (sel ? 1.12 + p * 0.08 : 1), 0, 0, TAU); ctx.stroke();
+      if (sel) {
+        ctx.fillStyle = 'rgba(150,255,120,0.22)';
+        ctx.fill();
+      }
+    }
+    // una banderita por destino (las de un mismo grupo caen juntas: se dibuja la del medio)
+    if (destinos.length) {
+      let cx = 0, cy = 0;
+      for (const d of destinos) { cx += d.x; cy += d.y; }
+      cx /= destinos.length; cy /= destinos.length;
+      const bx = X(cx), by = Y(cy);
+      ctx.strokeStyle = 'rgba(150,255,120,0.8)'; ctx.lineWidth = T * 0.07;
+      ctx.beginPath(); ctx.ellipse(bx, by, T * (0.5 + p * 0.12), T * (0.25 + p * 0.06), 0, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = '#24182f'; ctx.lineWidth = T * 0.09;
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - T * 1.1); ctx.stroke();
+      ctx.fillStyle = '#7dff6a';
+      ctx.beginPath(); ctx.moveTo(bx, by - T * 1.1); ctx.lineTo(bx + T * 0.62, by - T * 0.9); ctx.lineTo(bx, by - T * 0.68); ctx.closePath();
+      ctx.fill(); ctx.lineWidth = T * 0.05; ctx.stroke();
+    }
+    // mira roja sobre los enemigos marcados
+    for (const e of focos) {
+      const r = (e.clase === 'torre' ? e.medio * 1.1 : e.r * E * 1.3 + 0.25) * T * (1 + p * 0.08);
+      const cx = X(e.x), cy = Y(e.y) - (e.aereo ? 1.3 * T : 0);
+      ctx.strokeStyle = `rgba(255,90,70,${0.75 + p * 0.25})`;
+      ctx.lineWidth = T * 0.12;
+      ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.55, 0, 0, TAU); ctx.stroke();
+      ctx.lineWidth = T * 0.09;
+      for (let i = 0; i < 4; i++) {
+        const an = (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(an) * r * 0.75, cy + Math.sin(an) * r * 0.41);
+        ctx.lineTo(cx + Math.cos(an) * r * 1.25, cy + Math.sin(an) * r * 0.69);
+        ctx.stroke();
+      }
+    }
+    // la flecha mientras arrastrás desde una tropa
+    if (m.linea) {
+      const { x0, y0, x1, y1 } = m.linea;
+      const ax = X(x0), ay = Y(y0), bx = X(x1), by = Y(y1);
+      const ang = Math.atan2(by - ay, bx - ax);
+      ctx.strokeStyle = 'rgba(150,255,120,0.9)';
+      ctx.lineWidth = T * 0.14; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.fillStyle = 'rgba(150,255,120,0.95)';
+      ctx.beginPath();
+      ctx.moveTo(bx + Math.cos(ang) * T * 0.5, by + Math.sin(ang) * T * 0.5);
+      ctx.lineTo(bx + Math.cos(ang + 2.4) * T * 0.5, by + Math.sin(ang + 2.4) * T * 0.5);
+      ctx.lineTo(bx + Math.cos(ang - 2.4) * T * 0.5, by + Math.sin(ang - 2.4) * T * 0.5);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(150,255,120,0.7)'; ctx.lineWidth = T * 0.06;
+      ctx.beginPath(); ctx.ellipse(bx, by, T * 0.55, T * 0.28, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Mientras haya un Fisura en la arena (ya bajado de la moto) se hace de noche: todo se oscurece
