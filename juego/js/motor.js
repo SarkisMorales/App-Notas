@@ -34,6 +34,8 @@ export class Batalla {
     this.motivo = '';
     this.sigId = 1;
     this.avisoDoble = false;
+    // modo Comandante: las tropas de ese equipo se quedan donde caen y van adonde las mande el jugador
+    this.mando = [false, false];
     this.stats = [{ jugadas: 0, elixirGastado: 0, danoTorres: 0 }, { jugadas: 0, elixirGastado: 0, danoTorres: 0 }];
     this.jug = [0, 1].map((e) => this.crearJugador(mazos[e], niveles[e] || {}));
     for (const e of [0, 1]) for (const p of posicionesTorres(e)) this.crearTorre(e, p);
@@ -145,14 +147,18 @@ export class Batalla {
     this.stats[quien].jugadas++;
     this.stats[quien].elixirGastado += c.costo;
     const nivel = j.niveles[id] || 1;
+    this.ultimoGrupo = 0;
     if (c.tipo === 'hechizo') {
       this.lanzarHechizo(team, id, nivel, x, y, quien);
     } else {
       const offs = c.offsets || [[0, 0]];
+      const grupo = this.mando[team] ? this.sigId++ : 0;
+      this.ultimoGrupo = grupo;
       offs.forEach(([ox, oy], i) => {
         const yy = team === 0 ? oy : -oy;
         const u = this.crearUnidad(team, id, nivel, clamp(x + ox, 0.3, W - 0.3), clamp(y + yy, 0.3, H - 0.3), i * 0.04);
         u.quien = quien;
+        if (grupo && u.clase === 'tropa') this.aGuardia(u, grupo);
       });
     }
     this.ev('jugar', { team, p: quien, carta: id, x, y });
@@ -221,7 +227,8 @@ export class Batalla {
       return;
     }
     if (u.aura || u.cura) this.pulsos(u, dt);
-    this.combate(u, dt, true);
+    if (u.mando) this.combateMando(u, dt);
+    else this.combate(u, dt, true);
   }
 
   // El Fisura se baja de la moto y grita: las tropas enemigas de alrededor se quedan duras del susto
@@ -357,12 +364,39 @@ export class Batalla {
     return rey && rey.viva ? rey : null;
   }
 
-  combate(u, dt, movil) {
+  // Velocidad de la tropa en este paso: lento, congelado o con furia
+  factorVel(u) {
     let f = u.lentoT > 0 ? u.lentoF : 1;
     if (u.furia && u.hp < u.hpMax * u.furia.umbral) {
       if (!u.enFuria) { u.enFuria = true; this.ev('furia', { team: u.team, x: u.x, y: u.y, carta: u.carta }); }
       if (f > 0) f *= u.furia.factor;
     }
+    return f;
+  }
+
+  // Si el objetivo está a tiro, le pega (devuelve true); si no, devuelve false
+  pegar(u, o, dt, f) {
+    const dx = o.x - u.x, dy = o.y - u.y;
+    const d = Math.hypot(dx, dy) - u.r - o.r;
+    const margen = u.estado === 'ataque' ? 0.3 : 0;
+    if (d > u.alcance + margen) return false;
+    if (u.estado !== 'ataque') {
+      u.estado = 'ataque';
+      // al galope, el lanzazo sale enseguida
+      u.tAtk = u.cargando ? u.cadencia * 0.85 : Math.max(0, u.cadencia - u.carga);
+    }
+    if (u.clase === 'tropa') { const L = Math.hypot(dx, dy) || 1; u.dirX = dx / L; u.dirY = dy / L; }
+    u.mira = Math.atan2(dy, dx);
+    u.tAtk += dt * f;
+    if (u.tAtk >= u.cadencia) {
+      u.tAtk -= u.cadencia;
+      this.atacar(u, o);
+    }
+    return true;
+  }
+
+  combate(u, dt, movil) {
+    const f = this.factorVel(u);
     this.pasarEfecto(u, dt);
     u.tBusca -= dt;
     let o = u.obj;
@@ -376,28 +410,198 @@ export class Batalla {
     if (!o && movil) o = u.obj = this.torreCarril(u);
     if (!o) { u.estado = 'quieto'; return; }
 
-    const dx = o.x - u.x, dy = o.y - u.y;
-    const d = Math.hypot(dx, dy) - u.r - o.r;
-    const margen = u.estado === 'ataque' ? 0.3 : 0;
+    const d = Math.hypot(o.x - u.x, o.y - u.y) - u.r - o.r;
     if (u.alcanceMin && d < u.alcanceMin) { u.obj = null; u.estado = 'quieto'; return; }
-    if (d <= u.alcance + margen) {
-      if (u.estado !== 'ataque') {
-        u.estado = 'ataque';
-        // al galope, el lanzazo sale enseguida
-        u.tAtk = u.cargando ? u.cadencia * 0.85 : Math.max(0, u.cadencia - u.carga);
-      }
-      if (u.clase === 'tropa') { const L = Math.hypot(dx, dy) || 1; u.dirX = dx / L; u.dirY = dy / L; }
-      u.mira = Math.atan2(dy, dx);
-      u.tAtk += dt * f;
-      if (u.tAtk >= u.cadencia) {
-        u.tAtk -= u.cadencia;
-        this.atacar(u, o);
-      }
-      return;
-    }
+    if (this.pegar(u, o, dt, f)) return;
     if (!movil) { u.obj = null; u.estado = 'quieto'; return; }
     u.estado = 'mover';
     this.moverHacia(u, o, dt, f);
+  }
+
+  // ---------------------------------------------------------------- modo Comandante
+
+  aGuardia(u, grupo) {
+    u.mando = true;
+    u.grupo = grupo;
+    u.ancla = { x: u.x, y: u.y };
+    u.destino = null;
+    u.foco = null;
+  }
+
+  // Cuánto se aleja de su puesto para perseguir: los de cuerpo a cuerpo salen a buscar lo que se acerca,
+  // los de distancia pegan solo a lo que tienen a tiro.
+  radioGuardia(u) {
+    return u.alcance < 2 ? 2.6 : u.alcance + u.r;
+  }
+
+  // Un punto adonde puede llegar una tropa de tierra: si cae en el agua, se corre a la orilla o al puente
+  puntoPisable(u, x, y) {
+    x = clamp(x, u.r * 0.6, W - u.r * 0.6);
+    y = clamp(y, u.r * 0.6, H - u.r * 0.6);
+    if (u.aereo || u.cruzaRio || !(y > RIO_A && y < RIO_B)) return { x, y };
+    const p = { x, y };
+    this.salirDelRio(p);
+    if (p.y === RIO_A) p.y -= 0.35;
+    else if (p.y === RIO_B) p.y += 0.35;
+    return p;
+  }
+
+  // El jugador manda a las tropas elegidas a (x, y). grupos: Set de grupos, o 'todas'.
+  // Se mueven en formación (la forma del grupo, apretada) y en el camino no pelean.
+  // Si el punto cae sobre un enemigo (tropa, edificio o torre), la orden es atacarlo: van hasta tenerlo a tiro y le pegan.
+  enemigoEn(team, x, y) {
+    let mejor = null, md = Infinity;
+    for (const e of this.ents) {
+      if (!e.viva || e.team === team) continue;
+      const dy = e.aereo ? Math.min(Math.abs(e.y - y), Math.abs(e.y - 1.3 - y)) : Math.abs(e.y - y);
+      const d = Math.hypot(e.x - x, dy) - (e.clase === 'torre' ? e.medio : e.r);
+      const lim = e.clase === 'torre' ? 0.2 : 0.75;
+      if (d < lim && d < md) { md = d; mejor = e; }
+    }
+    return mejor;
+  }
+
+  ordenar(team, grupos, x, y) {
+    const us = this.tropasMando(team, grupos);
+    if (!us.length) return 0;
+    const blanco = this.enemigoEn(team, x, y);
+    let atacan = 0;
+    for (const u of us) {
+      if (!blanco || !this.puedeAtacar(u, blanco)) continue;
+      u.foco = blanco; u.destino = null; u.obj = null; u.tBusca = 0;
+      u.corre = this.t + 1;
+      atacan++;
+    }
+    let cx = 0, cy = 0;
+    for (const u of us) { cx += u.x; cy += u.y; }
+    cx /= us.length; cy /= us.length;
+    const maxR = 0.45 + 0.3 * Math.sqrt(us.length);
+    let lejos = 0;
+    for (const u of us) lejos = Math.max(lejos, Math.hypot(u.x - cx, u.y - cy));
+    const k = lejos > maxR ? maxR / lejos : 1;
+    for (const u of us) {
+      if (u.foco === blanco && blanco) continue;
+      u.foco = null;
+      u.destino = this.puntoPisable(u, x + (u.x - cx) * k, y + (u.y - cy) * k);
+      u.obj = null;
+      u.corre = this.t + 1; // un segundo corriendo sin pelear: sirve para sacarla de una pelea
+      if (u.estado === 'ataque') u.estado = 'mover';
+      u.mChequeo = 0.6; u.mx = u.x; u.my = u.y;
+    }
+    this.ev('orden', { team, x, y, n: us.length, ataque: atacan > 0 });
+    return us.length;
+  }
+
+  // Las tropas elegidas dejan de obedecer y van solas a la torre, como en una batalla común
+  soltar(team, grupos) {
+    const us = this.tropasMando(team, grupos);
+    for (const u of us) { u.mando = false; u.destino = null; u.foco = null; u.obj = null; }
+    return us.length;
+  }
+
+  tropasMando(team, grupos) {
+    return this.ents.filter((u) => u.viva && u.mando && u.team === team && (grupos === 'todas' || grupos.has(u.grupo)));
+  }
+
+  // Pega a lo que tenga a tiro sin moverse. Prefiere a "pref" (el que le marcaste) si lo alcanza;
+  // con libre = false solo puede pegarle a ese (recién mandada: corre sin pelear).
+  pegarATiro(u, dt, f, pref, libre) {
+    const aTiro = (e, m) => {
+      const d = Math.hypot(e.x - u.x, e.y - u.y) - u.r - e.r;
+      return d <= u.alcance + m && !(u.alcanceMin && d < u.alcanceMin);
+    };
+    const margen = u.estado === 'ataque' ? 0.3 : 0;
+    if (pref && aTiro(pref, margen)) { u.obj = pref; return this.pegar(u, pref, dt, f); }
+    if (!libre) return false;
+    let o = u.obj;
+    if (o && (!this.puedeAtacar(u, o) || !aTiro(o, margen))) o = u.obj = null;
+    if (!o) {
+      u.tBusca -= dt;
+      if (u.tBusca > 0) return false;
+      u.tBusca = 0.2;
+      let md = Infinity;
+      for (const e of this.ents) {
+        if (!this.puedeAtacar(u, e) || !aTiro(e, 0)) continue;
+        const d = Math.hypot(e.x - u.x, e.y - u.y);
+        if (d < md) { md = d; o = e; }
+      }
+      u.obj = o;
+      if (!o) return false;
+    }
+    return this.pegar(u, o, dt, f);
+  }
+
+  combateMando(u, dt) {
+    const f = this.factorVel(u);
+    this.pasarEfecto(u, dt);
+    const libre = this.t >= (u.corre || 0);
+    // 0) le marcaste a quién atacar: lo sigue hasta tenerlo a tiro y le pega hasta que caiga
+    //    (en el camino pega a lo que tenga a tiro, como siempre)
+    if (u.foco) {
+      const muyCerca = u.alcanceMin && Math.hypot(u.foco.x - u.x, u.foco.y - u.y) - u.r - u.foco.r < u.alcanceMin;
+      if (this.puedeAtacar(u, u.foco) && !muyCerca) {
+        if (this.pegarATiro(u, dt, f, u.foco, libre)) return;
+        u.estado = 'mover';
+        u.obj = null;
+        this.moverHacia(u, u.foco, dt, f);
+        return;
+      }
+      u.foco = null;
+      u.ancla = { x: u.x, y: u.y };
+      u.obj = null;
+      u.estado = 'quieto';
+      u.tBusca = 0;
+    }
+    // 1) yendo adonde lo mandaste: si algo le queda a tiro, frena y le pega; después sigue
+    if (u.destino) {
+      if (libre && this.pegarATiro(u, dt, f, null, true)) { u.mChequeo = 0.5; u.mx = u.x; u.my = u.y; return; }
+      const d = Math.hypot(u.destino.x - u.x, u.destino.y - u.y);
+      let llego = d < 0.22;
+      // si algo lo tapa (una torre, un edificio, otras tropas) y no avanza, se planta donde está
+      u.mChequeo -= dt;
+      if (!llego && u.mChequeo <= 0) {
+        u.mChequeo = 0.5;
+        if (f > 0 && Math.hypot(u.x - u.mx, u.y - u.my) < u.vel * f * 0.5 * 0.15) llego = true;
+        u.mx = u.x; u.my = u.y;
+      }
+      if (!llego) {
+        u.estado = 'mover';
+        u.obj = null;
+        this.moverHacia(u, u.destino, dt, f);
+        return;
+      }
+      u.ancla = { x: u.x, y: u.y };
+      u.destino = null;
+      u.estado = 'quieto';
+      u.tBusca = 0;
+    }
+    // 2) de guardia: pega a lo que tenga a tiro; los de cuerpo a cuerpo persiguen un poco y vuelven
+    const R = this.radioGuardia(u);
+    const a = u.ancla;
+    let o = u.obj;
+    if (o && (!this.puedeAtacar(u, o) || Math.hypot(o.x - a.x, o.y - a.y) - o.r > R + 1)) o = u.obj = null;
+    u.tBusca -= dt;
+    if (u.estado !== 'ataque' && u.tBusca <= 0) {
+      u.tBusca = 0.2;
+      let mejor = null, md = Infinity;
+      for (const e of this.ents) {
+        if (!this.puedeAtacar(u, e)) continue;
+        const d = Math.hypot(e.x - u.x, e.y - u.y) - u.r - e.r;
+        if (u.alcanceMin && d < u.alcanceMin) continue;
+        if (d > u.alcance && Math.hypot(e.x - a.x, e.y - a.y) - e.r > R) continue;
+        if (d < md) { md = d; mejor = e; }
+      }
+      u.obj = o = mejor;
+    }
+    if (o && u.alcanceMin && Math.hypot(o.x - u.x, o.y - u.y) - u.r - o.r < u.alcanceMin) o = u.obj = null;
+    if (o) {
+      if (this.pegar(u, o, dt, f)) return;
+      if (u.alcance < 2) { u.estado = 'mover'; this.moverHacia(u, o, dt, f); return; }
+      u.obj = null;
+    }
+    // sin nadie a tiro: vuelve a su puesto si lo empujaron o persiguió a alguien
+    if (Math.hypot(a.x - u.x, a.y - u.y) > 0.35) { u.estado = 'mover'; this.moverHacia(u, a, dt, f); return; }
+    u.estado = 'quieto';
   }
 
   moverHacia(u, o, dt, f) {
@@ -751,6 +955,7 @@ export class Batalla {
             const u = this.crearUnidad(h.team, inv.carta, h.nivel, x, y, h.dur ? 0 : i * 0.05);
             u.quien = h.quien;
             if (!u.aereo && !u.cruzaRio) this.salirDelRio(u);
+            if (this.mando[h.team]) this.aGuardia(u, h.id);
             if (h.dur) { u.desplegando = u.despliegueTotal = 0.5; this.ev('brota', { team: h.team, x, y }); }
           }
           if (h.creados >= inv.cant) h.fin = true;

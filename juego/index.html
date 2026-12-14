@@ -31,7 +31,7 @@
     </div>
     <div class="inicio-arte" id="inicioArte"></div>
     <div class="toca" id="toca">Tocá para jugar</div>
-    <div class="version">v2.7</div>
+    <div class="version">v2.8</div>
   </section>
 
   <!-- ============ LOBBY ============ -->
@@ -103,6 +103,7 @@
           <button class="btn-modo amigo" id="btnAmigo"><i class="ico" data-ico="amigos"></i><span><b>Con un amigo</b><small>Amistosa online</small></span></button>
           <button class="btn-modo defensa" id="btnDefensa"><span class="escudo">🛡️</span><span><b>Defensa</b><small id="defRecord">Oleadas</small></span></button>
         </div>
+        <button class="btn-modo comandante" id="btnComandante"><span class="escudo">🎯</span><span><b>Comandante</b><small>Experimental · vos movés las tropas</small></span><em>NUEVO</em></button>
       </div>
       <div class="cofres" id="cofres"></div>
     </div>
@@ -194,6 +195,10 @@
     <div class="emotes oculto" id="emotes"></div>
     <div id="globos"></div>
     <button class="btn-tormenta oculto" id="btnTormenta" aria-label="Tormenta"><span class="bt-anillo"></span><span class="bt-ico">⚡</span><small id="btTexto">0%</small></button>
+    <div id="mando" class="mando oculto">
+      <button id="btnTodas" class="mando-btn"><span>👥</span><small>Todas</small></button>
+      <button id="btnAlAtaque" class="mando-btn ataque oculto"><span>⚔️</span><small>¡Al ataque!</small></button>
+    </div>
     <div id="fuerza" class="fuerza oculto">💪 <b id="fuerzaNum">+0%</b></div>
     <div id="elixirAmigo" class="elixir-amigo oculto"><span id="eaNombre">Amigo</span><div class="ea-barra"><i id="eaRelleno"></i></div><b id="eaNum">5</b></div>
     <div id="panel">
