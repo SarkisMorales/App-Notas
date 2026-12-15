@@ -920,6 +920,30 @@ export class Render {
           ctx.beginPath(); ctx.arc(-T * 0.05, -T * 0.05, T * 0.05, 0, TAU); ctx.fill();
           if (Math.random() < 0.5) this.fx.agregar({ tipo: 'nube', x: p.x, y: p.y, z, vida: 0.3, tam: 0.12, color: 'rgba(220,220,230,' });
           break;
+        case 'acido': {
+          ctx.fillStyle = 'rgba(160,230,60,0.95)';
+          ctx.beginPath(); ctx.arc(0, 0, T * 0.14, 0, TAU); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = 'rgba(220,255,140,0.9)'; ctx.beginPath(); ctx.arc(-T * 0.04, -T * 0.04, T * 0.05, 0, TAU); ctx.fill();
+          if (Math.random() < 0.5) this.fx.agregar({ tipo: 'nube', x: p.x, y: p.y, z, vida: 0.3, tam: 0.08, color: 'rgba(160,230,60,' });
+          break;
+        }
+        case 'calavera': {
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, T * 0.42);
+          g.addColorStop(0, 'rgba(125,255,106,0.7)'); g.addColorStop(1, 'rgba(125,255,106,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, T * 0.42, 0, TAU); ctx.fill();
+          ctx.fillStyle = '#e8ecd8';
+          ctx.beginPath(); ctx.arc(0, -T * 0.03, T * 0.16, 0, TAU); ctx.fill(); ctx.stroke();
+          ctx.fillRect(-T * 0.08, T * 0.08, T * 0.16, T * 0.08);
+          ctx.fillStyle = '#2a1a1a'; ctx.beginPath(); ctx.arc(-T * 0.06, -T * 0.04, T * 0.04, 0, TAU); ctx.arc(T * 0.06, -T * 0.04, T * 0.04, 0, TAU); ctx.fill();
+          if (Math.random() < 0.6) this.fx.agregar({ tipo: 'chispa', x: p.x, y: p.y, z, vz: 0.4, vida: 0.3, color: '#7dff6a', tam: 0.05 });
+          break;
+        }
+        case 'lagrima': {
+          ctx.rotate(ang + Math.PI / 2);
+          ctx.fillStyle = 'rgba(170,225,255,0.95)';
+          ctx.beginPath(); ctx.moveTo(0, -T * 0.18); ctx.quadraticCurveTo(T * 0.12, T * 0.02, 0, T * 0.1); ctx.quadraticCurveTo(-T * 0.12, T * 0.02, 0, -T * 0.18); ctx.fill(); ctx.stroke();
+          break;
+        }
         case 'metralla': {
           ctx.rotate(ang);
           ctx.strokeStyle = 'rgba(255,220,120,0.9)'; ctx.lineWidth = Math.max(1, T * 0.05);
@@ -1243,7 +1267,8 @@ export class Render {
         break;
       }
       case 'grito': {
-        fx.texto(e.x, e.y, 2.9, '¡MUERTE A LA GORRA!', '#ff5a4a', 1.8, 0.95);
+        const llora = e.carta === 'llorona';
+        fx.texto(e.x, e.y, 2.9, llora ? '¡AAAY, MIS HIJOS!' : '¡MUERTE A LA GORRA!', llora ? '#bfe6ff' : '#ff5a4a', 1.8, 0.95);
         fx.anillo(e.x, e.y, e.area, 'rgba(255,90,70,', 0.6, 0.16);
         fx.anillo(e.x, e.y, e.area * 0.6, 'rgba(255,255,255,', 0.45, 0.1);
         fx.sacudir(0.45);
@@ -1514,6 +1539,14 @@ export class Render {
           fx.anillo(e.x, e.y, e.area, 'rgba(255,190,110,', 0.4, 0.14);
           fx.marca(e.x, e.y, e.area * 0.7, 4);
           fx.sacudir(0.4);
+        } else if (e.visual === 'acido') {
+          fx.chispas(e.x, e.y, z, ['#a8e63a', '#d8ff8a', '#6fae2a'], 6, 1.8, 0.35);
+        } else if (e.visual === 'calavera') {
+          fx.destello(e.x, e.y - z, e.area * 0.9, 'rgba(125,255,106,', 0.25);
+          fx.anillo(e.x, e.y, e.area, 'rgba(125,255,106,', 0.4, 0.14);
+          fx.chispas(e.x, e.y, z, ['#7dff6a', '#e8ecd8', '#3ac04a'], 10, 2.6, 0.4);
+        } else if (e.visual === 'lagrima') {
+          fx.chispas(e.x, e.y, z, ['#aee1ff', '#ffffff'], 4, 1.4, 0.25);
         } else if (e.visual === 'metralla') {
           fx.chispas(e.x, e.y, z, ['#fff6c0', '#ffd34a'], 2, 1.4, 0.18);
         } else if (e.visual === 'virote') {
@@ -1524,6 +1557,15 @@ export class Render {
         break;
       }
       case 'explosion': {
+        if (e.sub === 'toxico') {
+          fx.destello(e.x, e.y, e.area * 1.2, 'rgba(180,240,80,', 0.3);
+          fx.anillo(e.x, e.y, e.area, 'rgba(160,230,60,', 0.5, 0.18);
+          fx.chispas(e.x, e.y, 0.4, ['#a8e63a', '#d8ff8a', '#6fae2a', '#e8e35a'], 22, 4, 0.5);
+          fx.humo(e.x, e.y, 8, 0.5, true);
+          fx.marca(e.x, e.y, e.area * 0.7, 4);
+          fx.sacudir(0.4);
+          break;
+        }
         if (e.sub === 'meteorito' || e.sub === 'polvora') this.frenar(80);
         if (e.sub === 'bomba' || e.sub === 'polvora') {
           fx.destello(e.x, e.y, e.area * 1.3, 'rgba(255,210,130,', 0.3);

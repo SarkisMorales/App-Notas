@@ -1731,11 +1731,285 @@ function motochorros(a) {
   C.globalAlpha = 1;
 }
 
+// ---- modo Zombis
+const ZP = '#9cc47a', ZP_O = '#6f9a52', ZP_L = '#c2e3a2', SANGRE = '#7a1f2a';
+
+function brazoZ(x, y, ang, largo, piel, manga) {
+  C.save(); C.translate(x, y); C.rotate(ang);
+  rr(0, -2.3, largo, 4.6, 2.2); fill(piel, 1.4);
+  if (manga) { rr(-1, -2.8, largo * 0.45, 5.6, 2.4); fill(manga, 1.3); }
+  circ(largo, 0, 2.8); fill(piel, 1.3);
+  if (!TINTE) { C.beginPath(); C.moveTo(largo + 1.5, -1.6); C.lineTo(largo + 3.6, -2.4); C.moveTo(largo + 2, 0.4); C.lineTo(largo + 4, 0.3); trazo(OL, 1); }
+  C.restore();
+}
+
+// cara de zombi: un ojo en blanco, el otro chiquito y rojo, boca rota con dientes
+function caraZ(x, y, r, piel, abierta = 0) {
+  circ(x, y, r); fill(piel);
+  if (TINTE) return;
+  circ(x - r * 0.5, y - r * 0.55, r * 0.35); luz('#3a2f2a'); circ(x - r * 0.1, y - r * 0.85, r * 0.3); luz('#3a2f2a');
+  circ(x + r * 0.45, y - r * 0.1, r * 0.3); fill('#f6f8d8', 1.1);
+  circ(x - r * 0.12, y - r * 0.12, r * 0.18); luz('#fff'); circ(x - r * 0.08, y - r * 0.1, r * 0.09); luz('#d02a2a');
+  C.beginPath(); C.moveTo(x + r * 0.05, y + r * 0.42); C.lineTo(x + r * 0.35, y + r * (0.33 + abierta * 0.4)); C.lineTo(x + r * 0.62, y + r * 0.45); C.lineTo(x + r * 0.85, y + r * 0.35);
+  trazo('#2a1a1a', 1.6);
+  if (abierta > 0) { ell(x + r * 0.45, y + r * 0.5, r * 0.3, r * 0.25 * abierta + 0.5); luz('#3a1a1a'); }
+  rr(x + r * 0.25, y + r * 0.33, r * 0.16, r * 0.18, 0.4); luz('#f4f0d8');
+  C.beginPath(); C.moveTo(x - r * 0.75, y + r * 0.1); C.lineTo(x - r * 0.35, y + r * 0.35); trazo(SANGRE, 1.1);
+  C.beginPath(); for (let i = 0; i < 3; i++) { C.moveTo(x - r * 0.68 + i * r * 0.15, y + r * 0.08 + i * r * 0.08); C.lineTo(x - r * 0.58 + i * r * 0.15, y + r * 0.28 + i * r * 0.08); } trazo('#2a1a1a', 0.8);
+}
+
+function zombi(a, o = {}) {
+  const eq = a.eq;
+  const piel = o.piel || ZP;
+  piernas(a, o.pant || '#4a4258', o.bota || '#3a2e2a', 4, 9, 6);
+  C.save();
+  C.translate(0, -rebote(a, 0.8));
+  C.rotate(o.incl ?? 0.08);
+  const ang = (o.ang ?? -0.12) + Math.sin(a.t * 3 + a.semilla) * 0.07 - a.alza * 1.3 + a.golpe * 1.2;
+  if (!o.sinBrazoAtras) brazoZ(-1, -26, ang - 0.15, 13, ZP_O, o.ropaO || eq.o);
+  rr(-8, -31, 16, 21, 5); fill(o.ropa || eq.p);
+  if (!TINTE) {
+    poli([-8, -12, -5.5, -8.5, -3, -12, -0.5, -8.5, 2, -12, 4.5, -8.5, 7, -12, 8, -10, 8, -13, -8, -13]); luz(o.ropa || eq.p);
+    ell(-2.5, -21, 2.6, 2.2); luz(piel);
+    C.beginPath(); C.moveTo(-4, -21.5); C.lineTo(-1, -21.5); C.moveTo(-4, -20); C.lineTo(-1, -20); trazo(ZP_O, 0.8);
+    C.beginPath(); C.moveTo(3, -29); C.lineTo(5, -24); trazo(SANGRE, 1.4);
+  }
+  if (o.chaleco) { rr(-8.5, -29, 17, 15, 3); fill('#ff8a1e', 1.5); if (!TINTE) { rr(-8, -24, 16, 2.4, 0.8); luz('#f4f8ff'); rr(-8, -19, 16, 2.4, 0.8); luz(eq.p); } }
+  if (o.torso) o.torso();
+  caraZ(1.5, -37, 7, piel, o.boca ?? a.golpe * 0.8);
+  if (!TINTE && !o.casco) { poli([-5, -42, -3, -46, -1, -42.5, 1, -45.5, 2.5, -43]); luz('#3a2f2a'); }
+  if (o.casco) { C.beginPath(); C.arc(1.5, -39.5, 7.6, Math.PI, 0); C.closePath(); fill('#ffd23a', 1.6); rr(-7.5, -40.5, 18, 2.4, 1); fill('#e0a800', 1.2); }
+  if (o.cabeza) o.cabeza();
+  if (o.mano) o.mano(ang);
+  else brazoZ(3, -26, ang, 14, piel, o.ropa || eq.p);
+  C.restore();
+}
+
+function caminantes(a) { zombi(a, { incl: 0.1 }); }
+function corredor(a) { zombi(a, { incl: a.mov ? 0.32 : 0.12, ropa: '#e8e4da', ropaO: '#b8b4aa', pant: '#2f4a7a', ang: -0.35, torso: () => { if (!TINTE) { rr(-8, -27, 16, 3, 1); luz(a.eq.p); ell(1, -17, 3, 2); luz(SANGRE); } } }); }
+function blindado(a) {
+  zombi(a, { chaleco: true, casco: true, pant: '#3a4a6a', ropa: '#5a6a7a', mano: (ang) => {
+    C.save(); C.translate(3, -26); C.rotate(ang - 0.3);
+    rr(0, -2.3, 10, 4.6, 2.2); fill(ZP, 1.3);
+    rr(6, -1.2, 18, 2.4, 1); fill('#8a5a34', 1.2);
+    poli([23, -5, 31, -4, 31, 4, 23, 5]); fill('#9aa4b4', 1.4);
+    circ(9, 0, 2.8); fill(ZP, 1.2);
+    C.restore();
+  } });
+}
+function escupidor(a) {
+  zombi(a, { ropa: '#6a5a3a', ropaO: '#4a3e28', boca: 0.3 + a.golpe, cabeza: () => {
+    if (TINTE) return;
+    ell(4.5, -33.5, 3.4, 2.6); luz('#b9e36a');
+    const k = (a.t * 1.3 + a.semilla) % 1;
+    C.globalAlpha = 1 - k; ell(6, -31 + k * 8, 1.2, 1.8 + k); luz('#9be33a'); C.globalAlpha = 1;
+  } });
+}
+function hinchado(a) {
+  const eq = a.eq;
+  piernas(a, '#4a4258', '#3a2e2a', 5.5, 8, 7);
+  C.save(); C.translate(0, -rebote(a, 0.6));
+  const ang = -0.1 + Math.sin(a.t * 2 + a.semilla) * 0.06 - a.alza * 1.1 + a.golpe;
+  brazoZ(-6, -24, ang - 0.2, 11, ZP_O, null);
+  ell(0, -20, 13.5, 13); fill('#b4cf7a');
+  if (!TINTE) {
+    ell(-3, -24, 7, 5); luz('rgba(255,255,255,0.18)');
+    for (const [x, y, r] of [[5, -16, 2.6], [-6, -13, 2], [8, -24, 1.7], [-2, -28, 1.5]]) { circ(x, y, r); luz('#d8e35a'); circ(x - r * 0.3, y - r * 0.3, r * 0.35); luz('#fff8b0'); }
+    C.beginPath(); C.arc(1, -16, 3, 0.2, Math.PI - 0.2); trazo(ZP_O, 1);
+  }
+  rr(-10, -33, 20, 7, 3); fill(eq.p, 1.6);
+  caraZ(2, -38, 6.5, ZP, a.golpe * 0.8);
+  brazoZ(6, -24, ang, 11, ZP, null);
+  C.restore();
+  if (!TINTE) for (let i = 0; i < 2; i++) { const k = (a.t * 0.7 + i * 0.5 + a.semilla * 0.1) % 1; C.globalAlpha = (1 - k) * 0.5; circ(-6 + i * 10, -36 - k * 14, 2 + k * 3); luz('#b9e36a'); }
+  C.globalAlpha = 1;
+}
+function gigante(a) {
+  C.save(); C.scale(1.5, 1.5);
+  zombi(a, { incl: 0.05, pant: '#3a4a6a', torso: () => {
+    if (TINTE) return;
+    rr(-6, -29, 3, 17, 1); luz('#2f3a58'); rr(3, -29, 3, 17, 1); luz('#2f3a58');
+    circ(-4.5, -27, 1.2); luz(ORO); circ(4.5, -27, 1.2); luz(ORO);
+  } });
+  C.restore();
+}
+function enterrados(a) {
+  zombi(a, { ropa: '#7a5a3a', ropaO: '#5a4028', pant: '#5a4a3a', torso: () => {
+    if (TINTE) return;
+    for (const [x, y, r] of [[-5, -15, 2.4], [4, -22, 1.8], [-1, -28, 1.6], [6, -14, 2]]) { circ(x, y, r); luz('#6a4a2a'); }
+    rr(-8, -18, 16, 2.4, 1); luz(a.eq.p);
+  } });
+}
+function perrosZ(a) {
+  const eq = a.eq, m = a.mov ? 1 : 0;
+  const s = Math.sin(a.anda * 1.4) * m;
+  C.save(); C.translate(0, -Math.abs(s) * 1.2);
+  for (const [x, f] of [[-7, s], [5, -s]]) { rr(x + f * 2 - 1.6, -9, 3.4, 9, 1.4); fill('#6a7a5a', 1.4); }
+  poli([10, -17, 14, -13, 11, -11]); fill('#7a8a62', 1.2);
+  C.beginPath(); C.moveTo(-10, -14); C.quadraticCurveTo(-16, -18 - s, -17, -22); trazo(OL, 3.2); trazo('#7a8a62', 1.6);
+  ell(-1, -13, 11, 5.6); fill('#8a9a6a');
+  if (!TINTE) { C.beginPath(); for (let i = 0; i < 4; i++) { C.moveTo(-5 + i * 3, -16.5); C.lineTo(-5.5 + i * 3, -10.5); } trazo('#e8e4c8', 1.2); rr(-6, -11, 9, 2.2, 1); luz(eq.p); }
+  for (const [x, f] of [[-6, -s], [6, s]]) { rr(x + f * 2 - 1.6, -9, 3.4, 9, 1.4); fill('#8a9a6a', 1.4); }
+  C.save(); C.translate(10, -16); C.rotate(-0.15 + a.golpe * 0.35);
+  ell(3, 0, 6.5, 4.6); fill('#8a9a6a');
+  poli([6, 0.5, 14, -0.5, 14, 3.5, 6, 4]); fill('#7a8a62', 1.3);
+  poli([-1, -3, 1, -9, 4, -3.5]); fill('#7a8a62', 1.2);
+  if (!TINTE) { circ(5, -1.5, 1.5); luz('#ff4a3a'); for (let i = 0; i < 3; i++) { poli([8 + i * 2, 3.5, 9 + i * 2, 5.5, 10 + i * 2, 3.5]); luz('#fff'); } }
+  C.restore();
+  C.restore();
+}
+function cuervosZ(a) {
+  const eq = a.eq;
+  const flap = Math.sin(a.t * 26 + a.semilla * 5);
+  C.save(); C.translate(0, Math.sin(a.t * 6 + a.semilla) * 1.5);
+  const ala = (lado) => {
+    C.save(); C.translate(-1, -12); C.scale(1, lado); C.rotate(-flap * 0.5);
+    poli([0, 0, -6, -9, -2, -7, 2, -10, 4, -6, 8, -8, 6, -1]); fill('#3a3440', 1.4);
+    if (!TINTE) { C.beginPath(); C.moveTo(-3, -6); C.lineTo(2, -2); C.moveTo(1, -8); C.lineTo(4, -2); trazo('#e8e4c8', 0.9); }
+    C.restore();
+  };
+  ala(1);
+  ell(0, -11, 7, 4.5); fill('#4a4450', 1.5);
+  if (!TINTE) { rr(-4, -10, 7, 1.8, 0.8); luz(eq.p); }
+  circ(6, -14, 3.8); fill('#4a4450', 1.4);
+  poli([9, -15, 14, -13.5, 9, -12]); fill('#c8b04a', 1.1);
+  if (!TINTE) { circ(7, -15, 1.1); luz('#ff4a3a'); }
+  poli([-6, -12, -11, -14, -10, -9]); fill('#3a3440', 1.2);
+  C.restore();
+}
+function nigromante(a) {
+  const eq = a.eq;
+  C.save(); C.translate(0, -rebote(a, 1));
+  const s = a.mov ? Math.sin(a.anda) * 1.5 : 0;
+  poli([-10 - s, 0, -7, -26, 7, -26, 10 + s, 0]); fill('#3a2a4a');
+  if (!TINTE) { C.beginPath(); C.moveTo(-9.5, -2.5); C.lineTo(9.5, -2.5); trazo(eq.p, 2); C.beginPath(); C.moveTo(0, -24); C.lineTo(0, -3); trazo('#2a1e36', 1.2); }
+  C.beginPath(); C.arc(0, -32, 8.5, Math.PI * 0.85, Math.PI * 2.15); C.lineTo(7, -24); C.lineTo(-7, -24); C.closePath(); fill('#3a2a4a');
+  circ(1.5, -31, 5.6); fill('#d8dcc8', 1.3);
+  if (!TINTE) { circ(0, -32, 1.6); luz('#7dff6a'); circ(3.6, -32, 1.6); luz('#7dff6a'); C.beginPath(); C.moveTo(0, -28); C.lineTo(4, -28); trazo('#2a1a1a', 1); }
+  const ang = -1.2 - a.alza * 0.4 + a.golpe * 0.5;
+  C.save(); C.translate(6, -20); C.rotate(ang);
+  rr(-1, -1.4, 30, 2.8, 1.2); fill('#5a4030', 1.3);
+  circ(31, 0, 4.4); fill('#e8ecd8', 1.4);
+  if (!TINTE) { circ(30, -1.5, 1.1); luz('#2a1a1a'); circ(30, 1.5, 1.1); luz('#2a1a1a'); C.globalAlpha = 0.35 + a.alza * 0.5; circ(31, 0, 8 + Math.sin(a.t * 6) * 1.5); luz('#7dff6a'); C.globalAlpha = 1; }
+  circ(0, 0, 2.6); fill('#d8dcc8', 1.1);
+  C.restore();
+  C.restore();
+}
+function jineteZ(a) {
+  const eq = a.eq, m = a.mov ? 1 : 0;
+  const s = Math.sin(a.anda * 1.3) * m;
+  C.save(); C.translate(0, -Math.abs(s) * 1.6);
+  for (const [x, f] of [[-10, s], [7, -s]]) { rr(x + f * 3 - 1.8, -13, 3.6, 13, 1.5); fill('#4a4450', 1.4); }
+  C.beginPath(); C.moveTo(-14, -21); C.quadraticCurveTo(-21, -18 + s, -21, -10); trazo(OL, 4); trazo('#2a2430', 2.4);
+  ell(-2, -19, 14, 7); fill('#5a5460');
+  if (!TINTE) { C.beginPath(); for (let i = 0; i < 4; i++) { C.moveTo(-8 + i * 3.4, -23); C.lineTo(-8.5 + i * 3.4, -16); } trazo('#d8d4c0', 1.3); }
+  for (const [x, f] of [[-8, -s], [9, s]]) { rr(x + f * 3 - 1.8, -13, 3.6, 13, 1.5); fill('#5a5460', 1.4); }
+  C.save(); C.translate(10, -24); C.rotate(-0.6 + a.golpe * 0.4);
+  rr(-2, -3, 8, 7, 3); fill('#5a5460', 1.4);
+  ell(9, 0, 6.5, 4); fill('#d8d4c0');
+  if (!TINTE) { circ(9, -1, 1.4); luz('#ff4a3a'); }
+  poli([4, -3, 5, -9, 7, -3.5]); fill('#5a5460', 1.2);
+  C.restore();
+  // el jinete sin cabeza
+  rr(-8, -42, 12, 17, 4); fill('#2a2430');
+  rr(-8.5, -30, 13, 3, 1.2); fill(eq.p, 1.2);
+  poli([-8, -42, -18 + s * 2, -36, -16 + s * 2, -27, -8, -32]); fill(eq.o, 1.4);
+  ell(-2, -43, 3.5, 1.6); fill(SANGRE, 1.2);
+  const ang = -0.6 - a.alza * 0.8 + a.golpe * 1.4;
+  C.save(); C.translate(2, -37); C.rotate(ang);
+  rr(0, -1.4, 24, 2.8, 1); fill('#5a4030', 1.2);
+  C.beginPath(); C.moveTo(24, 0); C.quadraticCurveTo(28, -11, 18, -15); C.quadraticCurveTo(24, -8, 21, -1); C.closePath(); fill('#cfd8e8', 1.3);
+  C.restore();
+  C.restore();
+}
+function vampiro(a) {
+  const eq = a.eq;
+  const flap = Math.sin(a.t * 9 + a.semilla);
+  C.save(); C.translate(0, Math.sin(a.t * 4 + a.semilla) * 1.5);
+  for (const lado of [-1, 1]) {
+    C.save(); C.translate(0, -24); C.scale(lado, 1); C.rotate(flap * 0.25);
+    C.beginPath(); C.moveTo(0, 0); C.quadraticCurveTo(10, -12, 20, -8); C.quadraticCurveTo(17, -3, 18, 2); C.quadraticCurveTo(13, -1, 11, 4); C.quadraticCurveTo(7, 0, 4, 6); C.closePath();
+    fill('#2a1e2e', 1.5);
+    if (!TINTE) { C.beginPath(); C.moveTo(2, 1); C.quadraticCurveTo(10, -6, 18, -5); trazo(eq.o, 1.2); }
+    C.restore();
+  }
+  poli([-6, -28, 6, -28, 8, -8, 0, -5, -8, -8]); fill('#1e1a26');
+  if (!TINTE) { poli([-3, -28, 3, -28, 0, -20]); luz('#f4f4f8'); rr(-6, -14, 12, 2, 1); luz(eq.p); }
+  circ(0, -33, 6); fill('#d8e0e8');
+  if (!TINTE) {
+    poli([-6, -35, 0, -41, 6, -35, 3, -38, 0, -34, -3, -38]); luz('#1a1420');
+    circ(2.4, -33.5, 1.3); luz('#ff3a3a'); circ(-1.6, -33.5, 1.3); luz('#ff3a3a');
+    poli([-0.5, -29.5, 0.3, -27, 1, -29.5]); luz('#fff'); poli([1.6, -29.5, 2.4, -27, 3.1, -29.5]); luz('#fff');
+  }
+  const ang = 0.4 - a.alza * 1.2 + a.golpe * 1.2;
+  C.save(); C.translate(4, -24); C.rotate(ang); rr(0, -1.8, 10, 3.6, 1.6); fill('#1e1a26', 1.2); circ(10, 0, 2.2); fill('#d8e0e8', 1.1); C.restore();
+  C.restore();
+}
+function llorona(a) {
+  const eq = a.eq;
+  C.save(); C.translate(0, -3 + Math.sin(a.t * 2 + a.semilla) * 1.5);
+  const s = Math.sin(a.t * 3 + a.semilla) * 2;
+  C.beginPath(); C.moveTo(-8, -28); C.lineTo(-12 + s, 0); C.quadraticCurveTo(-6, 3, -3 + s, 0); C.quadraticCurveTo(1, 3, 4 + s, 0); C.quadraticCurveTo(8, 3, 11 + s, 0); C.lineTo(7, -28); C.closePath();
+  fill('#eef2f8');
+  if (!TINTE) { C.beginPath(); C.moveTo(-3, -25); C.lineTo(-5 + s, -2); C.moveTo(2, -25); C.lineTo(3 + s, -2); trazo('#c8d0dc', 1.2); rr(-7, -21, 14, 2.4, 1); luz(eq.p); }
+  C.beginPath(); C.moveTo(-8, -38); C.quadraticCurveTo(-10, -24, -12, -14); C.lineTo(-4, -20); C.lineTo(-2, -38); C.closePath(); fill('#1a1420', 1.4);
+  circ(1, -34, 6.2); fill('#e0e6ee');
+  if (!TINTE) {
+    ell(3.4, -35, 1.6, 2); luz('#1a1420'); ell(-0.8, -35, 1.4, 1.8); luz('#1a1420');
+    rr(3, -33.5, 1, 5 + Math.sin(a.t * 4) * 1, 0.5); luz('#8fd0ff');
+    ell(2, -30.5, 1.6, 1 + a.golpe); luz('#3a2a3a');
+  }
+  C.beginPath(); C.arc(1, -35, 7, Math.PI * 1.05, Math.PI * 1.95); C.lineTo(-2, -36); C.closePath(); fill('#1a1420', 1.4);
+  const ang = -0.5 - a.alza * 0.6 + a.golpe * 0.6;
+  C.save(); C.translate(4, -25); C.rotate(ang); rr(0, -1.6, 11, 3.2, 1.5); fill('#eef2f8', 1.2); circ(11, 0, 2.1); fill('#e0e6ee', 1.1); C.restore();
+  C.restore();
+}
+function abominacion(a) {
+  const eq = a.eq;
+  const m = a.mov ? 1 : 0, s = Math.sin(a.anda) * m;
+  for (const [x, f] of [[-7, s], [7, -s]]) { rr(x - 4 + f * 2, -12 - Math.max(0, f) * 2, 8, 12, 3); fill('#7a8a5a', 1.8); }
+  C.save(); C.translate(0, -rebote(a, 1));
+  const ang = 0.2 + Math.sin(a.t * 2 + a.semilla) * 0.05 - a.alza * 1.6 + a.golpe * 1.8;
+  const brazo = (x, y, an, color) => { C.save(); C.translate(x, y); C.rotate(an); rr(-3, -4, 22, 8, 4); fill(color, 1.8); circ(21, 0, 5.5); fill(color, 1.6); if (!TINTE) { C.beginPath(); C.moveTo(8, -4); C.lineTo(8, 4); trazo('#3a2a2a', 1); for (let k = -3; k <= 3; k += 2) { C.moveTo(6, k); C.lineTo(10, k); } trazo('#3a2a2a', 0.8); } C.restore(); };
+  brazo(-8, -30, ang + 0.3, '#8a9a6a');
+  ell(0, -24, 16, 15); fill('#a8bc7a');
+  if (!TINTE) {
+    C.save(); ell(0, -24, 16, 15); C.clip(); ell(-9, -18, 9, 9); luz('#c9a882'); ell(9, -30, 8, 7); luz('#8a9a9a'); C.restore();
+    C.beginPath(); C.moveTo(-2, -38); C.quadraticCurveTo(-5, -24, -1, -10); trazo('#3a2a2a', 1.3);
+    for (let y = -36; y < -12; y += 3.5) { C.beginPath(); C.moveTo(-5, y); C.lineTo(1, y + 1); trazo('#3a2a2a', 1); }
+    rr(-15, -16, 30, 4, 2); luz(eq.p);
+    for (const [x, y] of [[8, -20], [-10, -28], [4, -32]]) { circ(x, y, 1.8); luz('#d8e35a'); }
+  }
+  caraZ(5, -40, 6, '#b4c88a', a.golpe);
+  brazo(9, -30, ang, '#9aae72');
+  C.restore();
+}
+function lapida(a) {
+  const eq = a.eq;
+  ell(0, -4, 22, 9); fill('#5a4030', 2);
+  if (!TINTE) { ell(-4, -6, 14, 4); luz('#6e5038'); for (const [x, y] of [[-12, -5], [10, -3], [4, -8]]) { circ(x, y, 1.6); luz('#3a2a20'); } }
+  rr(-11, -36, 22, 32, 10); fill('#9a98a8');
+  if (!TINTE) { rr(-8, -33, 6, 26, 3); luz('#b8b6c6'); C.beginPath(); C.moveTo(5, -30); C.lineTo(2, -22); C.lineTo(6, -16); trazo('#6a687a', 1.2); }
+  rr(-1.6, -31, 3.2, 14, 1); fill('#6a687a', 1.1); rr(-5.5, -27, 11, 3.2, 1); fill('#6a687a', 1.1);
+  rr(-11, -12, 22, 3, 1.4); fill(eq.p, 1.3);
+  // una mano que sale de la tierra cada tanto
+  const k = (a.t * 0.5 + a.semilla * 0.1) % 1;
+  const sube = Math.max(0, Math.sin(k * Math.PI)) * (a.retrato ? 1 : 1);
+  if (sube > 0.05 || a.retrato) {
+    const h = (a.retrato ? 1 : sube) * 12;
+    C.save(); C.beginPath(); C.rect(8, -40, 20, 34); C.clip();
+    rr(14, -4 - h, 4.5, h + 2, 2); fill(ZP, 1.3);
+    for (let i = 0; i < 4; i++) { rr(13 + i * 1.6, -9 - h, 1.6, 5, 0.8); fill(ZP, 0.9); }
+    C.restore();
+  }
+}
+
 export const SPRITES = { escudero, honderos: hondero, ratas: rata, gauchos: gaucho, carpincho, mole, hechicera, buho, abejas: abeja, torreta,
   pomberitos: pomberito, tatu, condor, yaguarete, granadero, hormiguero, hormiga, catapulta, globo,
   nandu, tucan, murcielagos: murcielago, cerbatanera, llama, vizcachas: vizcacha, cepo, boleador, mangrullo, yarara, mula, sapo,
   payador, yacare, luzMala, fogon, trochita, fogonero, curandera, gliptodonte, lobizon, yerbatal, pampero, fisura,
-  tanque, helicoptero, patrullero, milico, motochorros };
+  tanque, helicoptero, patrullero, milico, motochorros,
+  caminantes, corredor, perrosZ, cuervosZ, escupidor, hinchado, blindado, gigante, lapida, nigromante, enterrados, jinete: jineteZ, vampiro, llorona, abominacion };
 
 // Altura visual (en casillas) para ubicar barras de vida
 export const ALTURA_SPRITE = {
@@ -1745,8 +2019,10 @@ export const ALTURA_SPRITE = {
   yarara: 0.7, mula: 1.2, sapo: 0.6, payador: 1.4, yacare: 0.6, luzMala: 0.9, fogon: 1.15, trochita: 1.3, fogonero: 1.15,
   curandera: 1.3, gliptodonte: 1.4, lobizon: 1.65, yerbatal: 1.3, pampero: 1.95, fisura: 1.55,
   tanque: 1.7, helicoptero: 1.1, patrullero: 1.15, milico: 1.45, motochorros: 1.5,
+  caminantes: 1.45, corredor: 1.45, perrosZ: 0.75, cuervosZ: 0.6, escupidor: 1.45, hinchado: 1.4, blindado: 1.5, gigante: 2.2,
+  lapida: 1.2, nigromante: 1.45, enterrados: 1.45, jinete: 1.5, vampiro: 1.3, llorona: 1.4, abominacion: 1.7,
 };
-export const VUELO = { buho: 1.05, abejas: 0.75, condor: 1.2, globo: 1.6, tucan: 1.0, murcielagos: 0.8, luzMala: 1.0, helicoptero: 1.45 };
+export const VUELO = { buho: 1.05, abejas: 0.75, condor: 1.2, globo: 1.6, tucan: 1.0, murcielagos: 0.8, luzMala: 1.0, helicoptero: 1.45, cuervosZ: 0.9, vampiro: 1.0 };
 
 export function dibujarSprite(ctx, carta, a) {
   C = ctx;
@@ -2109,6 +2385,10 @@ const GRUPOS = {
   murcielagos: [[-16, -38, 0.9], [15, -44, 0.95], [-6, -18, 1.1], [17, -12, 1]],
   vizcachas: [[-13, -6, 0.9], [14, -5, 0.9], [0, 2, 1]],
   motochorros: [[-10, -10, 0.85], [8, 2, 1]],
+  caminantes: [[-15, -6, 0.85], [15, -6, 0.85], [0, 2, 1]],
+  perrosZ: [[-13, -6, 0.9], [13, -5, 0.9], [0, 2, 1]],
+  cuervosZ: [[-16, -38, 0.9], [15, -44, 0.95], [-6, -18, 1.1], [17, -12, 1]],
+  enterrados: [[-12, -4, 0.9], [11, 2, 1]],
 };
 const ESCALA_RETRATO = {
   escudero: 2.75, honderos: 2.5, ratas: 3.0, gauchos: 2.3, carpincho: 2.2, mole: 1.95, hechicera: 2.4, buho: 2.9, abejas: 2.6, torreta: 2.5,
@@ -2117,8 +2397,10 @@ const ESCALA_RETRATO = {
   yarara: 2.9, mula: 2.35, sapo: 3.2, payador: 2.45, yacare: 2.3, luzMala: 3.2, fogon: 2.6, trochita: 2.2, fogonero: 2.8,
   curandera: 2.6, gliptodonte: 1.62, lobizon: 2.25, yerbatal: 2.2, pampero: 1.75, fisura: 2.2,
   tanque: 1.75, helicoptero: 1.85, patrullero: 1.85, milico: 2.6, motochorros: 1.45,
+  caminantes: 2.3, corredor: 2.6, perrosZ: 2.4, cuervosZ: 2.5, escupidor: 2.6, hinchado: 2.3, blindado: 2.5, gigante: 1.75,
+  lapida: 2.4, nigromante: 2.3, enterrados: 2.3, jinete: 2.0, vampiro: 2.7, llorona: 2.5, abominacion: 2.05,
 };
-const PIE_RETRATO = { buho: -18, abejas: 0, torreta: -4, mole: 0, carpincho: 0, condor: -12, globo: 2, tucan: -16, luzMala: -14, cepo: -14, yarara: -6, yacare: -8, helicoptero: -20 };
+const PIE_RETRATO = { buho: -18, abejas: 0, torreta: -4, mole: 0, carpincho: 0, condor: -12, globo: 2, tucan: -16, luzMala: -14, cepo: -14, yarara: -6, yacare: -8, helicoptero: -20, cuervosZ: 6, vampiro: -10, llorona: -4 };
 const DX_RETRATO = { carpincho: -5, yaguarete: -4, granadero: -7, catapulta: -1, nandu: -3, cerbatanera: -5, llama: -4, yacare: -3, gliptodonte: 9, pampero: -7, mula: -3, trochita: 1, payador: -3, fisura: 5, tanque: -6, helicoptero: 3, motochorros: 3 };
 const ICONO_HECHIZO = {};
 export const esHechizo = (id) => !!ICONO_HECHIZO[id];

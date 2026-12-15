@@ -417,11 +417,111 @@ export const CARTAS = {
     rol: ['dps', 'rapido', 'antiaereo', 'apoyo'],
     stats: { hp: 450, dano: 78, cadencia: 1.0, carga: 0.3, alcance: 3.5, vel: 2.0, vision: 6, objetivos: 'ambos', radio: 0.55, masa: 6, despliegue: 1, proyectil: { vel: 10, visual: 'piedra' } },
   },
+
+  // ---------------------------------------------------------------- modo Zombis (v3.0)
+  // zombi: true → solo se juegan en el modo Zombis (no salen en cofres, tienda ni colección)
+  caminantes: {
+    nombre: 'Caminantes', plural: 'caminantes', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true, cantidad: 3,
+    offsets: [[0, -0.55], [-0.6, 0.4], [0.6, 0.4]],
+    desc: 'Tres zombis lentos que no se cansan nunca. Aguantan bastante y arañan a todo lo que camina.',
+    rol: ['grupo', 'defensa', 'tanqueChico'],
+    stats: { hp: 600, dano: 112, cadencia: 1.3, carga: 0.5, alcance: 0.6, vel: 0.8, vision: 5.5, objetivos: 'tierra', radio: 0.42, masa: 5, despliegue: 1 },
+  },
+  corredor: {
+    nombre: 'Zombi corredor', costo: 2, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Un zombi fresquito que todavía corre. Barato y rápido para cortar ataques.',
+    rol: ['dps', 'rapido', 'barata', 'defensa'],
+    stats: { hp: 616, dano: 132, cadencia: 1.0, carga: 0.3, alcance: 0.5, vel: 2.0, vision: 5.5, objetivos: 'tierra', radio: 0.4, masa: 4, despliegue: 1 },
+  },
+  perrosZ: {
+    nombre: 'Perros zombi', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true, cantidad: 3,
+    offsets: [[0, -0.45], [-0.5, 0.35], [0.5, 0.35]],
+    desc: 'Tres perros podridos que muerden rapidísimo. Le arrancan la vida a los grandotes.',
+    rol: ['enjambre', 'dps', 'rapido'],
+    stats: { hp: 275, dano: 110, cadencia: 1.0, carga: 0.3, alcance: 0.5, vel: 2.0, vision: 5.5, objetivos: 'tierra', radio: 0.35, masa: 2.5, despliegue: 1 },
+  },
+  cuervosZ: {
+    nombre: 'Cuervos zombi', costo: 2, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true, cantidad: 4,
+    offsets: [[-0.5, -0.4], [0.5, -0.4], [-0.5, 0.4], [0.5, 0.4]],
+    desc: 'Cuatro cuervos sin plumas que vuelan y picotean. Para cuidar el cielo por poco.',
+    rol: ['enjambre', 'aereo', 'antiaereo', 'barata', 'dps'],
+    stats: { hp: 94, dano: 77, cadencia: 1.0, carga: 0.25, alcance: 0.4, vel: 2.0, vision: 5.5, objetivos: 'ambos', aereo: true, radio: 0.25, masa: 1, despliegue: 1 },
+  },
+  escupidor: {
+    nombre: 'Escupidor', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Escupe ácido desde lejos a lo que camina y a lo que vuela. Lo que toca sigue perdiendo vida un rato.',
+    rol: ['apoyo', 'antiaereo', 'distancia'],
+    stats: { hp: 418, dano: 97, cadencia: 1.3, carga: 0.4, alcance: 5.0, vel: 1.0, vision: 5.5, objetivos: 'ambos', radio: 0.4, masa: 3, despliegue: 1, veneno: { dps: 22, dur: 3 }, proyectil: { vel: 9, visual: 'acido' } },
+  },
+  hinchado: {
+    nombre: 'Hinchado', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Un zombi lleno de gases. Aguanta mucho y, cuando lo revientan, salpica ácido a todos los de alrededor.',
+    rol: ['tanqueChico', 'area', 'defensa'],
+    stats: { hp: 1650, dano: 99, cadencia: 1.5, carga: 0.5, alcance: 0.6, vel: 0.75, vision: 5.5, objetivos: 'tierra', radio: 0.6, masa: 10, despliegue: 1, dmgMuerte: { dano: 396, area: 2.5, visual: 'toxico' } },
+  },
+  blindado: {
+    nombre: 'Zombi obrero', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Murió en la obra con el casco puesto. Duro como una pared y pega con la pala.',
+    rol: ['tanqueChico', 'defensa'],
+    stats: { hp: 1650, dano: 160, cadencia: 1.3, carga: 0.5, alcance: 0.6, vel: 1.0, vision: 5.5, objetivos: 'tierra', radio: 0.45, masa: 6, despliegue: 1 },
+  },
+  gigante: {
+    nombre: 'Gigante podrido', costo: 7, rareza: 'epica', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Un zombi enorme que solo va a los edificios. Cuando cae, se levantan dos caminantes de adentro.',
+    rol: ['tanque', 'ataque'],
+    stats: { hp: 4550, dano: 242, cadencia: 1.6, carga: 0.7, alcance: 0.8, vel: 0.6, vision: 7, objetivos: 'edificios', radio: 0.95, masa: 24, despliegue: 3, muerteCrea: { carta: 'caminantes', cant: 2 } },
+  },
+  lapida: {
+    nombre: 'Cementerio', costo: 5, rareza: 'especial', tipo: 'edificio', arena: 0, zombi: true,
+    desc: 'Una tumba que no para de abrirse: cada 4 segundos sale un caminante mientras dure.',
+    rol: ['edificio', 'presion'],
+    stats: { hp: 1200, dano: 0, cadencia: 1, carga: 0, alcance: 0, objetivos: 'tierra', radio: 0.95, masa: 99, vida: 40, despliegue: 1, genera: { carta: 'caminantes', cada: 4.2, cant: 1 } },
+  },
+  nigromante: {
+    nombre: 'Nigromante', costo: 5, rareza: 'epica', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'El brujo que levanta a los muertos. Tira calaveras de fuego verde que revientan en área, al aire y a la tierra.',
+    rol: ['area', 'antiaereo', 'apoyo', 'distancia'],
+    stats: { hp: 660, dano: 152, cadencia: 1.6, carga: 0.5, alcance: 5.0, vel: 1.0, vision: 5.5, objetivos: 'ambos', area: 1.3, radio: 0.42, masa: 4, despliegue: 1, proyectil: { vel: 8, visual: 'calavera' } },
+  },
+  enterrados: {
+    nombre: 'Desenterrados', plural: 'desenterrados', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true, cantidad: 2, mixta: true, dondeSea: true,
+    offsets: [[-0.5, 0], [0.5, 0]],
+    desc: 'Mixta: dos zombis salen de abajo de la tierra donde quieras, hasta al lado de la torre rival, tirando barro a los de alrededor. A las torres les pegan poco.',
+    rol: ['dps', 'asedio', 'grupo'],
+    stats: { hp: 500, dano: 120, cadencia: 1.1, carga: 0.3, alcance: 0.5, vel: 1.0, vision: 5.5, objetivos: 'tierra', radio: 0.4, masa: 4, despliegue: 1.3, factorTorre: 0.4, alAparecer: { dano: 66, area: 1.2, visual: 'tierra' } },
+  },
+  jinete: {
+    nombre: 'Jinete sin cabeza', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Galopa en un caballo muerto directo a los edificios. Rápido y duro de bajar.',
+    rol: ['ataque', 'rapido'],
+    stats: { hp: 1595, dano: 264, cadencia: 1.5, carga: 0.6, alcance: 0.7, vel: 2.0, vision: 9.5, objetivos: 'edificios', radio: 0.6, masa: 8, despliegue: 1 },
+  },
+  vampiro: {
+    nombre: 'Vampiro', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Vuela con su capa y muerde fuerte a lo que camina y a lo que vuela.',
+    rol: ['dps', 'aereo', 'antiaereo'],
+    stats: { hp: 860, dano: 200, cadencia: 1.3, carga: 0.4, alcance: 0.7, vel: 1.5, vision: 5.5, objetivos: 'ambos', aereo: true, radio: 0.5, masa: 5, despliegue: 1 },
+  },
+  llorona: {
+    nombre: 'La Llorona', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Llega flotando y pega un grito que deja duros del miedo a los de alrededor. Después tira lágrimas heladas.',
+    rol: ['control', 'apoyo', 'antiaereo'],
+    stats: { hp: 900, dano: 90, cadencia: 1.2, carga: 0.4, alcance: 3.5, vel: 1.0, vision: 5.5, objetivos: 'ambos', radio: 0.42, masa: 4, despliegue: 1.4, proyectil: { vel: 9, visual: 'lagrima' }, grito: { area: 3.2, aturde: 2.0 } },
+  },
+  abominacion: {
+    nombre: 'Abominación', costo: 6, rareza: 'epica', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Pedazos de muchos zombis cosidos juntos. Revolea los brazos y aplasta a todos los de alrededor; con poca vida se enfurece.',
+    rol: ['tanque', 'area'],
+    stats: { hp: 3100, dano: 235, cadencia: 1.8, carga: 0.7, alcance: 0.9, vel: 0.75, vision: 5.5, objetivos: 'tierra', area: 1.5, radio: 0.9, masa: 22, despliegue: 2, furia: { umbral: 0.4, factor: 1.4 } },
+  },
 };
 
 // TODAS: también las que crea otra carta (para el motor y la red). IDS: las que se pueden tener y jugar.
 export const TODAS = Object.keys(CARTAS);
-export const IDS = TODAS.filter((id) => !CARTAS[id].oculta);
+export const IDS = TODAS.filter((id) => !CARTAS[id].oculta && !CARTAS[id].zombi);
+// Los zombis del modo Zombis (el mazo zombi se arma con 8 de estas)
+export const ZOMBIS = TODAS.filter((id) => CARTAS[id].zombi);
+export const MAZO_ZOMBI = ['caminantes', 'corredor', 'perrosZ', 'cuervosZ', 'escupidor', 'blindado', 'jinete', 'nigromante'];
 export const MAX_NIVEL = 9;
 
 // Cada nivel suma 10% de vida y daño

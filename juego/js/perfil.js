@@ -1,6 +1,6 @@
 // Progresión del jugador: trofeos, arenas, oro, cartas, niveles y cofres. Se guarda en el celular.
 
-import { CARTAS, IDS, MAX_NIVEL } from './cartas.js';
+import { CARTAS, IDS, MAX_NIVEL, ZOMBIS, MAZO_ZOMBI } from './cartas.js';
 
 const CLAVE = 'fortines-perfil-v1';
 export const MAZO_INICIAL = ['escudero', 'honderos', 'ratas', 'gauchos', 'torreta', 'abejas', 'chispas', 'meteorito'];
@@ -50,6 +50,8 @@ function base() {
     tutorial: true,
     defensa: { solo: 0, duo: 0, ganadas: 0 }, // mejor oleada superada en el modo Defensa y veces que se ganó
     mapa: 'arena', // 'arena' (el de tus trofeos) o 'villa' (mapa exclusivo con lluvia)
+    mazoZombi: [...MAZO_ZOMBI], // las 8 cartas que usás cuando sos zombi
+    rolZombi: 'zombi', // en el modo Zombis: 'zombi' o 'humano'
   };
 }
 
@@ -110,6 +112,9 @@ function reparar(p) {
   p.defensa = { solo: Math.max(0, Math.floor(+d.solo) || 0), duo: Math.max(0, Math.floor(+d.duo) || 0), ganadas: Math.max(0, Math.floor(+d.ganadas) || 0) };
   for (const k of ['trofeos', 'record', 'oro']) p[k] = Math.max(0, Math.floor(+p[k]) || 0);
   if (p.mapa !== 'villa') p.mapa = 'arena';
+  const mz = Array.isArray(p.mazoZombi) ? p.mazoZombi.filter((id, i, l) => ZOMBIS.includes(id) && l.indexOf(id) === i) : [];
+  p.mazoZombi = mz.length === 8 ? mz : [...MAZO_ZOMBI];
+  if (p.rolZombi !== 'humano') p.rolZombi = 'zombi';
   return p;
 }
 
