@@ -14,7 +14,7 @@ import { portadaViva, EscenaCofre, TONO, escenaVS } from './escenas.js';
 import { pintarArena, PALETAS } from './arena.js';
 import { ICONOS, ponerIconos, ico } from './iconos.js';
 import {
-  perfil, guardar, reiniciarPerfil, ARENAS, arenaActual, siguienteArena, nivelesMazo, puedeMejorar, mejorar,
+  perfil, guardar, reiniciarPerfil, ARENAS, arenaActual, siguienteArena, paletaElegida, nivelesMazo, puedeMejorar, mejorar,
   CARTAS_POR_NIVEL, ORO_POR_NIVEL, TIPOS_COFRE, armarRival, registrarResultado, estadoCofre, empezarCofre,
   abrirCofre, abriendoAlguno, segundosRestantes, textoTiempo, elixirPromedio, desbloquearPorArena,
   registrarDefensa, ORO_POR_OLEADA, PREMIO_DEFENSA, cambiarMazo,
@@ -224,9 +224,13 @@ let miniArenaPintada = null;
 function actualizarLobby() {
   actualizarBarra();
   const a = arenaActual();
-  $('arenaNum').textContent = `Arena ${a.id + 1}`;
-  $('arenaNombre').textContent = a.nombre;
-  if (miniArenaPintada !== a.paleta) { pintarMiniArena($('miniArena'), a.paleta); miniArenaPintada = a.paleta; }
+  const villa = perfil.mapa === 'villa';
+  $('arenaNum').textContent = villa ? 'Mapa exclusivo' : `Arena ${a.id + 1}`;
+  $('arenaNombre').textContent = villa ? 'La Villa' : a.nombre;
+  $('mapaArena').classList.toggle('activo', !villa);
+  $('mapaVilla').classList.toggle('activo', villa);
+  const pal = paletaElegida();
+  if (miniArenaPintada !== pal) { pintarMiniArena($('miniArena'), pal); miniArenaPintada = pal; }
   const sig = siguienteArena();
   if (sig) {
     const k = (perfil.trofeos - a.desde) / (sig.desde - a.desde);
@@ -661,6 +665,12 @@ function detalleCarta(id) {
     if (s.furia) filas += filaStat('Furia', `Con menos de ${pct(s.furia.umbral)} de vida: x${s.furia.factor}`);
     if (s.alAparecer) filas += filaStat('Golpe al caer', s.alAparecer.dano, s2 ? s2.alAparecer.dano : undefined);
     if (s.factorTorre !== undefined && s.factorTorre < 1) filas += filaStat('Daño a torres', pct(s.factorTorre));
+    if (s.bajan) {
+      const m = statsCarta(s.bajan.carta, nivel);
+      filas += filaStat('Se bajan', `${s.bajan.cant} ${CARTAS[s.bajan.carta].plural}`);
+      filas += filaStat('Vida de cada milico', m.hp);
+      filas += filaStat('Daño de cada milico', `${m.dano} · ${m.alcance} casillas`);
+    }
     if (s.muerteCrea) filas += filaStat('Al caer', `Salen ${s.muerteCrea.cant} ${CARTAS[s.muerteCrea.carta].plural}`);
     if (s.vida) filas += filaStat('Dura', `${s.vida} s`);
     if (s.dmgMuerte) filas += filaStat('Daño al caer', s.dmgMuerte.dano, s2 ? s2.dmgMuerte.dano : undefined);
@@ -1255,7 +1265,7 @@ function empezarBatalla(cfg = null) {
   mandoSel = null; mandoToque = null; mandoAyuda = 0;
   soloDesde = false;
   caidaDesde = 0; esperandoRed = false; textoLag = '';
-  paletaBatalla = cfg ? cfg.paleta : arenaActual().paleta;
+  paletaBatalla = (cfg && cfg.paleta) || paletaElegida();
   vista = null; rivalIA = null; iaDemo = null;
   statsInv = { jugadas: 0, elixirGastado: 0 };
   R.conVolumen = graficos() !== 'ligera';
@@ -1316,6 +1326,8 @@ function empezarBatalla(cfg = null) {
   else if (modo === 'ia') { introHasta = performance.now() + 2350; cuentaIntro = 0; }
   else aviso('¡A PELEAR!');
   sonido.iniciarMusica();
+  sonido.lluvia(paletaBatalla === 'villa');
+  R.amb.alTrueno = () => sonido.play('trueno');
   const id = ++bucleId;
   requestAnimationFrame((t) => bucle(t, id));
 }
@@ -1931,6 +1943,7 @@ function pausar() {
     pausado = false;
     ultimo = performance.now();
     sonido.iniciarMusica(B.multElixir > 1 ? 150 : 128);
+    sonido.lluvia(paletaBatalla === 'villa');
   };
   caja.querySelector('#btnRendirse').onclick = () => {
     cerrarModal();
@@ -2053,7 +2066,7 @@ function jugarComandante() {
   setTimeout(() => vs.listo(), 1250);
   setTimeout(() => {
     if (pantalla !== 'buscando' || modo !== 'ia') return;
-    empezarBatalla({ modo: 'comandante', solo: true, paleta: arenaActual().paleta });
+    empezarBatalla({ modo: 'comandante', solo: true, paleta: paletaElegida() });
     salirVS();
   }, 3600);
 }
@@ -2287,7 +2300,7 @@ function empezarDefensaSolo() {
   cerrarSala();
   modo = 'ia';
   rival = { nombre: 'Oleadas', trofeos: 0 };
-  empezarBatalla({ modo: 'defensa', solo: true, paleta: arenaActual().paleta });
+  empezarBatalla({ modo: 'defensa', solo: true, paleta: paletaElegida() });
 }
 
 // El amigo se fue en plena Defensa: el anfitrión sigue jugando solo (las oleadas se ajustan a uno)
@@ -2546,7 +2559,7 @@ function mensajeRed(m) {
 
 // el anfitrión arma la batalla y le avisa al amigo
 function empezarAmistosa() {
-  const cfg = { t: 'inicio', modo: tipoSala, semilla: (Math.random() * 1e9) | 0, paleta: arenaActual().paleta, mazos: [perfil.mazo, amigo.mazo] };
+  const cfg = { t: 'inicio', modo: tipoSala, semilla: (Math.random() * 1e9) | 0, paleta: paletaElegida(), mazos: [perfil.mazo, amigo.mazo] };
   sala.enviar({ ...cfg, mazos: [amigo.mazo, perfil.mazo] });
   prepararVS(cfg);
 }
@@ -2847,7 +2860,7 @@ function ajustes() {
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
       <li>Si no te gusta la <b>vibración</b>, el <b>locutor</b> o los <b>números de daño</b>, los apagás acá arriba.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v2.8</div>
+    <div class="ajuste-version">Fortines v2.9</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
@@ -2981,6 +2994,17 @@ async function iniciar() {
   $('btnAmigo').addEventListener('click', menuAmigo);
   $('btnDefensa').addEventListener('click', menuDefensa);
   $('btnComandante').addEventListener('click', menuComandante);
+  for (const [id, m] of [['mapaArena', 'arena'], ['mapaVilla', 'villa']]) {
+    $(id).addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (perfil.mapa === m) return;
+      sonido.play('boton');
+      perfil.mapa = m;
+      guardar();
+      actualizarLobby();
+      if (m === 'villa') toast('🌧️ Mapa exclusivo: la Villa, con barro y lluvia');
+    });
+  }
   $('btnCambiarNombre').addEventListener('click', () => { sonido.play('boton'); pedirNombre(() => { cerrarModal(); repintar(); }, true); });
   $('chipPerfil').addEventListener('click', () => { sonido.play('boton'); irPagina('pagPerfil'); });
   $('chipOro').addEventListener('click', () => { sonido.play('boton'); irPagina('pagTienda'); });
@@ -3013,7 +3037,7 @@ async function iniciar() {
   // para probar: ?batalla abre directo una partida
   if (q.has('batalla')) { mostrar('lobby'); rival = armarRival(); empezarBatalla(); }
   else if (q.has('defensa')) { mostrar('lobby'); empezarDefensaSolo(); }
-  else if (q.has('comandante')) { mostrar('lobby'); rival = armarRival(); empezarBatalla({ modo: 'comandante', solo: true, paleta: arenaActual().paleta }); }
+  else if (q.has('comandante')) { mostrar('lobby'); rival = armarRival(); empezarBatalla({ modo: 'comandante', solo: true, paleta: paletaElegida() }); }
   else if (q.has('lobby')) { mostrar('lobby'); irPagina(q.get('lobby') || 'pagBatalla'); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, get mandoSel() { return mandoSel; }, set mandoSel(v) { mandoSel = v; }, ordenarA, tocarMando, detalleCarta, irPagina, repintar, mostrarCofre };

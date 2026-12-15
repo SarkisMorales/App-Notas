@@ -88,7 +88,7 @@ export class Batalla {
       genera: s.genera || null, tGen: s.genera ? 0.5 : 0, efecto: null,
       factorTorre: s.factorTorre ?? 1, aturde: s.aturde || 0, veneno: s.veneno || null, alAparecer: s.alAparecer || null,
       aura: s.aura || null, cura: s.cura || null, cadena: s.cadena || null, kamikaze: s.kamikaze || null, furia: s.furia || null,
-      muerteCrea: s.muerteCrea || null, grito: s.grito || null, trampa: s.trampa || null, elixir: s.elixir || null, quema: !!s.quemaAlrededor,
+      muerteCrea: s.muerteCrea || null, bajan: s.bajan || null, grito: s.grito || null, trampa: s.trampa || null, elixir: s.elixir || null, quema: !!s.quemaAlrededor,
       tPulso: 0.3, tElix: 0, escudo: 0, escudoMax: 0, venT: 0, venD: 0, clon: false, enFuria: false, quien: team,
       estado: 'mover', obj: null, tAtk: 0, tBusca: 0, lentoT: 0, lentoF: 1, flash: 0,
       anda: this.rng() * 6, dirX: 0, dirY: team === 0 ? -1 : 1, viva: true, nacio: this.t,
@@ -224,6 +224,8 @@ export class Batalla {
       this.pasarEfecto(u, dt);
       // el grito sale cuando ya se bajó de la moto (el final del despliegue)
       if (u.grito && !u.grito.hecho && u.desplegando <= u.despliegueTotal * 0.2) { u.grito = { ...u.grito, hecho: true }; this.gritar(u); }
+      // el patrullero clava los frenos y se bajan los milicos
+      if (u.bajan && !u.bajaron && u.desplegando <= u.despliegueTotal * 0.3) this.bajar(u);
       return;
     }
     if (u.aura || u.cura) this.pulsos(u, dt);
@@ -240,6 +242,22 @@ export class Batalla {
       this.aplicarEfecto(e, 0, g.aturde, 'aturde');
     }
     this.ev('grito', { team: u.team, x: u.x, y: u.y, area: g.area, carta: u.carta });
+  }
+
+  // Se bajan del vehículo (a los costados de atrás) y quedan en el mismo grupo del Comandante
+  bajar(u) {
+    u.bajaron = true;
+    const b = u.bajan, atras = u.team === 0 ? 1 : -1;
+    for (let i = 0; i < b.cant; i++) {
+      const ox = b.cant > 1 ? (i / (b.cant - 1) - 0.5) * 1.5 : 0;
+      const m = this.crearUnidad(u.team, b.carta, u.nivel, clamp(u.x + ox, 0.4, W - 0.4), clamp(u.y + atras * 0.35, 0.4, H - 0.4));
+      m.quien = u.quien;
+      if (u.clon) { m.hp = m.hpMax = 1; m.clon = true; }
+      if (u.jefe) m.hp = m.hpMax = Math.round(m.hp * 1.5);
+      if (!m.aereo && !m.cruzaRio) this.salirDelRio(m);
+      if (u.grupo) this.aGuardia(m, u.grupo);
+    }
+    this.ev('bajan', { team: u.team, x: u.x, y: u.y, carta: u.carta });
   }
 
   // Golpe al caer (sapos, vizcachas que salen de la tierra, el viento del Pampero)
@@ -975,7 +993,7 @@ export class Batalla {
             const c = this.crearUnidad(e.team, e.carta, e.nivel, clamp(e.x + (e.x < h.x ? -0.6 : 0.6), 0.4, W - 0.4), e.y, 0);
             c.desplegando = c.despliegueTotal = 0.35;
             c.hp = c.hpMax = 1; c.clon = true; c.quien = e.quien;
-            c.alAparecer = null; c.muerteCrea = null; c.dmgMuerte = null;
+            c.alAparecer = null; c.muerteCrea = null; c.dmgMuerte = null; c.bajan = null;
             if (!c.aereo && !c.cruzaRio) this.salirDelRio(c);
           }
           this.ev(h.tipo, { x: h.x, y: h.y, area: h.s.area, team: h.team });

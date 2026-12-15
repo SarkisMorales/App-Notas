@@ -1,5 +1,5 @@
 // Vida del mapa que se dibuja en cada cuadro: sombras de nubes que pasan y, según la arena,
-// mariposas y polen (Pampa), polvo y plantas rodadoras (Quebrada) o nieve (Glaciar).
+// mariposas y polen (Pampa), polvo y plantas rodadoras (Quebrada), nieve (Glaciar) o lluvia con relámpagos (la Villa).
 // Todo es puramente visual: no toca la batalla, así que no hace falta sincronizarlo online.
 
 import { W, H, RIO_A, RIO_B } from './config.js';
@@ -47,6 +47,15 @@ export class Ambiente {
       for (let i = 0; i < 14; i++) this.cosas.push({ tipo: 'polen', x: rnd() * W, y: rnd() * H, fase: rnd() * 10, v: 0.2 + rnd() * 0.25 });
     } else if (this.tipo === 'polvo') {
       for (let i = 0; i < 22; i++) this.cosas.push({ tipo: 'mota', x: rnd() * W, y: rnd() * H, fase: rnd() * 10, v: 0.8 + rnd() * 1.2, r: 0.03 + rnd() * 0.04 });
+    } else if (this.tipo === 'lluvia') {
+      for (const n of this.nubes) n.a = 0.24;
+      this.gotas = [];
+      for (let i = 0; i < 150; i++) this.gotas.push({ x: rnd(), y: rnd(), v: 1.15 + rnd() * 0.5, l: 0.5 + rnd() * 0.5 });
+      this.salpicas = [];
+      this.acumSalpica = 0;
+      this.proxRayo = 6 + rnd() * 8;
+      this.flash = 0;
+      this.trueno = -1;
     } else if (this.tipo === 'nieve') {
       for (let i = 0; i < 46; i++) this.cosas.push({ tipo: 'copo', x: rnd(), y: rnd(), fase: rnd() * 10, v: 0.04 + rnd() * 0.05, r: 0.04 + rnd() * 0.07 });
     }
@@ -92,6 +101,25 @@ export class Ambiente {
         if (c.x > W + 1.5) c.muerta = true;
       }
     }
+    if (this.tipo === 'lluvia') {
+      for (const g of this.gotas) {
+        g.y += g.v * dt; g.x += g.v * 0.22 * dt;
+        if (g.y > 1.05) { g.y -= 1.1; g.x = Math.random() * 1.1 - 0.15; }
+      }
+      this.acumSalpica += dt * 34;
+      while (this.acumSalpica >= 1) {
+        this.acumSalpica--;
+        this.salpicas.push({ x: Math.random() * W, y: Math.random() * H, edad: 0, k: 0.6 + Math.random() * 0.6 });
+      }
+      for (const c of this.salpicas) c.edad += dt;
+      this.salpicas = this.salpicas.filter((c) => c.edad < 0.35);
+      // relámpago: dos destellos y, al rato, el trueno
+      this.flash = Math.max(0, this.flash - dt * 3.2);
+      this.proxRayo -= dt;
+      if (this.proxRayo <= 0) { this.proxRayo = 12 + Math.random() * 16; this.flash = 1; this.segundo = 0.18; this.trueno = 0.5 + Math.random() * 0.6; }
+      if (this.segundo > 0) { this.segundo -= dt; if (this.segundo <= 0) this.flash = 0.8; }
+      if (this.trueno > 0) { this.trueno -= dt; if (this.trueno <= 0 && this.alTrueno) this.alTrueno(); }
+    }
     if (this.tipo === 'polvo') {
       this.proxRodadora -= dt;
       if (this.proxRodadora <= 0) {
@@ -113,6 +141,18 @@ export class Ambiente {
       ctx.drawImage(spr, X(n.x) - w / 2, Y(n.y) - h / 2, w, h);
     }
     ctx.globalAlpha = 1;
+    if (this.tipo === 'lluvia') {
+      // salpicaduras de las gotas en el barro y los charcos
+      ctx.strokeStyle = 'rgba(215,228,245,0.55)';
+      ctx.lineWidth = Math.max(1, T * 0.035);
+      ctx.beginPath();
+      for (const c of this.salpicas) {
+        const k = c.edad / 0.35, r = T * (0.06 + k * 0.2) * c.k;
+        ctx.moveTo(X(c.x) + r, Y(c.y));
+        ctx.ellipse(X(c.x), Y(c.y), r, r * 0.4, 0, 0, TAU);
+      }
+      ctx.stroke();
+    }
     for (const c of this.cosas) {
       if (c.tipo !== 'rodadora') continue;
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
@@ -124,6 +164,20 @@ export class Ambiente {
   dibujarAire(ctx, X, Y, T) {
     const t = this.t;
     const { cw, ch } = this.L;
+    if (this.tipo === 'lluvia') {
+      ctx.fillStyle = 'rgba(25,35,55,0.14)';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = 'rgba(210,225,250,0.55)';
+      ctx.lineWidth = Math.max(1, T * 0.045);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (const g of this.gotas) {
+        const x = g.x * cw, y = g.y * ch, l = T * 0.55 * g.l;
+        ctx.moveTo(x, y); ctx.lineTo(x - l * 0.22, y - l);
+      }
+      ctx.stroke();
+      if (this.flash > 0) { ctx.fillStyle = `rgba(235,240,255,${this.flash * 0.38})`; ctx.fillRect(0, 0, cw, ch); }
+    }
     for (const c of this.cosas) {
       if (c.tipo === 'mariposa') {
         const x = X(c.x), y = Y(c.y) - c.z * T + Math.sin(t * 3 + c.fase) * T * 0.08;

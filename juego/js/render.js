@@ -679,7 +679,7 @@ export class Render {
     if (u.clase === 'tropa') v.esp = u.dirY < -0.3;
     const vuelo = VUELO[u.carta] || 0;
     let caida = 0, escala = 1;
-    const enMoto = u.carta === 'fisura' && u.desplegando > 0;
+    const enMoto = (u.carta === 'fisura' || u.carta === 'patrullero') && u.desplegando > 0;
     if (u.desplegando > 0 && !enMoto) {
       const edad = u.despliegueTotal - u.desplegando;
       if (edad < 0.28) { const k = edad / 0.28; caida = (1 - k) * (1 - k) * 2.5; escala = 0.7 + 0.3 * k; }
@@ -719,7 +719,7 @@ export class Render {
       const edad = u.despliegueTotal - u.desplegando;
       if (edad >= 0.28 && edad < 0.52) { const k = Math.sin(((edad - 0.28) / 0.24) * Math.PI) * 0.2; sqx *= 1 + k; sqy *= 1 - k; }
     }
-    const cuerpo = u.clase === 'tropa' && !u.proyectil && u.alcance < 1.5 && u.carta !== 'abejas' && u.carta !== 'globo';
+    const cuerpo = u.clase === 'tropa' && !u.proyectil && u.alcance < 1.5 && u.carta !== 'abejas' && u.carta !== 'globo' && u.carta !== 'patrullero';
     // con volumen: se dibuja en una hoja aparte, se le pone luz y sombra encima y se copia
     const H = this.hoja;
     const pintar = (conTrazo = false, volumen = false) => {
@@ -920,6 +920,22 @@ export class Render {
           ctx.beginPath(); ctx.arc(-T * 0.05, -T * 0.05, T * 0.05, 0, TAU); ctx.fill();
           if (Math.random() < 0.5) this.fx.agregar({ tipo: 'nube', x: p.x, y: p.y, z, vida: 0.3, tam: 0.12, color: 'rgba(220,220,230,' });
           break;
+        case 'metralla': {
+          ctx.rotate(ang);
+          ctx.strokeStyle = 'rgba(255,220,120,0.9)'; ctx.lineWidth = Math.max(1, T * 0.05);
+          ctx.beginPath(); ctx.moveTo(-T * 0.3, 0); ctx.lineTo(T * 0.12, 0); ctx.stroke();
+          ctx.fillStyle = '#fff6c0'; ctx.beginPath(); ctx.arc(T * 0.12, 0, T * 0.045, 0, TAU); ctx.fill();
+          break;
+        }
+        case 'obus': {
+          ctx.rotate(ang);
+          ctx.fillStyle = '#4a5a3a';
+          ctx.beginPath(); ctx.ellipse(0, 0, T * 0.24, T * 0.13, 0, 0, TAU); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#c9a23a'; ctx.fillRect(-T * 0.12, -T * 0.13, T * 0.06, T * 0.26);
+          ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.ellipse(T * 0.04, -T * 0.05, T * 0.1, T * 0.035, 0, 0, TAU); ctx.fill();
+          if (Math.random() < 0.7) this.fx.agregar({ tipo: 'nube', x: p.x, y: p.y, z, vida: 0.45, tam: 0.16, color: 'rgba(200,200,210,' });
+          break;
+        }
         case 'virote':
           ctx.rotate(ang);
           ctx.fillStyle = '#d6b37a';
@@ -1420,6 +1436,11 @@ export class Render {
         fx.estrella(e.x, e.y, 0.5, '#fff6c0', 0.5);
         break;
       }
+      case 'bajan': {
+        fx.texto(e.x, e.y, 2.6, '¡ALTO, POLICÍA!', '#6fb4ff', 1.2, 0.8);
+        fx.polvo(e.x, e.y, 'rgba(210,200,190,', 6, 1.4, 0.3);
+        break;
+      }
       case 'genera': {
         fx.polvo(e.x, e.y + (e.team === 0 ? -1 : 1), 'rgba(200,160,110,', 6, 1.2, 0.3);
         break;
@@ -1449,6 +1470,8 @@ export class Render {
       }
       case 'disparo': {
         if (e.visual === 'bala') fx.humo(e.x, e.y + (e.clase === 'torre' ? -2.6 : -0.3), 3, 0.25);
+        if (e.visual === 'obus') { fx.humo(e.x, e.y - 0.6, 5, 0.35); fx.sacudir(0.15); }
+        if (e.visual === 'metralla') fx.estrella(e.x, e.y - 0.6, 0.6, '#ffe36b', 0.25);
         if (e.visual === 'roca') fx.polvo(e.x, e.y, 'rgba(230,220,200,', 5, 1, 0.3);
         break;
       }
@@ -1484,6 +1507,15 @@ export class Render {
           fx.anillo(e.x, e.y, e.area, 'rgba(255,190,110,', 0.45, 0.16);
           fx.marca(e.x, e.y, e.area * 0.8, 5);
           fx.sacudir(0.6);
+        } else if (e.visual === 'obus') {
+          fx.destello(e.x, e.y - z, e.area * 1.1, 'rgba(255,200,120,', 0.25);
+          fx.fuego(e.x, e.y, 0.3, 12, 0.38, 2.6);
+          fx.humo(e.x, e.y, 6, 0.45, true);
+          fx.anillo(e.x, e.y, e.area, 'rgba(255,190,110,', 0.4, 0.14);
+          fx.marca(e.x, e.y, e.area * 0.7, 4);
+          fx.sacudir(0.4);
+        } else if (e.visual === 'metralla') {
+          fx.chispas(e.x, e.y, z, ['#fff6c0', '#ffd34a'], 2, 1.4, 0.18);
         } else if (e.visual === 'virote') {
           fx.chispas(e.x, e.y, z, ['#fff', '#ffe59a'], 3, 1.6, 0.25);
         } else {

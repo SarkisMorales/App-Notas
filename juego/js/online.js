@@ -17,7 +17,7 @@ export const PASOS_POR_FOTO = 4; // a 60 pasos por segundo: 15 fotos por segundo
 const RETRASO_MIN = 0.1, RETRASO_MAX = 0.4;
 
 const ESTADOS = ['mover', 'ataque', 'quieto'];
-const VISUALES = ['piedra', 'bala', 'virote', 'hielo', 'fuego', 'petardo', 'roca', 'bomba', 'dardo', 'semilla', 'escupida', 'boleadora', 'hoja', 'flecha'];
+const VISUALES = ['piedra', 'bala', 'virote', 'hielo', 'fuego', 'petardo', 'roca', 'bomba', 'dardo', 'semilla', 'escupida', 'boleadora', 'hoja', 'flecha', 'metralla', 'obus'];
 const EFECTOS = ['', 'lento', 'mate', 'helada', 'aturde', 'musica'];
 const LADOS = ['izq', 'der', 'centro'];
 const FASES = ['normal', 'extra', 'fin'];

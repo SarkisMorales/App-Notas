@@ -49,6 +49,7 @@ function base() {
     nuevas: [],
     tutorial: true,
     defensa: { solo: 0, duo: 0, ganadas: 0 }, // mejor oleada superada en el modo Defensa y veces que se ganó
+    mapa: 'arena', // 'arena' (el de tus trofeos) o 'villa' (mapa exclusivo con lluvia)
   };
 }
 
@@ -86,7 +87,8 @@ function reparar(p) {
   const b = base();
   p.stats = { ...b.stats, ...(p.stats || {}) };
   for (const id of Object.keys(p.cartas)) if (!IDS.includes(id)) delete p.cartas[id];
-  for (const id of Object.keys(b.cartas)) if (!p.cartas[id]) p.cartas[id] = { nivel: 1, cant: 0 };
+  const sumadas = [];
+  for (const id of Object.keys(b.cartas)) if (!p.cartas[id]) { p.cartas[id] = { nivel: 1, cant: 0 }; sumadas.push(id); }
   if (!Array.isArray(p.mazos) || p.mazos.length !== 3) {
     const viejo = Array.isArray(p.mazo) ? p.mazo : b.mazo;
     p.mazos = [viejo, [...viejo], [...viejo]];
@@ -101,10 +103,13 @@ function reparar(p) {
   const cofres = Array.isArray(p.cofres) ? p.cofres.slice(0, 4) : [];
   while (cofres.length < 4) cofres.push(null);
   p.cofres = cofres.map((c) => (c && TIPOS_COFRE[c.tipo] ? c : null));
+  // cartas nuevas de una actualización: aparecen marcadas como nuevas (solo en perfiles que ya jugaban)
+  if (p.historial.length || p.trofeos) for (const id of sumadas) if (!(p.nuevas || []).includes(id)) (p.nuevas = p.nuevas || []).push(id);
   p.nuevas = (p.nuevas || []).filter((id) => IDS.includes(id));
   const d = p.defensa && typeof p.defensa === 'object' ? p.defensa : {};
   p.defensa = { solo: Math.max(0, Math.floor(+d.solo) || 0), duo: Math.max(0, Math.floor(+d.duo) || 0), ganadas: Math.max(0, Math.floor(+d.ganadas) || 0) };
   for (const k of ['trofeos', 'record', 'oro']) p[k] = Math.max(0, Math.floor(+p[k]) || 0);
+  if (p.mapa !== 'villa') p.mapa = 'arena';
   return p;
 }
 
@@ -117,6 +122,12 @@ export function reiniciarPerfil() {
   perfil = base();
   guardar();
   return perfil;
+}
+
+// Mapa de las batallas: el de tu arena o la Villa (se elige en el menú de batalla)
+export const VILLA = { id: -1, nombre: 'La Villa', paleta: 'villa' };
+export function paletaElegida() {
+  return perfil.mapa === 'villa' ? 'villa' : arenaActual().paleta;
 }
 
 export function arenaActual(trofeos = perfil.trofeos) {
