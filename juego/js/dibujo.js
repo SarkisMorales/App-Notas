@@ -1518,10 +1518,224 @@ function fisura(a) {
   }
 }
 
+// ---- v2.9: tanque, helicóptero, patrullero con milicos y motochorros
+const OLIVA = '#5d6d3a', OLIVA_L = '#7f9150', OLIVA_O = '#3e4a26';
+
+function tanque(a) {
+  const eq = a.eq;
+  const m = a.mov ? 1 : 0;
+  const bob = m * Math.abs(Math.sin(a.anda * 2.5)) * 0.7;
+  // orugas
+  rr(-29, -14, 58, 14, 7); fill('#2f2f38', 2.2);
+  if (!TINTE) {
+    const des = (a.anda * 6) % 6;
+    C.save(); rr(-28, -13, 56, 12, 6); C.clip();
+    C.beginPath(); for (let x = -32 + des; x < 30; x += 6) { C.moveTo(x, -13); C.lineTo(x - 2, -1); } trazo('#4a4a56', 1.6);
+    C.restore();
+  }
+  for (const x of [-20, -10, 0, 10, 20]) { circ(x, -7, 4.2); fill('#5a5a66', 1.5); if (!TINTE) { circ(x, -7, 1.5); luz('#8f8fa0'); } }
+  C.save(); C.translate(0, -bob);
+  // casco
+  poli([-28, -14, -24, -25, 25, -25, 30, -14]); fill(OLIVA);
+  if (!TINTE) { poli([-24, -24, 24, -24, 26, -21, -25, -21]); luz(OLIVA_L); }
+  rr(-22, -20.5, 44, 3, 1.4); fill(eq.p, 1.3);
+  // torreta
+  const alza = a.alza * 0.12, ret = a.golpe * 5;
+  C.save(); C.translate(6, -30); C.rotate(-0.05 - alza);
+  rr(4 - ret, -2.6, 28, 5.2, 2); fill(OLIVA_O, 1.6);
+  rr(29 - ret, -3.6, 6, 7.2, 1.5); fill('#2f3a1e', 1.5);
+  if (a.golpe > 0.6 && !TINTE) {
+    C.globalAlpha = (a.golpe - 0.6) / 0.4;
+    poli([35 - ret, 0, 42, -7, 41, -2, 49, 0, 41, 2, 42, 7]); luz('#fff27a');
+    circ(37 - ret, 0, 3.5); luz('#ffffff');
+    C.globalAlpha = 1;
+  }
+  C.restore();
+  rr(-15, -36, 26, 12, 5.5); fill(OLIVA);
+  if (!TINTE) { rr(-12, -34.5, 18, 3, 1.5); luz(OLIVA_L); }
+  ell(-4, -36, 6, 2.4); fill(OLIVA_O, 1.4);
+  // antena con banderita del equipo
+  C.beginPath(); C.moveTo(-12, -35); C.lineTo(-14, -52); trazo(OL, 1.6);
+  const fl = Math.sin(a.t * 6 + a.semilla) * 1.5;
+  poli([-14, -52, -24, -50 + fl, -14, -46]); fill(eq.p, 1.2);
+  C.restore();
+  // humo del escape
+  if (!TINTE && m) for (let i = 0; i < 3; i++) {
+    const k = (a.t * 1.4 + i / 3) % 1;
+    C.globalAlpha = (1 - k) * 0.45; circ(-30 - k * 10, -20 - k * 12, 2.5 + k * 4); luz('#9a98a8');
+  }
+  C.globalAlpha = 1;
+}
+
+function helicoptero(a) {
+  const eq = a.eq;
+  C.save();
+  C.rotate(a.mov ? 0.1 : Math.sin(a.t * 1.7 + a.semilla) * 0.03);
+  // cola
+  poli([-8, -21, -36, -23, -36, -19, -8, -15]); fill(eq.o, 1.8);
+  poli([-34, -23, -40, -33, -36, -33, -31, -22]); fill(eq.p, 1.5);
+  // rotor de cola
+  if (!TINTE) {
+    const k = Math.sin(a.t * 50);
+    C.beginPath(); C.moveTo(-36, -21 - 6 * k); C.lineTo(-36, -21 + 6 * k); trazo('#3a3a44', 2);
+    circ(-36, -21, 6.5); luz('rgba(220,220,230,0.18)');
+  }
+  // patines
+  C.beginPath(); C.moveTo(-14, -2); C.lineTo(16, -2); C.quadraticCurveTo(20, -2, 21, -5); trazo(OL, 3.2); trazo('#8f9ab4', 1.6);
+  for (const x of [-8, 8]) { C.beginPath(); C.moveTo(x, -2); C.lineTo(x + 1.5, -9); trazo(OL, 2.4); trazo('#8f9ab4', 1.2); }
+  // cuerpo
+  ell(0, -17, 16, 10); fill(eq.p);
+  if (!TINTE) { ell(-3, -22, 10, 3.2); luz(eq.l); rr(-14, -14, 26, 2.4, 1.2); luz(eq.o); }
+  // vidrio
+  C.beginPath(); C.moveTo(4, -26); C.quadraticCurveTo(16, -24, 16, -15); C.lineTo(5, -15); C.closePath(); fill('#bfe6ff', 1.6);
+  if (!TINTE) { C.beginPath(); C.moveTo(7, -24); C.quadraticCurveTo(12, -23, 13, -19); trazo('#ffffff', 1.4); circ(8, -19, 2.3); luz(PIEL); rr(5.5, -22.5, 5, 1.8, 0.8); luz('#2d3140'); }
+  // ametralladora
+  rr(6, -9.5, 13, 2.6, 1); fill('#2b2b33', 1.2);
+  if (a.golpe > 0.4 && !TINTE) {
+    C.globalAlpha = (a.golpe - 0.4) / 0.6;
+    poli([19, -8.2, 24, -12, 23, -9, 28, -8.2, 23, -7.4, 24, -4.5]); luz('#fff27a');
+    C.globalAlpha = 1;
+  }
+  // mástil y aspas
+  rr(-2, -31, 4, 5, 1); fill('#3a3a44', 1.3);
+  if (!TINTE) { ell(0, -31, 36, 4.5); luz('rgba(230,235,245,0.16)'); }
+  const g = a.t * 34;
+  for (const k of [Math.cos(g), Math.cos(g + Math.PI / 2)]) {
+    rr(-36 * Math.abs(k), -32.2, 72 * Math.abs(k) + 0.5, 2.4, 1.2); fill('#2a2a33', 1);
+  }
+  circ(0, -31, 2.4); fill('#8f9ab4', 1.2);
+  C.restore();
+}
+
+// milico: uniforme azul, chaleco, gorra con visera y la escopeta
+function milico(a) {
+  const eq = a.eq;
+  piernas(a, '#24304f', '#15151c', 4, 10, 6);
+  C.save(); C.translate(0, -rebote(a, 1.2));
+  const ang = -0.1 - a.alza * 0.25 - a.golpe * 0.35 + vaiven(a, 0.12) * (1 - a.alza);
+  const fog = a.golpe > 0.5 ? (a.golpe - 0.5) / 0.5 : 0;
+  const escopeta = () => {
+    C.save(); C.translate(3, -20); C.rotate(ang);
+    rr(-6, -1.6, 10, 3.6, 1.2); fill('#7a4a28', 1.3);
+    rr(2, -2.6, 20, 3, 1); fill('#2b2b33', 1.3);
+    rr(6, 0.2, 9, 2.2, 0.8); fill('#3b3b44', 1.1);
+    circ(4, 1, 2.3); fill(PIEL, 1.1);
+    if (fog > 0 && !TINTE) { C.globalAlpha = fog; poli([22, -1.1, 27, -5, 26, -1.8, 32, -1.1, 26, -0.3, 27, 3]); luz('#fff27a'); circ(23.5, -1.1, 2.2); luz('#fff'); C.globalAlpha = 1; }
+    C.restore();
+  };
+  if (a.espalda) escopeta();
+  rr(-8, -30, 16, 20, 5); fill('#3b5a9a');
+  rr(-8.5, -28, 17, 13, 3); fill('#2b2f3c', 1.6);
+  if (!TINTE) { rr(-7, -25, 14, 2.6, 1); luz(eq.p); rr(-7.5, -27, 3, 11, 1); luz('rgba(255,255,255,0.1)'); }
+  rr(-8.5, -14, 17, 3, 1.2); fill('#15151c', 1.3);
+  if (!TINTE) { rr(-1.5, -14, 3, 3, 0.6); luz(ORO); }
+  circ(0, -36, 6.8); fill(PIEL);
+  if (!a.espalda) {
+    ojo(3.4, -36.8, 1.5, 0.4);
+    if (!TINTE) {
+      // bigote de milico
+      C.beginPath(); C.moveTo(0.6, -32.6); C.quadraticCurveTo(3.4, -34.4, 6.4, -32.4); trazo('#3b2416', 2.2);
+      C.beginPath(); C.moveTo(2, -38.9); C.lineTo(5.4, -39.6); trazo('#3b2416', 1.3);
+    }
+  }
+  // gorra de policía
+  rr(-7.5, -44.5, 15, 6.5, 2.5); fill('#22305a');
+  rr(-7, -40, 14, 2.4, 1); fill(eq.p, 1.2);
+  poli([2, -38.5, 11, -38, 10.5, -36, 2, -36.6]); fill('#111116', 1.3);
+  if (!TINTE) { circ(0.5, -42, 1.5); luz(ORO); }
+  if (!a.espalda) escopeta();
+  C.restore();
+}
+
+function auto(eq, t, a, giro) {
+  for (const x of [-16, 16]) {
+    circ(x, -6, 6.2); fill('#24242c', 2);
+    circ(x, -6, 3); fill('#cfd8e8', 1.2);
+    if (!TINTE) { C.beginPath(); C.moveTo(x + Math.cos(giro) * 2.6, -6 + Math.sin(giro) * 2.6); C.lineTo(x - Math.cos(giro) * 2.6, -6 - Math.sin(giro) * 2.6); trazo('#8f9ab4', 1); }
+  }
+  // carrocería blanca con la franja del equipo
+  C.beginPath(); C.moveTo(-28, -7); C.lineTo(-28, -16); C.quadraticCurveTo(-27, -18, -22, -18.5);
+  C.lineTo(-13, -19); C.lineTo(-8, -28); C.lineTo(9, -28); C.lineTo(15, -19); C.lineTo(25, -18);
+  C.quadraticCurveTo(29, -17, 29, -12); C.lineTo(29, -7); C.closePath(); fill('#f4f6fb');
+  if (!TINTE) {
+    rr(-27, -15, 55, 4, 1.5); luz(eq.p);
+    rr(-27, -11.4, 55, 1.4, 0.6); luz(eq.o);
+    // vidrios
+    poli([-11, -19.5, -7, -26.5, -1, -26.5, -1, -19.5]); luz('#a9dcff');
+    poli([1, -19.5, 1, -26.5, 8, -26.5, 12.5, -19.5]); luz('#a9dcff');
+    C.beginPath(); C.moveTo(-6, -25); C.lineTo(-8.5, -21); trazo('#ffffff', 1.2);
+    rr(26, -16, 3, 3, 1); luz('#fff6b0');
+    rr(-28, -16, 2.4, 3, 1); luz('#ff4a4a');
+    rr(-29, -9, 58, 2.4, 1); luz('#8f9ab4');
+  }
+  // balizas: rojo y azul que se prenden a turnos
+  rr(-6, -31.5, 12, 3.8, 1.5); fill('#2d3140', 1.4);
+  const k = Math.sin(t * 14) > 0;
+  rr(-5.5, -32.5, 5, 3, 1.2); fill(k ? '#ff4a4a' : '#7a2a2a', 1.1);
+  rr(0.5, -32.5, 5, 3, 1.2); fill(k ? '#3a4a8a' : '#4aa8ff', 1.1);
+  if (!TINTE) {
+    C.globalAlpha = 0.35;
+    circ(k ? -3 : 3, -31, 9); luz(k ? '#ff4a4a' : '#4aa8ff');
+    C.globalAlpha = 1;
+  }
+}
+
+function patrullero(a) {
+  if (a.retrato) {
+    C.save(); C.translate(2, -14); C.scale(0.9, 0.9); auto(a.eq, a.t, a, 0); C.restore();
+    for (const [dx, s] of [[-24, 0.66], [25, 0.7]]) { C.save(); C.translate(dx, 4); C.scale(s, s); milico({ ...a, mov: false }); C.restore(); }
+    return;
+  }
+  const k = a.moto;
+  const m = a.mov ? 1 : 0;
+  if (k === undefined || k >= 1) {
+    const bob = m * Math.abs(Math.sin(a.anda * 3)) * 0.6;
+    C.save(); C.translate(0, -bob); auto(a.eq, a.t, a, a.anda * 2.2); C.restore();
+    return;
+  }
+  // llega a toda velocidad y clava los frenos (los milicos se bajan al 70 %)
+  const p = Math.min(1, k / 0.55), e = 1 - (1 - p) * (1 - p);
+  const x = -170 * (1 - e);
+  const fren = k > 0.45 && k < 0.7 ? Math.sin(((k - 0.45) / 0.25) * Math.PI) * 0.08 : 0;
+  if (!TINTE && k < 0.6) for (let i = 0; i < 3; i++) { const f = (a.t * 3 + i / 3) % 1; C.globalAlpha = (1 - f) * 0.5; circ(x - 30 - f * 14, -5 - f * 4, 2 + f * 3); luz('#bfb8c8'); }
+  C.globalAlpha = 1;
+  C.save(); C.translate(x + 22, 0); C.rotate(fren); C.translate(-22, 0); auto(a.eq, a.t, a, (1 - e) * 40); C.restore();
+  // puertas abiertas cuando se bajan
+  if (k > 0.68 && !TINTE) { poli([-6, -19, -14, -26, -14, -12, -6, -8]); luz('#e8ebf3'); C.beginPath(); C.moveTo(-6, -19); C.lineTo(-14, -26); C.lineTo(-14, -12); C.lineTo(-6, -8); trazo(OL, 1.6); }
+}
+
+// dos pibes en una moto: el de adelante maneja y el de atrás revolea piedras
+function motochorros(a) {
+  const eq = a.eq;
+  const m = a.mov ? 1 : 0;
+  const willy = m ? -0.06 - Math.max(0, Math.sin(a.anda * 0.7 + a.semilla)) * 0.12 : 0;
+  const bob = m * Math.abs(Math.sin(a.anda * 3)) * 0.7;
+  C.save(); C.translate(-13, -bob); C.rotate(willy); C.translate(13, 0);
+  moto(eq, m ? a.t : 0, true);
+  // el de atrás: buzo con capucha, brazo para revolear
+  const brazo = -2.2 * a.alza + 2.6 * a.golpe - 0.9 + (a.alza || a.golpe ? 0 : Math.sin(a.t * 2 + a.semilla) * 0.1);
+  C.beginPath(); C.moveTo(-14, -20); C.lineTo(-8, -18); trazo(OL, 6.4); trazo(JOG, 4.4);
+  C.beginPath(); C.moveTo(-8, -18); C.lineTo(-9, -10); trazo(OL, 6); trazo(JOG, 4);
+  rr(-21, -36, 11, 17, 5); fill(eq.o);
+  circ(-15, -40.5, 6.4); fill(PIEL);
+  C.beginPath(); C.arc(-15, -41, 7.4, Math.PI * 0.95, Math.PI * 2.05); C.lineTo(-9.6, -36.5); C.lineTo(-21.6, -36.5); C.closePath(); fill(eq.o, 1.6);
+  if (!TINTE) { ojo(-11.6, -40.8, 1.3, 0.45); C.beginPath(); C.moveTo(-12.6, -37.4); C.lineTo(-10, -37.6); trazo('#3b2416', 1.2); }
+  C.save(); C.translate(-14, -32); C.rotate(brazo);
+  rr(-1.6, -12, 3.6, 12, 1.6); fill(eq.o, 1.4);
+  circ(0.2, -12.5, 2.2); fill(PIEL, 1.1);
+  if (a.golpe < 0.3) { circ(1.4, -14, 2.4); fill('#9b96aa', 1.2); }
+  C.restore();
+  jinete(eq);
+  C.restore();
+  if (!TINTE && m) for (let i = 0; i < 2; i++) { const f = (a.t * 2.6 + i / 2) % 1; C.globalAlpha = (1 - f) * 0.4; circ(-34 - f * 12, -8 - f * 5, 1.8 + f * 3); luz('#bfb8c8'); }
+  C.globalAlpha = 1;
+}
+
 export const SPRITES = { escudero, honderos: hondero, ratas: rata, gauchos: gaucho, carpincho, mole, hechicera, buho, abejas: abeja, torreta,
   pomberitos: pomberito, tatu, condor, yaguarete, granadero, hormiguero, hormiga, catapulta, globo,
   nandu, tucan, murcielagos: murcielago, cerbatanera, llama, vizcachas: vizcacha, cepo, boleador, mangrullo, yarara, mula, sapo,
-  payador, yacare, luzMala, fogon, trochita, fogonero, curandera, gliptodonte, lobizon, yerbatal, pampero, fisura };
+  payador, yacare, luzMala, fogon, trochita, fogonero, curandera, gliptodonte, lobizon, yerbatal, pampero, fisura,
+  tanque, helicoptero, patrullero, milico, motochorros };
 
 // Altura visual (en casillas) para ubicar barras de vida
 export const ALTURA_SPRITE = {
@@ -1530,8 +1744,9 @@ export const ALTURA_SPRITE = {
   nandu: 1.4, tucan: 0.9, murcielagos: 0.65, cerbatanera: 1.2, llama: 1.5, vizcachas: 0.85, cepo: 0.5, boleador: 1.3, mangrullo: 2.0,
   yarara: 0.7, mula: 1.2, sapo: 0.6, payador: 1.4, yacare: 0.6, luzMala: 0.9, fogon: 1.15, trochita: 1.3, fogonero: 1.15,
   curandera: 1.3, gliptodonte: 1.4, lobizon: 1.65, yerbatal: 1.3, pampero: 1.95, fisura: 1.55,
+  tanque: 1.7, helicoptero: 1.1, patrullero: 1.15, milico: 1.45, motochorros: 1.5,
 };
-export const VUELO = { buho: 1.05, abejas: 0.75, condor: 1.2, globo: 1.6, tucan: 1.0, murcielagos: 0.8, luzMala: 1.0 };
+export const VUELO = { buho: 1.05, abejas: 0.75, condor: 1.2, globo: 1.6, tucan: 1.0, murcielagos: 0.8, luzMala: 1.0, helicoptero: 1.45 };
 
 export function dibujarSprite(ctx, carta, a) {
   C = ctx;
@@ -1893,6 +2108,7 @@ const GRUPOS = {
   pomberitos: [[-13, -5, 0.9], [13, -5, 0.9], [0, 2, 1]],
   murcielagos: [[-16, -38, 0.9], [15, -44, 0.95], [-6, -18, 1.1], [17, -12, 1]],
   vizcachas: [[-13, -6, 0.9], [14, -5, 0.9], [0, 2, 1]],
+  motochorros: [[-10, -10, 0.85], [8, 2, 1]],
 };
 const ESCALA_RETRATO = {
   escudero: 2.75, honderos: 2.5, ratas: 3.0, gauchos: 2.3, carpincho: 2.2, mole: 1.95, hechicera: 2.4, buho: 2.9, abejas: 2.6, torreta: 2.5,
@@ -1900,9 +2116,10 @@ const ESCALA_RETRATO = {
   nandu: 2.55, tucan: 2.9, murcielagos: 2.5, cerbatanera: 2.9, llama: 2.4, vizcachas: 2.7, cepo: 3.3, boleador: 2.5, mangrullo: 1.75,
   yarara: 2.9, mula: 2.35, sapo: 3.2, payador: 2.45, yacare: 2.3, luzMala: 3.2, fogon: 2.6, trochita: 2.2, fogonero: 2.8,
   curandera: 2.6, gliptodonte: 1.62, lobizon: 2.25, yerbatal: 2.2, pampero: 1.75, fisura: 2.2,
+  tanque: 1.75, helicoptero: 1.85, patrullero: 1.85, milico: 2.6, motochorros: 1.45,
 };
-const PIE_RETRATO = { buho: -18, abejas: 0, torreta: -4, mole: 0, carpincho: 0, condor: -12, globo: 2, tucan: -16, luzMala: -14, cepo: -14, yarara: -6, yacare: -8 };
-const DX_RETRATO = { carpincho: -5, yaguarete: -4, granadero: -7, catapulta: -1, nandu: -3, cerbatanera: -5, llama: -4, yacare: -3, gliptodonte: 9, pampero: -7, mula: -3, trochita: 1, payador: -3, fisura: 5 };
+const PIE_RETRATO = { buho: -18, abejas: 0, torreta: -4, mole: 0, carpincho: 0, condor: -12, globo: 2, tucan: -16, luzMala: -14, cepo: -14, yarara: -6, yacare: -8, helicoptero: -20 };
+const DX_RETRATO = { carpincho: -5, yaguarete: -4, granadero: -7, catapulta: -1, nandu: -3, cerbatanera: -5, llama: -4, yacare: -3, gliptodonte: 9, pampero: -7, mula: -3, trochita: 1, payador: -3, fisura: 5, tanque: -6, helicoptero: 3, motochorros: 3 };
 const ICONO_HECHIZO = {};
 export const esHechizo = (id) => !!ICONO_HECHIZO[id];
 

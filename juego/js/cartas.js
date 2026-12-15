@@ -385,6 +385,38 @@ export const CARTAS = {
     rol: ['tanque', 'dps', 'distancia'],
     stats: { hp: 2000, dano: 150, cadencia: 0.9, carga: 0.25, alcance: 5.0, vel: 1.0, vision: 6.5, objetivos: 'ambos', radio: 0.5, masa: 10, despliegue: 2.2, proyectil: { vel: 20, visual: 'bala' }, grito: { area: 3.5, aturde: 1.5 } },
   },
+
+  // v2.9 · bajan: al terminar de llegar se bajan otras tropas (el patrullero)
+  tanque: {
+    nombre: 'Tanque', costo: 8, rareza: 'epica', tipo: 'tropa', arena: 0,
+    desc: 'Un tanque de guerra lento y blindado. Dispara obuses que revientan en área a todo lo que camina, y al caer explota.',
+    rol: ['tanque', 'area', 'distancia'],
+    stats: { hp: 3000, dano: 250, cadencia: 2.6, carga: 0.8, alcance: 4.5, vel: 0.6, vision: 6, objetivos: 'tierra', area: 1.3, radio: 0.95, masa: 24, despliegue: 2, proyectil: { vel: 9, visual: 'obus' }, dmgMuerte: { dano: 200, area: 2.0, visual: 'bomba' } },
+  },
+  helicoptero: {
+    nombre: 'Helicóptero', costo: 6, rareza: 'epica', tipo: 'tropa', arena: 0,
+    desc: 'Pasa volando por arriba del río y de todo, y barre con la ametralladora a lo que camina y a lo que vuela.',
+    rol: ['dps', 'aereo', 'antiaereo', 'apoyo'],
+    stats: { hp: 1100, dano: 39, cadencia: 0.3, carga: 0.4, alcance: 4.0, vel: 1.5, vision: 6, objetivos: 'ambos', aereo: true, radio: 0.75, masa: 8, despliegue: 1, alturaVuelo: 1.9, proyectil: { vel: 24, visual: 'metralla' } },
+  },
+  patrullero: {
+    nombre: 'Patrullero', costo: 6, rareza: 'especial', tipo: 'tropa', arena: 0,
+    desc: 'Llega con la sirena prendida, clava los frenos y se bajan dos milicos con escopeta. Después el auto sigue derecho a los edificios.',
+    rol: ['ataque', 'grupo'],
+    stats: { hp: 950, dano: 130, cadencia: 1.4, carga: 0.5, alcance: 0.6, vel: 1.5, vision: 9.5, objetivos: 'edificios', radio: 0.75, masa: 14, despliegue: 1.6, bajan: { carta: 'milico', cant: 2 } },
+  },
+  milico: {
+    nombre: 'Milico', plural: 'milicos', costo: 0, rareza: 'comun', tipo: 'tropa', arena: 0, oculta: true,
+    desc: 'Se baja del patrullero.', rol: [],
+    stats: { hp: 400, dano: 82, cadencia: 1.1, carga: 0.4, alcance: 4.5, vel: 1.0, vision: 5.5, objetivos: 'ambos', radio: 0.42, masa: 5, despliegue: 0.4, proyectil: { vel: 22, visual: 'metralla' } },
+  },
+  motochorros: {
+    nombre: 'Motochorros', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0, cantidad: 2,
+    offsets: [[-0.65, 0], [0.65, 0]],
+    desc: 'Cuatro pibes en dos motos, de a dos por moto. Llegan rapidísimo y el de atrás revolea piedras a lo que camina y a lo que vuela.',
+    rol: ['dps', 'rapido', 'antiaereo', 'apoyo'],
+    stats: { hp: 450, dano: 78, cadencia: 1.0, carga: 0.3, alcance: 3.5, vel: 2.0, vision: 6, objetivos: 'ambos', radio: 0.55, masa: 6, despliegue: 1, proyectil: { vel: 10, visual: 'piedra' } },
+  },
 };
 
 // TODAS: también las que crea otra carta (para el motor y la red). IDS: las que se pueden tener y jugar.
