@@ -348,6 +348,8 @@ class Sonido {
       case 'moneda': this.osc('square', 1318, 1318, 0.06, 0.08); this.osc('square', 1760, 1760, 0.12, 0.08, 0.06); break;
       case 'mejora': [523, 659, 784, 1047, 1319].forEach((f, i) => this.osc('triangle', f, f, 0.3, 0.2, i * 0.07)); break;
       case 'moto': this.motoFuerte(); break;
+      case 'lamento': this.osc('sine', 700, 380, 1.4, 0.12); this.osc('triangle', 705, 385, 1.4, 0.06); this.ruido(1.2, 0.08, 'bandpass', 1800, 700, 2); break;
+      case 'gruñido': if (this.limite(nombre, 0.25)) { this.osc('sawtooth', 90, 60, 0.45, 0.1); this.ruido(0.4, 0.12, 'lowpass', 500, 200, 2); } break;
       case 'sirena':
         // la sirena del patrullero: sube y baja tres veces, y el frenazo
         for (let i = 0; i < 3; i++) { this.osc('square', 680, 1050, 0.3, 0.07, i * 0.5); this.osc('square', 1050, 680, 0.2, 0.07, i * 0.5 + 0.3); }
@@ -415,6 +417,7 @@ class Sonido {
       case 'jugar': {
         if (e.carta === 'fisura') { this.play('moto'); break; }
         if (e.carta === 'patrullero') { this.play('sirena'); break; }
+        if (CARTAS[e.carta]?.zombi) { this.play('gruñido'); if (CARTAS[e.carta].tipo === 'tropa') setTimeout(() => this.play('aterriza'), 260); break; }
         if (e.carta === 'helicoptero') { this.play('helice'); break; }
         if (e.carta === 'tanque') { this.play('tanque'); setTimeout(() => this.play('aterriza'), 300); break; }
         if (e.carta === 'motochorros') { this.play('motos'); break; }
@@ -437,6 +440,8 @@ class Sonido {
       case 'disparo':
         if (e.visual === 'bala') this.play('canon');
         else if (e.visual === 'metralla') this.play('metralla');
+        else if (e.visual === 'acido' || e.visual === 'lagrima') this.play('honda');
+        else if (e.visual === 'calavera') this.play('fuego');
         else if (e.visual === 'obus') this.play('obus');
         else if (e.visual === 'virote') this.play('virote');
         else if (e.visual === 'piedra') this.play('honda');
@@ -451,12 +456,15 @@ class Sonido {
         else if (e.visual === 'petardo') this.play('petardo');
         else if (e.visual === 'roca') this.play('roca');
         else if (e.visual === 'bomba' || e.visual === 'obus') this.play('bomba');
-        else if (e.visual === 'metralla') { if (this.limite('chasquido', 0.08)) this.ruido(0.03, 0.08, 'highpass', 3000, 5000); }
+        else if (e.visual === 'metralla') { if (this.ctx && this.activo && this.limite('chasquido', 0.08)) this.ruido(0.03, 0.08, 'highpass', 3000, 5000); }
         else this.play('impacto');
         break;
       case 'explosion': this.play(e.sub === 'bomba' ? 'bomba' : 'explosion'); break;
       case 'rayo': this.play('trueno'); break;
-      case 'grito': this.play('grito'); this.hablar('¡Muerte a la gorra!'); break;
+      case 'grito':
+        if (e.carta === 'llorona') { this.play('lamento'); this.hablar('¡Aaaay, mis hijos!', { pitch: 1.6, rate: 0.7 }); }
+        else { this.play('grito'); this.hablar('¡Muerte a la gorra!'); }
+        break;
       case 'tormenta': this.play('trueno'); this.play('meteoro'); break;
       case 'helada': this.play('helada'); break;
       case 'mate': this.play('mate'); break;

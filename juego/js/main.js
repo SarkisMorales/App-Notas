@@ -3,7 +3,7 @@
 import { W, H, MEDIO, DUR_NORMAL, FACTOR_TORRE } from './config.js';
 import { Sala, normalizarCodigo, textoError, VERSION_RED } from './red.js';
 import { Vista, foto, fotoBinaria, leerFoto, espejarEvento, nivelesAmistosos, mazoValido, PASOS_POR_FOTO, NIVEL_AMISTOSO } from './online.js';
-import { CARTAS, RAREZAS, IDS, statsCarta, TEXTO_OBJETIVOS, textoVel, MAX_NIVEL } from './cartas.js';
+import { CARTAS, RAREZAS, IDS, ZOMBIS, statsCarta, TEXTO_OBJETIVOS, textoVel, MAX_NIVEL } from './cartas.js';
 import { Batalla } from './motor.js';
 import { IA } from './ia.js';
 import { Render } from './render.js';
@@ -55,6 +55,8 @@ let cartaHUDSig = null;
 let iaDemo = null; // con ?demo la computadora juega por vos (para probar)
 // modo Comandante: elegís tus tropas en el mapa y las mandás adonde quieras (pegan solas a lo que tengan a tiro)
 let comandante = false;
+let zombiTeam = -1; // en el modo Zombis: qué equipo son los zombis (-1: no es el modo Zombis)
+let practicaZombi = false; // modo Zombis contra la compu
 let mandoSel = null; // grupos elegidos: Set de ids de grupo, 'todas' o null
 let mandoToque = null; // dedo apoyado sobre una tropa (para arrastrar una orden)
 let mandoAyuda = 0; // cuántas veces se mostró "tocá una tropa"
@@ -736,9 +738,9 @@ function hace(t) {
 function filaHistorial(h) {
   const def = h.modo === 'defensa' || h.modo === 'defensa-duo';
   const clase = def ? (h.g === 0 ? 'gano' : 'olas') : h.g === 0 ? 'gano' : h.g === 1 ? 'perdio' : 'empate';
-  const ico1 = { ia: '⚔️', amigo: '🤝', defensa: '🛡️', 'defensa-duo': '🛡️', comandante: '🎯' }[h.modo] || '⚔️';
+  const ico1 = { ia: '⚔️', amigo: '🤝', defensa: '🛡️', 'defensa-duo': '🛡️', comandante: '🎯', zombi: '🧟' }[h.modo] || '⚔️';
   const titulo = def ? (h.g === 0 ? '¡Defensa ganada!' : `${h.olas} oleadas`) : h.g === 0 ? 'Victoria' : h.g === 1 ? 'Derrota' : 'Empate';
-  const sub = def ? (h.modo === 'defensa-duo' ? `Defensa con ${esc(h.rival || 'un amigo')}` : 'Defensa solo') : `${h.modo === 'amigo' ? 'Amistosa con' : h.modo === 'comandante' ? 'Comandante contra' : 'contra'} ${esc(h.rival || 'Rival')}`;
+  const sub = def ? (h.modo === 'defensa-duo' ? `Defensa con ${esc(h.rival || 'un amigo')}` : 'Defensa solo') : `${h.modo === 'amigo' ? 'Amistosa con' : h.modo === 'comandante' ? 'Comandante contra' : h.modo === 'zombi' ? 'Zombis contra' : 'contra'} ${esc(h.rival || 'Rival')}`;
   const der = def ? '' : `<div class="h-cor"><b class="azul">${h.cor?.[0] ?? 0}</b>-<b class="rojo">${h.cor?.[1] ?? 0}</b></div>`;
   const tro = h.tro ? `<div class="h-tro ${h.tro < 0 ? 'menos' : ''}">${ico('trofeo')}${h.tro > 0 ? '+' : ''}${h.tro}</div>` : '';
   return `<div class="h-fila ${clase}"><div class="h-ico">${ico1}</div><div class="h-txt"><b>${titulo}</b><small>${sub} · ${hace(h.t)}</small></div>${der}${tro}</div>`;
@@ -1162,7 +1164,7 @@ function campeon(mazo) {
 }
 
 // Arma la pantalla VS. Arranca buscando (radar con cartas que pasan) y listo() la hace chocar.
-function armarVS({ nombre, trofeos, mazoRival, buscar = 'Buscando rival', juntos = false, texto = 'VS' }) {
+function armarVS({ nombre, trofeos, mazoRival, miMazo = perfil.mazo, buscar = 'Buscando rival', juntos = false, texto = 'VS' }) {
   const cap = $('buscando');
   cap.classList.remove('listo', 'sale');
   cap.classList.toggle('juntos', juntos);
@@ -1189,7 +1191,7 @@ function armarVS({ nombre, trofeos, mazoRival, buscar = 'Buscando rival', juntos
   };
   girar();
   vsRuletaT = setInterval(girar, 130);
-  const miCampeon = campeon(perfil.mazo), suCampeon = campeon(mazoRival);
+  const miCampeon = campeon(miMazo), suCampeon = campeon(mazoRival);
   return {
     listo() {
       clearInterval(vsRuletaT);
@@ -1262,6 +1264,8 @@ function empezarBatalla(cfg = null) {
   if (!cfg || cfg.solo) modo = 'ia';
   defensa = !!(cfg && cfg.modo === 'defensa');
   comandante = !!(cfg && cfg.modo === 'comandante');
+  zombiTeam = cfg && cfg.modo === 'zombi' ? (cfg.zombi | 0) : -1;
+  practicaZombi = zombiTeam >= 0 && modo === 'ia';
   mandoSel = null; mandoToque = null; mandoAyuda = 0;
   soloDesde = false;
   caidaDesde = 0; esperandoRed = false; textoLag = '';
@@ -1280,6 +1284,10 @@ function empezarBatalla(cfg = null) {
     B = new Defensa({ mazos: [perfil.mazo], niveles: [nivelesDefensa()], jugadores: 1 });
     rival = { nombre: 'Oleadas', trofeos: 0 };
     iaDemo = new URLSearchParams(location.search).has('demo') ? new IA(B, 0, { habilidad: 0.8, semilla: 5 }) : null;
+  } else if (practicaZombi) {
+    const mazos = [zombiTeam === 0 ? perfil.mazoZombi : perfil.mazo, rival.mazo];
+    B = new Batalla({ mazos, niveles: mazos.map(nivelesAmistosos) });
+    rivalIA = new IA(B, 1, { habilidad: 0.7, semilla: (Math.random() * 1e9) | 0 });
   } else {
     B = new Batalla({ mazos: [perfil.mazo, rival.mazo], niveles: [nivelesMazo(), rival.niveles] });
     if (comandante) B.mando[0] = true;
@@ -1324,7 +1332,7 @@ function empezarBatalla(cfg = null) {
   ultimo = performance.now();
   if (defensa) aviso(`¡A DEFENDER!<small>${online ? 'Cada uno con su elixir · ' : ''}Aguanten ${OLA_FINAL} oleadas y ganan</small>`);
   else if (modo === 'ia') { introHasta = performance.now() + 2350; cuentaIntro = 0; }
-  else aviso('¡A PELEAR!');
+  else aviso(zombiTeam >= 0 ? (zombiTeam === 0 ? '🧟 ¡A COMER CEREBROS!' : '🧟 ¡LLEGAN LOS ZOMBIS!') : '¡A PELEAR!');
   sonido.iniciarMusica();
   sonido.lluvia(paletaBatalla === 'villa');
   R.amb.alTrueno = () => sonido.play('trueno');
@@ -1888,7 +1896,7 @@ function mostrarResultado() {
   $('resultado').classList.toggle('defensa', defensa);
   if (defensa) { mostrarResultadoDefensa(); return; }
   if (modo !== 'ia') { mostrarResultadoAmistoso(); return; }
-  if (comandante) { mostrarResultadoComandante(); return; }
+  if (comandante || practicaZombi) { mostrarResultadoComandante(); return; }
   $('btnRevancha').classList.add('oculto');
   $('resEstado').textContent = '';
   $('btnAceptar').textContent = 'Aceptar';
@@ -2075,12 +2083,12 @@ function mostrarResultadoComandante() {
   $('btnRevancha').classList.remove('oculto');
   $('btnRevancha').disabled = false;
   $('btnRevancha').textContent = 'Otra vez';
-  $('resEstado').textContent = 'Modo Comandante · no suma trofeos';
+  $('resEstado').textContent = practicaZombi ? 'Práctica de Zombis · no suma trofeos' : 'Modo Comandante · no suma trofeos';
   $('btnAceptar').textContent = 'Aceptar';
   const g = B.ganador;
   const oro = g === 0 ? 8 + B.coronas[0] * 3 : 0;
   if (oro) { perfil.oro += oro; guardar(); }
-  anotarPartida({ modo: 'comandante', g, rival: rival.nombre, cor: [B.coronas[0], B.coronas[1]] });
+  anotarPartida({ modo: practicaZombi ? 'zombi' : 'comandante', g, rival: rival.nombre, cor: [B.coronas[0], B.coronas[1]] });
   mostrar('resultado');
   confeti(g === 0);
   const t = $('resTitulo');
@@ -2093,7 +2101,8 @@ function mostrarResultadoComandante() {
   statsResultado(B.stats?.[0], ms + 100);
   const salir = () => { limpiarRes(); $('btnRevancha').onclick = null; };
   $('btnAceptar').onclick = () => { salir(); sonido.play('boton'); mostrar('lobby'); irPagina('pagBatalla'); };
-  $('btnRevancha').onclick = () => { salir(); mostrar('lobby'); irPagina('pagBatalla'); jugarComandante(); };
+  const otra = practicaZombi ? practicarZombis : jugarComandante;
+  $('btnRevancha').onclick = () => { salir(); mostrar('lobby'); irPagina('pagBatalla'); otra(); };
 }
 
 function calcularPreview(slot, cx, cy) {
@@ -2261,6 +2270,94 @@ function menuAmigo() {
   });
 }
 
+// ================================================================ modo Zombis
+
+const fichaCarta = (id) => `<div class="carta r-${CARTAS[id].rareza}"><img class="arte" src="${imgCarta(id)}" alt=""><div class="costo">${ico('elixir')}<b>${CARTAS[id].costo}</b></div></div>`;
+
+function menuZombis() {
+  if (pantalla !== 'lobby') return;
+  sonido.play('boton');
+  const { caja } = modal(`<h2>🧟 Modo Zombis</h2>
+    <p>Uno juega con <b>zombis</b> y el otro con sus <b>cartas de siempre</b>. Elegí qué sos antes de invitar a tu amigo: a él le toca lo otro. Todas las cartas juegan a nivel ${NIVEL_AMISTOSO} y no se juegan trofeos.</p>
+    <div class="zom-roles">
+      <button class="zom-rol humano" data-rol="humano"><span>🧍</span><b>Humano</b><small>Tu mazo de siempre</small></button>
+      <button class="zom-rol zombi" data-rol="zombi"><span>🧟</span><b>Zombi</b><small>Tu mazo zombi</small></button>
+    </div>
+    <p class="zom-titulo">Tu mazo zombi (también lo usás si tu amigo te hace zombi):</p>
+    <div class="zom-mazo" id="zomMazo"></div>
+    <div class="botonera"><button class="btn-gris btn-chico" id="btnArmarZombi">Cambiar mazo zombi</button></div>
+    <div class="botonera"><button class="btn-amarillo" id="btnZomSala">Crear sala e invitar</button></div>
+    <div class="botonera"><button class="btn-azul" id="btnZomCodigo">Tengo un código</button></div>
+    <div class="botonera"><button class="btn-verde btn-chico" id="btnZomPractica">Practicar contra la compu</button></div>`);
+  const pintar = () => {
+    for (const b of caja.querySelectorAll('.zom-rol')) b.classList.toggle('activo', b.dataset.rol === perfil.rolZombi);
+    caja.querySelector('#zomMazo').innerHTML = perfil.mazoZombi.map(fichaCarta).join('');
+  };
+  pintar();
+  for (const b of caja.querySelectorAll('.zom-rol')) b.onclick = () => { sonido.play('boton'); perfil.rolZombi = b.dataset.rol; guardar(); pintar(); };
+  caja.querySelector('#btnArmarZombi').onclick = () => armarMazoZombi();
+  caja.querySelector('#btnZomSala').onclick = () => { sonido.play('boton'); pedirNombre(() => { tipoSala = 'zombi'; crearSala(); }); };
+  caja.querySelector('#btnZomCodigo').onclick = () => { sonido.play('boton'); pedirNombre(() => pedirCodigo()); };
+  caja.querySelector('#btnZomPractica').onclick = () => { cerrarModal(); practicarZombis(); };
+}
+
+// Elegir 8 de los 15 zombis
+function armarMazoZombi() {
+  sonido.play('boton');
+  const sel = new Set(perfil.mazoZombi);
+  const { caja } = modal(`<h2>Mazo zombi</h2>
+    <p>Tocá para elegir <b>8 zombis</b>. <span id="zomCuenta"></span></p>
+    <div class="zom-grilla">${ZOMBIS.map((id) => `<button class="zom-celda" data-id="${id}">${fichaCarta(id)}<small>${CARTAS[id].nombre}</small></button>`).join('')}</div>
+    <div class="zom-info" id="zomInfo">Tocá un zombi para ver qué hace.</div>
+    <div class="botonera"><button class="btn-amarillo" id="btnZomListo">Listo</button></div>`);
+  const pintar = () => {
+    for (const b of caja.querySelectorAll('.zom-celda')) b.classList.toggle('si', sel.has(b.dataset.id));
+    caja.querySelector('#zomCuenta').textContent = `(${sel.size}/8)`;
+    caja.querySelector('#btnZomListo').disabled = sel.size !== 8;
+  };
+  pintar();
+  for (const b of caja.querySelectorAll('.zom-celda')) b.onclick = () => {
+    const id = b.dataset.id, c = CARTAS[id];
+    if (sel.has(id)) sel.delete(id);
+    else if (sel.size < 8) sel.add(id);
+    else { toast('Ya tenés 8: sacá uno primero'); sonido.play('error'); }
+    sonido.play('carta');
+    caja.querySelector('#zomInfo').innerHTML = `<b>${c.nombre}</b> · ${c.costo} de elixir<br>${c.desc}`;
+    pintar();
+  };
+  caja.querySelector('#btnZomListo').onclick = () => {
+    if (sel.size !== 8) return;
+    perfil.mazoZombi = ZOMBIS.filter((id) => sel.has(id));
+    guardar();
+    menuZombis();
+  };
+}
+
+// Mazo zombi de la compu: siempre con algo que le pegue al aire
+function mazoZombiAzar() {
+  const aire = ZOMBIS.filter((id) => CARTAS[id].stats.objetivos === 'ambos');
+  const m = new Set([aire[(Math.random() * aire.length) | 0]]);
+  while (m.size < 8) m.add(ZOMBIS[(Math.random() * ZOMBIS.length) | 0]);
+  return [...m];
+}
+
+function practicarZombis() {
+  if (pantalla !== 'lobby') return;
+  sonido.play('boton');
+  cerrarSala();
+  modo = 'ia';
+  const yoZombi = perfil.rolZombi === 'zombi';
+  const r = armarRival();
+  rival = yoZombi ? { nombre: r.nombre, trofeos: r.trofeos, mazo: r.mazo } : { nombre: 'La Horda', trofeos: 0, mazo: mazoZombiAzar() };
+  const vs = armarVS({ nombre: rival.nombre, trofeos: rival.trofeos, mazoRival: rival.mazo, miMazo: yoZombi ? perfil.mazoZombi : perfil.mazo, buscar: 'Zombis' });
+  setTimeout(() => vs.listo(), 1250);
+  setTimeout(() => {
+    if (pantalla !== 'buscando' || modo !== 'ia') return;
+    empezarBatalla({ modo: 'zombi', solo: true, zombi: yoZombi ? 0 : 1, paleta: paletaElegida() });
+    salirVS();
+  }, 3600);
+}
+
 // ================================================================ modo Defensa
 
 // En la Defensa solo las cartas juegan por lo menos a nivel 3 (como en las amistosas), o más si ya las subiste
@@ -2393,7 +2490,7 @@ function nuevaSala() {
   revancha = { yo: false, otro: false };
   s.alConectar = () => {
     if (sala !== s) return;
-    s.enviar({ t: 'hola', v: VERSION_RED, nombre: perfil.nombre, trofeos: perfil.trofeos, mazo: perfil.mazo });
+    s.enviar({ t: 'hola', v: VERSION_RED, nombre: perfil.nombre, trofeos: perfil.trofeos, mazo: perfil.mazo, mazoZombi: perfil.mazoZombi });
     const espera = document.getElementById('salaEspera');
     if (espera) espera.textContent = '¡Tu amigo entró! Preparando la batalla…';
   };
@@ -2415,7 +2512,7 @@ function cerrarSala(avisar = false) {
 async function crearSala() {
   sonido.play('boton');
   const s = nuevaSala();
-  const { caja } = modal(`<h2 data-sala>${tipoSala === 'defensa' ? 'Sala de defensa' : 'Tu sala'}</h2><p id="salaEstado">Creando la sala…</p>
+  const { caja } = modal(`<h2 data-sala>${tipoSala === 'defensa' ? 'Sala de defensa' : tipoSala === 'zombi' ? (perfil.rolZombi === 'zombi' ? '🧟 Sala zombi' : '🧍 Sala zombi') : 'Tu sala'}</h2><p id="salaEstado">Creando la sala…</p>
     <div class="codigo-sala" id="salaCodigo">· · ·</div>
     <div class="botonera"><button class="btn-verde" id="btnCompartir" disabled>Mandar invitación</button></div>
     <p class="esperando"><span class="ruedita"></span> <span id="salaEspera">Conectando…</span></p>
@@ -2447,6 +2544,8 @@ async function compartirSala(codigo, caja) {
   const url = linkSala(codigo);
   const texto = tipoSala === 'defensa'
     ? `¡Vení a defender el fortín conmigo en Fortines! Entrá con este link (código ${codigo}):`
+    : tipoSala === 'zombi'
+    ? (perfil.rolZombi === 'zombi' ? `🧟 Vas a ser humano y yo te ataco con zombis en Fortines. A ver si aguantás (código ${codigo}):` : `🧟 Te toca ser zombi y yo defiendo en Fortines. Vení si te animás (código ${codigo}):`)
     : `¡Te desafío a un duelo en Fortines! Entrá con este link (código ${codigo}):`;
   if (navigator.share) {
     try { await navigator.share({ title: 'Fortines: Duelo de Torres', text: texto, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -2509,6 +2608,7 @@ function mensajeRed(m) {
         nombre: String(m.nombre || 'Tu amigo').slice(0, 12),
         trofeos: Math.max(0, Math.floor(+m.trofeos) || 0),
         mazo: mazoValido(m.mazo) ? [...m.mazo] : [...MAZO_BASE],
+        mazoZombi: mazoValido(m.mazoZombi) && m.mazoZombi.every((id) => ZOMBIS.includes(id)) ? [...m.mazoZombi] : ZOMBIS.slice(0, 8),
       };
       if (sala.anfitrion) empezarAmistosa();
       break;
@@ -2560,7 +2660,13 @@ function mensajeRed(m) {
 // el anfitrión arma la batalla y le avisa al amigo
 function empezarAmistosa() {
   const cfg = { t: 'inicio', modo: tipoSala, semilla: (Math.random() * 1e9) | 0, paleta: paletaElegida(), mazos: [perfil.mazo, amigo.mazo] };
-  sala.enviar({ ...cfg, mazos: [amigo.mazo, perfil.mazo] });
+  if (tipoSala === 'zombi') {
+    // el que creó la sala eligió quién es zombi: ese juega con su mazo zombi
+    const yoZombi = perfil.rolZombi === 'zombi';
+    cfg.mazos = yoZombi ? [perfil.mazoZombi, amigo.mazo] : [perfil.mazo, amigo.mazoZombi];
+    cfg.zombi = yoZombi ? 0 : 1;
+  }
+  sala.enviar({ ...cfg, mazos: [cfg.mazos[1], cfg.mazos[0]], zombi: cfg.zombi === undefined ? undefined : 1 - cfg.zombi });
   prepararVS(cfg);
 }
 
@@ -2570,8 +2676,9 @@ function prepararVS(cfg) {
   revancha = { yo: false, otro: false };
   modo = sala.anfitrion ? 'anfitrion' : 'invitado';
   rival = { nombre: amigo.nombre, trofeos: amigo.trofeos };
-  const def = cfg.modo === 'defensa';
-  const vs = armarVS({ nombre: amigo.nombre, trofeos: amigo.trofeos, mazoRival: amigo.mazo, buscar: def ? 'Defensa' : 'Amistosa', juntos: def, texto: def ? 'JUNTOS' : 'VS' });
+  const def = cfg.modo === 'defensa', zom = cfg.modo === 'zombi';
+  if (zom && !sala.anfitrion) toast(cfg.zombi === 0 ? '🧟 Te toca ser ZOMBI: jugás con tu mazo zombi' : '🧍 Te toca ser HUMANO: defendete de los zombis');
+  const vs = armarVS({ nombre: amigo.nombre, trofeos: amigo.trofeos, mazoRival: cfg.mazos[1], miMazo: cfg.mazos[0], buscar: def ? 'Defensa' : zom ? 'Zombis' : 'Amistosa', juntos: def, texto: def ? 'JUNTOS' : 'VS' });
   setTimeout(() => vs.listo(), 400);
   const s = sala;
   setTimeout(() => {
@@ -2776,7 +2883,7 @@ function mostrarGlobo(team, i) {
 function mostrarResultadoAmistoso() {
   const g = B.ganador;
   anotarFin({ partida: 1, victoria: g === 0 ? 1 : 0, corona: B.coronas[0], tres: g === 0 && B.coronas[0] === 3 ? 1 : 0, amigo: 1 });
-  anotarPartida({ modo: 'amigo', g, rival: amigo ? amigo.nombre : 'Tu amigo', cor: [B.coronas[0], B.coronas[1]] });
+  anotarPartida({ modo: zombiTeam >= 0 ? 'zombi' : 'amigo', g, rival: amigo ? amigo.nombre : 'Tu amigo', cor: [B.coronas[0], B.coronas[1]] });
   mostrar('resultado');
   confeti(g === 0);
   const t = $('resTitulo');
@@ -2860,7 +2967,7 @@ function ajustes() {
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
       <li>Si no te gusta la <b>vibración</b>, el <b>locutor</b> o los <b>números de daño</b>, los apagás acá arriba.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v2.9</div>
+    <div class="ajuste-version">Fortines v3.0</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
@@ -2994,6 +3101,7 @@ async function iniciar() {
   $('btnAmigo').addEventListener('click', menuAmigo);
   $('btnDefensa').addEventListener('click', menuDefensa);
   $('btnComandante').addEventListener('click', menuComandante);
+  $('btnZombis').addEventListener('click', menuZombis);
   for (const [id, m] of [['mapaArena', 'arena'], ['mapaVilla', 'villa']]) {
     $(id).addEventListener('click', (e) => {
       e.stopPropagation();

@@ -958,7 +958,10 @@ details.aj-reglas .reglas { margin-top: 6px; }
 /* ---------------------------------------------------------------- modo Comandante */
 .btn-modo.comandante { width: min(92%, 360px); flex: none; position: relative; background: linear-gradient(#ffb36b, #e2581f); }
 .btn-modo.comandante > span:nth-child(2) { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
-.btn-modo.comandante em { position: absolute; top: -9px; right: 10px; font-style: normal; font-size: 11px; background: #7dff6a; color: var(--c); border: 2px solid var(--c); border-radius: 8px; padding: 0 6px 1px; animation: latir 1.3s ease-in-out infinite; }
+.fila-modos .btn-modo.comandante { width: auto; flex: 1; }
+.btn-modo.zombis { position: relative; background: linear-gradient(#8fd86a, #3c8a2c); }
+.btn-modo.zombis > span:nth-child(2) { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
+.btn-modo.zombis em, .btn-modo.comandante em { position: absolute; top: -9px; right: 10px; font-style: normal; font-size: 11px; background: #7dff6a; color: var(--c); border: 2px solid var(--c); border-radius: 8px; padding: 0 6px 1px; animation: latir 1.3s ease-in-out infinite; }
 .mando { position: absolute; right: 10px; z-index: 3; display: flex; flex-direction: column-reverse; gap: 8px; }
 .mando-btn { width: 62px; height: 58px; border-radius: 16px; padding: 0; border: 3px solid var(--c); box-shadow: inset 0 -4px 0 rgba(0,0,0,0.25), 0 3px 0 var(--c); background: linear-gradient(#5f4a9a, #34245e); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; touch-action: manipulation; }
 .mando-btn span { font-size: 22px; }
@@ -966,3 +969,23 @@ details.aj-reglas .reglas { margin-top: 6px; }
 .mando-btn.activo { background: linear-gradient(#a8ff8f, #3dbb3a); box-shadow: 0 0 0 3px #eaffd8, 0 3px 0 var(--c); }
 .mando-btn.ataque { background: linear-gradient(#ff8a80, #d52e3a); animation: latir 1.1s ease-in-out infinite; }
 .mando-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--c); }
+
+/* ---- modo Zombis */
+.zom-roles { display: flex; gap: 8px; margin: 8px 0 4px; }
+.zom-rol { flex: 1; font: inherit; color: #fff; text-shadow: var(--contorno-fino); border: 3px solid var(--c); border-radius: 14px; padding: 8px 4px 9px; background: #3a4060; box-shadow: 0 3px 0 var(--c); opacity: 0.6; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.zom-rol span { font-size: 30px; line-height: 1.1; }
+.zom-rol b { font-weight: normal; font-size: 17px; }
+.zom-rol small { font-size: 11px; color: rgba(255,255,255,0.85); }
+.zom-rol.activo { opacity: 1; transform: translateY(-2px); }
+.zom-rol.humano.activo { background: linear-gradient(#73b0ff, #2f6ad6); }
+.zom-rol.zombi.activo { background: linear-gradient(#8fd86a, #3c8a2c); }
+.zom-mazo { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin: 6px 0 2px; }
+.zom-mazo .carta { width: 100%; }
+.zom-titulo { font-size: 13px; margin: 8px 0 0; opacity: 0.9; }
+.zom-grilla { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 6px 0; }
+.zom-celda { position: relative; border-radius: 10px; padding: 0; border: 0; background: none; opacity: 0.45; transition: opacity .15s, transform .15s; }
+.zom-celda.si { opacity: 1; transform: translateY(-2px); }
+.zom-celda.si::after { content: '✓'; position: absolute; top: -5px; right: -4px; width: 18px; height: 18px; border-radius: 50%; background: #7dff6a; color: var(--c); border: 2px solid var(--c); font-size: 12px; line-height: 15px; }
+.zom-celda .carta { width: 100%; }
+.zom-celda small { display: block; font-size: 10px; color: #fff; line-height: 1.05; margin-top: 2px; text-shadow: var(--contorno-fino); }
+.zom-info { min-height: 52px; font-size: 13px; background: rgba(0,0,0,0.25); border-radius: 10px; padding: 6px 8px; text-align: left; }
