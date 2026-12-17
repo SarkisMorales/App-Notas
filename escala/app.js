@@ -377,7 +377,7 @@
       const y = e.touches[0].clientY;
       const d = y - y0;
       if (!arrastrando) {
-        if (d > 6 && panel.scrollTop <= 0) { arrastrando = true; panel.classList.add('arrastrando'); }
+        if (d > 6 && panel.scrollTop <= 0) { arrastrando = true; panel.classList.add('arrastrando'); document.body.classList.add('hoja-arrastre'); }
         else if (d < -6) { y0 = null; return; }
         else return;
       }
@@ -387,7 +387,9 @@
       yAnt = y; tAnt = ahora;
       dy = Math.max(0, d - 6);
       panel.style.setProperty('--arrastre', dy + 'px');
-      fondo.style.backgroundColor = `rgba(2,3,8,${(0.5 * (1 - Math.min(1, dy / (panel.offsetHeight || 1)))).toFixed(3)})`;
+      const prog = Math.min(1, dy / (panel.offsetHeight || 1));
+      fondo.style.backgroundColor = `rgba(2,3,8,${(0.5 * (1 - prog)).toFixed(3)})`;
+      document.body.style.setProperty('--hp', prog.toFixed(3));
     }, { passive: false });
     const soltar = () => {
       if (y0 === null) return;
@@ -395,6 +397,8 @@
       if (!arrastrando) return;
       arrastrando = false;
       panel.classList.remove('arrastrando');
+      document.body.classList.remove('hoja-arrastre');
+      document.body.style.removeProperty('--hp');
       if (dy > Math.min(150, panel.offsetHeight * 0.28) || vel > 0.5) cerrar();
       else { panel.style.setProperty('--arrastre', '0px'); fondo.style.backgroundColor = ''; }
     };
@@ -817,14 +821,17 @@
       obs = new IntersectionObserver((entradas) => {
         for (const e of entradas) {
           const c = e.target;
-          if (e.intersectionRatio >= 0.3) c.classList.add('activa');
+          // Se arma apenas asoma (así nunca llega vacía) y, una vez vista, queda armada.
+          // Si Hoy está oculta, no se toca nada: al volver, todo sigue como lo dejaste.
+          if (vistaActual !== 'hoy' && vistaActual !== null) continue;
+          if (e.intersectionRatio >= 0.12) c.classList.add('activa', 'revelada');
           else if (!e.isIntersecting) c.classList.remove('activa');
           if (e.intersectionRatio >= 0.6) activarTarjeta(c);
         }
-      }, { root: feed, threshold: [0, 0.3, 0.6] });
+      }, { root: feed, threshold: [0, 0.12, 0.6] });
       $$('.card', feed).forEach((c) => obs.observe(c));
     } else {
-      $$('.card', feed).forEach((c) => c.classList.add('activa'));
+      $$('.card', feed).forEach((c) => c.classList.add('activa', 'revelada'));
     }
     activarTarjeta(feed.firstElementChild);
     paralaje();
@@ -986,6 +993,7 @@
     try { b.scrollIntoView({ behavior: menosMov ? 'auto' : 'smooth', block: 'nearest', inline: 'center' }); } catch (err) { /* nada */ }
     if (b.dataset.f === filtro) { feed.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' }); return; }
     filtro = b.dataset.f;
+    vibrar();
     $$('#filtros .chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.f === filtro));
     clearTimeout(tFiltro);
     if (menosMov) { renderFeed(); return; }
@@ -1251,6 +1259,7 @@
     const btnTour = $('#esc-tour');
     let z = VOS, zDibujado = VOS, W = 0, H = 0, dpr = 1, activa = false, pend = false, animId = 0, tour = false, ultimoIdx = -1, ultimoTitulo = '';
     let vel = 0, tMov = 0, zona = { cy: 300, R: 100, arriba: 130, abajo: 500 };
+    let tCv = 0, conDedo = false; // conDedo: el dedo está moviendo la escala (para el «clic» al pasar por un objeto)
 
     // Polvo que se acerca o se aleja con el zoom: da la sensación de viajar
     const polvo = Array.from({ length: 80 }, () => ({ a: Math.random() * Math.PI * 2, r: 0, s: 0.5 + Math.random() * 1.1, v: Math.random() }));
@@ -1516,6 +1525,7 @@
       if (vistaActual === 'escala') acento(COL[o.g]);
       const marcado = dmin < 0.6 ? idx : -1;
       if (marcado !== ultimoIdx) {
+        if (marcado >= 0 && conDedo) vibrar();
         $$('.esc-obj', chips).forEach((b, i) => b.setAttribute('aria-pressed', i === marcado));
         if (marcado >= 0) {
           const b = chips.children[marcado];
@@ -1611,6 +1621,7 @@
     cv.addEventListener('pointerdown', (e) => {
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      conDedo = true;
       parar();
       vel = 0; tMov = performance.now();
       distPrev = ptrs.size === 2 ? distancia() : 0;
@@ -1636,6 +1647,7 @@
     const soltar = (e) => {
       const habia = ptrs.size;
       ptrs.delete(e.pointerId);
+      if (!ptrs.size) conDedo = false;
       distPrev = ptrs.size === 2 ? distancia() : 0;
       if (habia === 1 && ptrs.size === 0 && e.type === 'pointerup' && performance.now() - tMov < 90 && Math.abs(vel) > 0.0003 && !menosMov) inercia();
     };
@@ -1644,12 +1656,15 @@
     cv.addEventListener('wheel', (e) => { e.preventDefault(); parar(); ocultarPista(); fijar(z + e.deltaY * 0.004); }, { passive: false });
 
     rango.addEventListener('input', () => { parar(); ocultarPista(); fijar(Number(rango.value), true); });
+    rango.addEventListener('pointerdown', () => { conDedo = true; });
+    ['pointerup', 'pointercancel', 'change'].forEach((ev) => rango.addEventListener(ev, () => { conDedo = false; }));
     chips.addEventListener('click', (e) => {
       const b = e.target.closest('[data-i]');
-      if (b) { parar(); irA(OBJ[Number(b.dataset.i)].l); }
+      if (b) { parar(); vibrar(); irA(OBJ[Number(b.dataset.i)].l); }
     });
-    $('#esc-vos').addEventListener('click', () => { parar(); irA(VOS); });
+    $('#esc-vos').addEventListener('click', () => { parar(); vibrar(); irA(VOS); });
     btnTour.addEventListener('click', () => {
+      vibrar();
       if (tour) { parar(); return; }
       parar();
       recorrer();
@@ -1657,8 +1672,14 @@
     window.addEventListener('resize', () => { if (activa) medir(); });
 
     return {
-      activar() { activa = true; cv.hidden = false; medir(); ultimoTitulo = ''; fijar(z); arrancar(); },
-      pausar() { activa = false; cv.hidden = true; parar(); }
+      activar() { clearTimeout(tCv); cv.classList.remove('sale'); activa = true; cv.hidden = false; medir(); ultimoTitulo = ''; fijar(z); arrancar(); },
+      pausar() {
+        activa = false; parar();
+        if (menosMov || cv.hidden) { cv.hidden = true; return; }
+        // Se apaga en un instante en vez de cortarse
+        cv.classList.add('sale'); clearTimeout(tCv);
+        tCv = setTimeout(() => { if (!activa) cv.hidden = true; cv.classList.remove('sale'); }, 230);
+      }
     };
   })();
 
@@ -1914,7 +1935,7 @@
           <h3 class="det-t">¿Qué querés que sepa la persona que vas a ser?</h3>
           <textarea id="carta-txt" name="carta" rows="7" placeholder="Hola. Hoy estoy…" aria-label="Tu carta"></textarea>
           <span class="lbl">Se abre en</span>
-          <div class="segmentos" role="radiogroup" aria-label="Se abre en">
+          <div class="segmentos" role="radiogroup" aria-label="Se abre en" style="--sel:${plazo}">
             ${PLAZOS.map(([n], i) => `<button type="button" role="radio" aria-checked="${i === plazo}" data-plazo="${i}">${n}</button>`).join('')}
           </div>
           <p class="comp-ayuda" id="carta-fecha"></p>
@@ -1927,6 +1948,7 @@
     function ponerPlazo(i) {
       plazo = i;
       $$('[data-plazo]', Hoja.cont).forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.plazo) === i)));
+      const seg = $('.segmentos', Hoja.cont); if (seg) seg.style.setProperty('--sel', i);
       const f = $('#carta-fecha');
       if (f) f.textContent = `Se va a abrir el ${conAnio(fechaPlazo(i))}.`;
     }
@@ -1948,7 +1970,7 @@
     }
     Hoja.cont.addEventListener('click', (e) => {
       const p = e.target.closest('[data-plazo]');
-      if (p) { ponerPlazo(Number(p.dataset.plazo)); return; }
+      if (p) { if (Number(p.dataset.plazo) !== plazo) vibrar(); ponerPlazo(Number(p.dataset.plazo)); return; }
       if (e.target.closest('#carta-sellar')) sellar();
     });
     Hoja.cont.addEventListener('input', (e) => {
@@ -2102,6 +2124,7 @@
       aviso('Respuesta guardada');
     });
     $('#otra-preg').addEventListener('click', () => {
+      vibrar();
       estado.pregunta = { fecha: hoyISO(), i: (indiceHoy() + 1) % P.length };
       guardar();
       ta.value = '';
@@ -2461,18 +2484,40 @@
      ===================================================================== */
   const VISTAS = ['hoy', 'escala', 'semanas', 'diario', 'guardados'];
   let vistaActual = null, ajustePendiente = false;
+  // Cada pestaña tiene su luz: tiñe la nebulosa, el indicador y los detalles
+  const LUZ = { semanas: '#b09cff', diario: '#ffb68a', guardados: '#86b6ff' };
   function mostrar(v) {
     if (!VISTAS.includes(v)) v = 'hoy';
     if (v === vistaActual) return;
     const inicial = vistaActual === null;
+    const antes = vistaActual;
     vistaActual = v;
     Hoja.cerrar();
     document.body.dataset.vista = v;
-    VISTAS.forEach((n) => { const s = $('#v-' + n); s.hidden = n !== v; s.classList.remove('entra'); });
+    const i = VISTAS.indexOf(v), iAntes = VISTAS.indexOf(antes);
+    // Hacia dónde vamos: la pantalla nueva entra desde el lado de la pestaña tocada
+    const dir = iAntes < 0 ? 0 : i > iAntes ? 1 : -1;
+    const animar = !inicial && !menosMov;
+    VISTAS.forEach((n) => {
+      const s = $('#v-' + n);
+      clearTimeout(s._tSale);
+      s.classList.remove('entra', 'sale');
+      if (n === v) { s.hidden = false; return; }
+      if (animar && n === antes) {
+        // La que se va no desaparece de golpe: se corre un poco y se apaga
+        s.style.setProperty('--dir', dir); reflow(s); s.classList.add('sale');
+        s._tSale = setTimeout(() => { s.hidden = true; s.classList.remove('sale'); }, 210);
+      } else s.hidden = true;
+    });
     const vista = $('#v-' + v);
-    if (!inicial && !menosMov) { reflow(vista); vista.classList.add('entra'); }
-    const i = VISTAS.indexOf(v);
-    $('.tab-ind').style.setProperty('--i', i);
+    if (animar) { vista.style.setProperty('--dir', dir); reflow(vista); vista.classList.add('entra'); }
+    const ind = $('.tab-ind');
+    ind.style.setProperty('--i', i);
+    if (animar && iAntes >= 0) {
+      // El indicador se estira mientras viaja, más cuanto más lejos va
+      ind.style.setProperty('--estira', (1 + Math.min(0.55, 0.16 * Math.abs(i - iAntes))).toFixed(2));
+      reanimar(ind, 'viaja');
+    }
     $$('.tab').forEach((b) => {
       const on = b.dataset.v === v;
       b.setAttribute('aria-current', on ? 'page' : 'false');
@@ -2485,19 +2530,48 @@
     if (v === 'hoy') {
       if (ajustePendiente) { ajustePendiente = false; ajustarTodas(); paralaje(); }
       acento((tarjetaActiva && tarjetaActiva.dataset.col) || GLOW);
-    } else if (v !== 'escala') acento(GLOW);
+    } else if (v !== 'escala') acento(LUZ[v] || GLOW);
     Cielo.brillo(v === 'hoy' ? 1 : v === 'escala' ? 0.45 : 0.7);
   }
   function irA(v) {
     if (location.hash === '#' + v) mostrar(v);
     else { try { location.hash = v; } catch (e) { mostrar(v); } }
   }
+  // Tocar la pestaña en la que ya estás te lleva al principio (como en iOS)
+  function alPrincipio(v) {
+    const el = v === 'hoy' ? feed : $('#v-' + v);
+    if (el && el.scrollTop > 0) el.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' });
+  }
   $$('.tab').forEach((b) => b.addEventListener('click', () => {
     const v = b.dataset.v;
-    if (v === vistaActual && v === 'hoy' && feed.scrollTop > 0) feed.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' });
+    if (v === vistaActual) alPrincipio(v);
+    else vibrar();
     irA(v);
   }));
   window.addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
+
+  /* ---------- Título compacto: cuando el título grande se va, queda uno chico arriba ---------- */
+  const BarraTit = (() => {
+    const el = $('#barra-tit'), txt = $('#barra-tit-txt');
+    const NOMBRE = { semanas: 'Tu vida en semanas', diario: 'Diario', guardados: 'Guardados' };
+    let raf = 0;
+    function revisar() {
+      raf = 0;
+      const v = vistaActual, vista = NOMBRE[v] && $('#v-' + v);
+      let ver = false;
+      if (vista && !document.body.classList.contains('con-hoja')) {
+        const h = $('.pagina > header', vista);
+        ver = !!h && vista.scrollTop > h.offsetTop + h.offsetHeight - 30;
+      }
+      if (ver) txt.textContent = NOMBRE[v];
+      el.classList.toggle('ver', ver);
+    }
+    const pedir = () => { if (!raf) raf = requestAnimationFrame(revisar); };
+    ['semanas', 'diario', 'guardados'].forEach((n) => $('#v-' + n).addEventListener('scroll', pedir, { passive: true }));
+    el.addEventListener('click', () => { if (vistaActual) alPrincipio(vistaActual); });
+    return { revisar: pedir };
+  })();
+  window.addEventListener('hashchange', BarraTit.revisar);
 
   /* ---------- Si la app queda abierta de un día para otro ---------- */
   let diaActual = hoyISO();
@@ -2514,6 +2588,13 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarDia(); });
   setInterval(revisarDia, 60000);
+
+  // Al escribir, las pestañas se esconden (con el teclado abierto solo estorban) y vuelven al terminar
+  const esCampoTexto = (el) => !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text'));
+  document.addEventListener('focusin', (e) => { if (esCampoTexto(e.target)) document.body.classList.add('escribiendo'); });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => { if (!esCampoTexto(document.activeElement)) document.body.classList.remove('escribiendo'); }, 60);
+  });
 
   // En iPhone, :active solo funciona si hay algún escuchador de toques
   document.addEventListener('touchstart', () => {}, { passive: true });
