@@ -1074,3 +1074,36 @@ details.aj-reglas .reglas { margin-top: 6px; }
 #fps.apaisado .fps-elixir .gota { width: 28px; height: 28px; } #fps.apaisado .fps-elixir .barra { height: 15px; }
 #fps.apaisado .fps-botones { bottom: calc(var(--sa-bot) + 2px); right: env(safe-area-inset-right, 0px); }
 #fps.apaisado .aviso, #fps.apaisado .cuenta { top: 16%; } #fps.apaisado .fps-pista { top: 60px; }
+
+/* ---- jugar de a dos (v3.2) */
+.a-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 6px; }
+.a-dos button { font: inherit; color: #fff; text-shadow: var(--contorno-fino); border: 3px solid var(--c); border-radius: 14px; padding: 7px 6px 9px; background: #3a4060; box-shadow: 0 3px 0 var(--c); opacity: 0.78; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.a-dos span { font-size: 26px; line-height: 1.15; }
+.a-dos b { font-weight: normal; font-size: 16px; }
+.a-dos small { font-size: 11px; color: rgba(255,255,255,0.88); margin-top: 3px; text-align: center; }
+.a-dos button.si { opacity: 1; background: linear-gradient(#ffcf4a, #e08a1a); transform: translateY(-2px); }
+.pasos-sala { list-style: none; counter-reset: p; margin: 8px 0 4px; padding: 0; text-align: left; font-size: 14px; line-height: 1.25; }
+.pasos-sala li { counter-increment: p; position: relative; padding: 4px 4px 4px 32px; }
+.pasos-sala li::before { content: counter(p); position: absolute; left: 2px; top: 3px; width: 21px; height: 21px; border-radius: 50%; background: #2f6ad6; border: 2px solid var(--c); text-align: center; line-height: 21px; font-size: 13px; color: #fff; }
+.fps-emo { pointer-events: auto; width: 40px; height: 40px; margin-left: 8px; border-radius: 12px; background: rgba(15,15,40,0.72); border: 2px solid var(--c); font-size: 19px; line-height: 1; padding: 0; }
+.fps-emo.oculto { display: none; }
+.fps-emos { left: calc(env(safe-area-inset-left, 0px) + 10px); top: calc(var(--sa-top) + 56px); z-index: 4; display: grid; grid-template-columns: repeat(2, auto); gap: 6px; background: rgba(15,15,40,0.9); border: 2px solid var(--c); border-radius: 14px; padding: 8px; }
+.fps-emos.oculto { display: none; }
+.fps-emos button { font: inherit; font-size: 15px; color: #1b1030; background: #fff; border: 2px solid var(--c); border-radius: 10px; padding: 7px 10px; }
+.fps-globo { left: 50%; top: 26%; transform: translate(-50%, 10px) scale(0.8); opacity: 0; background: #fff; color: #1b1030; border: 3px solid var(--c); border-radius: 16px; padding: 6px 16px 8px; font-size: 20px; text-align: center; pointer-events: none; transition: opacity 0.18s, transform 0.18s; z-index: 3; white-space: nowrap; }
+.fps-globo small { display: block; font-size: 12px; color: #d8432f; line-height: 1; margin-bottom: 2px; }
+.fps-globo.ver { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.fps-globo.mio { background: #cfe4ff; top: 30%; }
+.fps-globo.oculto { display: none; }
+.fps-lag { left: 50%; top: calc(var(--sa-top) + 64px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: rgba(15,15,40,0.88); border: 2px solid var(--c); border-radius: 12px; padding: 7px 14px 8px; font-size: 15px; z-index: 4; white-space: nowrap; }
+.fps-lag.oculto { display: none; }
+.fps-ping { font-size: 11px; font-weight: normal; color: #9dffa8; margin-left: 4px; align-self: center; }
+.fps-ping.medio { color: #ffe14a; } .fps-ping.malo { color: #ff8a7a; }
+/* pantallas angostas: el marcador se achica para no tapar el botón de los emotes */
+@media (max-width: 389px) and (orientation: portrait) {
+  .fps-marcador { gap: 6px; padding: 2px 7px 3px; }
+  .fps-marcador span { font-size: 16px; gap: 3px; } .fps-marcador .ico { width: 17px; height: 15px; }
+  .fps-reloj { font-size: 19px; min-width: 41px; }
+  .fps-ping { position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%); margin: 0; white-space: nowrap; text-shadow: var(--contorno-fino); }
+}
+@media (max-width: 345px) and (orientation: portrait) { .fps-marcador { left: 158px; } .fps-emo { width: 34px; height: 34px; margin-left: 5px; font-size: 16px; } }

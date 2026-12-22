@@ -8,8 +8,8 @@ import { PALETAS } from './arena.js';
 import { ico } from './iconos.js';
 import { sonido } from './audio.js';
 import { vibrar } from './sensacion.js';
-import { Mundo3D, alturaDe, vueloDe, ojoDe } from './mundo3d.js';
-import { dibujarArma } from './fpsarmas.js';
+import { Mundo3D, alturaDe, vueloDe, ojoDe, foto3d } from './mundo3d.js';
+import { Yo1p } from './red1p.js';
 
 const PASO = 1 / 60, TAU = Math.PI * 2, NORTE = -Math.PI / 2;
 const lim = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -24,7 +24,8 @@ const HTML = `
   <div class="fps-toques"></div>
   <div class="fps-arriba">
     <button class="fps-pausa" aria-label="Pausa"><i></i><i></i></button>
-    <div class="fps-marcador"><span class="az">${ico('corona')}<b>0</b></span><b class="fps-reloj">3:00</b><span class="ro"><b>0</b>${ico('corona')}</span></div>
+    <button class="fps-emo oculto" aria-label="Mandar un mensaje">💬</button>
+    <div class="fps-marcador"><span class="az">${ico('corona')}<b>0</b></span><b class="fps-reloj">3:00</b><span class="ro"><b>0</b>${ico('corona')}</span><small class="fps-ping"></small></div>
   </div>
   <div class="aviso"></div><div class="cuenta"></div><div class="fps-pista"></div>
   <div class="fps-botones">
@@ -37,19 +38,23 @@ const HTML = `
     <div class="fps-mano"></div>
     <div class="fps-elixir"><div class="gota">${ico('elixir')}<span>5</span></div><div class="barra"><div class="relleno"></div><div class="marcas"></div></div></div>
   </div>
+  <div class="fps-lag oculto"></div><div class="fps-globo oculto"></div><div class="fps-emos oculto"></div>
   <div class="fps-menu oculto"><div class="modal-caja"></div></div>`;
 
 export class PrimeraPersona {
   // op: B (batalla), ia, paleta, liviano, numeros, crearCarta, imgCarta, alTerminar(datos)
+  // red (con un amigo): { rol: 'anfitrion' | 'invitado', vista, nombre, ... } ver redPrimera() en main.js
   constructor(cont, op) {
     this.cont = cont; this.op = op; this.B = op.B;
-    this.B.primera = true;
+    this.red = op.red || null;
+    this.B.primera = [true, !!this.red];
+    this.yo1p = this.red && this.red.rol === 'invitado' ? new Yo1p(this.red.vista, (buf) => this.red.control(buf)) : null;
     cont.innerHTML = HTML;
     const q = (s) => cont.querySelector(s);
     this.dom = {
       hud: q('.fps-hud'), toques: q('.fps-toques'), pausa: q('.fps-pausa'), reloj: q('.fps-reloj'), cor: [q('.az'), q('.ro')], aviso: q('.aviso'), cuenta: q('.cuenta'), pista: q('.fps-pista'),
       cambiar: q('.cambiar'), esquivar: q('.esquivar'), atacar: q('.atacar'), abajo: q('.fps-abajo'), yo: q('.fps-yo'), cara: q('.fps-cara'), nombre: q('.fps-vida small'), vida: q('.fps-vida div'),
-      vidaI: q('.fps-vida i'), vidaB: q('.fps-vida b'), mano: q('.fps-mano'), gota: q('.fps-elixir .gota'), num: q('.fps-elixir span'), relleno: q('.fps-elixir .relleno'), menu: q('.fps-menu'), botones: q('.fps-botones'),
+      vidaI: q('.fps-vida i'), vidaB: q('.fps-vida b'), mano: q('.fps-mano'), gota: q('.fps-elixir .gota'), num: q('.fps-elixir span'), relleno: q('.fps-elixir .relleno'), menu: q('.fps-menu'), emo: q('.fps-emo'), emos: q('.fps-emos'), globo: q('.fps-globo'), lag: q('.fps-lag'), ping: q('.fps-ping'), botones: q('.fps-botones'),
     };
     this.ctx = this.dom.hud.getContext('2d');
     this.mundo = new Mundo3D(cont, op.paleta, { liviano: op.liviano });
@@ -96,26 +101,35 @@ export class PrimeraPersona {
     requestAnimationFrame(this.cuadro);
     const real = (ahora - this.ultimo) / 1000, dt = lim(real, 0, 0.05);
     this.ultimo = ahora;
-    if (this.pausado) { if (this.introHasta) this.introHasta += real * 1000; if (this.sucio) { this.sucio = false; this.mundo.dibujar(this.B, 1, 0, this.oculto()); this.pintarHud(0); } return; }
+    if (this.pausado) { if (this.introHasta) this.introHasta += real * 1000; if (this.sucio) { this.sucio = false; this.mundo.dibujar(this.B, 1, 0, this.oculto(), { manos: this.manos() }); this.pintarHud(0); } return; }
     if (!document.hidden) this.vigilar(real);
     if (this.introHasta) this.intro(ahora);
-    const vel = ahora < this.lentoHasta ? 0.3 : 1;
+    const vel = ahora < this.lentoHasta ? 0.3 : 1, red = this.red;
+    if (red) red.cuadro(ahora);
+    const quieta = red && red.esperando(); // el anfitrión frena todo mientras el amigo vuelve
     this.t += dt;
     this.entrada(dt);
-    if (!this.introHasta) this.acum += dt * vel;
+    if (!this.introHasta && !quieta) this.acum += dt * (this.yo1p ? 1 : vel);
     let n = 0;
+    if (this.yo1p) this.alpha = red.vista.actualizar(ahora);
     while (this.acum >= PASO && n < 5) {
-      if (this.op.ia) this.op.ia.paso(PASO);
       if (this.op.bot) this.op.bot(this, PASO);
-      this.B.paso(PASO);
-      this.eventos();
+      if (this.yo1p) this.yo1p.paso();
+      else {
+        if (this.op.ia) this.op.ia.paso(PASO);
+        if (red) red.antes(PASO);
+        this.B.paso(PASO);
+        this.eventos();
+        if (red) red.despues();
+      }
       this.acum -= PASO; n++;
     }
     if (n === 5) this.acum = 0;
-    this.alpha = Math.min(1, this.acum / PASO);
+    this.alphaYo = Math.min(1, this.acum / PASO);
+    if (this.yo1p) { this.eventos(); this.llegaron(); } else this.alpha = this.alphaYo;
     this.seguirYo(dt);
     this.poner(dt);
-    this.mundo.dibujar(this.B, this.alpha, dt * vel, this.oculto(), { ocultarTorre: this.yo && this.yo.clase === 'torre' ? this.yo : null });
+    this.mundo.dibujar(this.B, this.alpha, dt * vel, this.oculto(), { ocultarTorre: this.yo && this.yo.clase === 'torre' ? this.yo : null, manos: this.manos() });
     this.pintarHud(dt);
     this.domHud();
     if (this.finEn && ahora >= this.finEn) { this.finEn = 0; this.op.alTerminar({ B: this.B, bajas: this.bajas, usadas: this.usadas || {} }); }
@@ -130,7 +144,7 @@ export class PrimeraPersona {
 
   intro(ahora) {
     const resta = this.introHasta - ahora;
-    if (resta <= 0) { this.introHasta = 0; this.dom.cuenta.className = 'cuenta'; this.aviso('¡A PELEAR!', 'pelear'); sonido.play('pelear'); vibrar('fuerte'); this.pista('Tirá una tropa y te metés en ella', 5); return; }
+    if (resta <= 0) { this.introHasta = 0; this.dom.cuenta.className = 'cuenta'; this.aviso(this.red ? `¡A PELEAR!<small>contra ${this.red.nombre}</small>` : '¡A PELEAR!', 'pelear'); sonido.play('pelear'); vibrar('fuerte'); this.pista('Tirá una tropa y te metés en ella', 5); return; }
     const c = Math.ceil(resta / 600);
     if (c <= 3 && c !== this.cuentaN) { this.cuentaN = c; this.contar(c, 'inicio'); sonido.play('cuenta'); vibrar('toque'); }
   }
@@ -157,7 +171,9 @@ export class PrimeraPersona {
     if (!u || !u.viva || u === this.yo) return;
     const antes = this.yo;
     if (antes) this.B.liberar(antes);
+    const v = this.yo1p && { hp: u.hp, hpMax: u.hpMax, dano: u.dano };
     this.B.poseer(u);
+    if (v) { Object.assign(u, v); this.yo1p.tomar(u); this.red.soy(u.clase === 'torre' ? 0 : u.id); } // la vida la manda el anfitrión
     this.yo = u; this.muerte = null;
     const d = Math.hypot(u.x - this.vista.x, u.y - this.vista.y);
     this.tr = { k: 0, dur: dur || lim(0.32 + d * 0.035, 0.4, 0.95), de: { ...this.vista } };
@@ -183,7 +199,8 @@ export class PrimeraPersona {
     this.muerte = { t: 0, dur: 1.5, x: u.x, y: u.y, h: this.vista.h, u };
     this.rojo = 1; vibrar('torre'); this.mundo.sacudir(0.9);
     const s = this.siguiente();
-    this.pista(s && s.clase === 'tropa' ? `Te bajaron. Seguís con ${CARTAS[s.carta].nombre}` : 'Te bajaron. Volvés a la torre', 1.6);
+    const quien = this.red && this.matoRival ? `Te bajó ${this.red.nombre}` : 'Te bajaron'; this.matoRival = false;
+    this.pista(s && s.clase === 'tropa' ? `${quien}. Seguís con ${CARTAS[s.carta].nombre}` : `${quien}. Volvés a la torre`, 1.8);
   }
   siguiente() {
     const m = this.muerte || { x: 9, y: 29, u: {} };
@@ -241,7 +258,7 @@ export class PrimeraPersona {
       const q = this.muerte, k = suave(Math.min(1, q.t / 0.9));
       m = { x: q.x - Math.cos(this.ang) * k * 2.2, y: q.y - Math.sin(this.ang) * k * 2.2, h: q.h + k * 2.4, ang: this.ang, pitch: lerp(this.pitch, -0.75, k), roll: 0.14 * (1 - k) };
     } else if (this.yo) {
-      const u = this.yo, torre = u.clase === 'torre', al = this.alpha ?? 1;
+      const u = this.yo, torre = u.clase === 'torre', al = this.alphaYo ?? 1;
       const x = lerp(u.px, u.x, al), y = lerp(u.py, u.y, al);
       let h = torre ? OJO_TORRE : ojoDe(u.carta);
       if (!torre) {
@@ -323,7 +340,7 @@ export class PrimeraPersona {
       const hay = [...dedos.values()].some((d) => d.rol === 'mover');
       agarrar(Z, e, { rol: izq && !hay ? 'mover' : 'mirar' });
     });
-    this.oir(document, 'mousemove', (e) => { if (document.pointerLockElement === Z && !this.pausado) this.mirar(lim(e.movementX, -120, 120), lim(e.movementY, -120, 120), 0.45); });
+    this.oir(document, 'mousemove', (e) => { if (document.pointerLockElement === Z && !this.menuAbierto) this.mirar(lim(e.movementX, -120, 120), lim(e.movementY, -120, 120), 0.45); });
     this.oir(document, 'mouseup', () => { this.fuegoRaton = false; });
     this.oir(Z, 'touchstart', (e) => e.preventDefault(), { passive: false }); // que en el iPhone no vuelva a la página anterior al arrastrar desde el borde
     this.oir(Z, 'contextmenu', (e) => e.preventDefault());
@@ -344,8 +361,8 @@ export class PrimeraPersona {
     this.oir(window, 'keydown', (e) => {
       if (e.repeat || this.op.escribiendo?.()) return;
       const k = e.key.toLowerCase();
-      if (k === 'escape' || k === 'p') { if (this.pausado) this.seguir(); else this.pausar(); return; }
-      if (this.pausado) return;
+      if (k === 'escape' || k === 'p') { if (this.menuAbierto) this.seguir(); else this.pausar(); return; }
+      if (this.menuAbierto) return;
       this.teclas.add(k);
       if (k === ' ') { e.preventDefault(); this.esquivar(); }
       if (k === 'e' || k === 'tab' || k === 'q') { e.preventDefault(); this.cambiar(); }
@@ -353,7 +370,7 @@ export class PrimeraPersona {
     });
     this.oir(window, 'keyup', (e) => this.teclas.delete(e.key.toLowerCase()));
     this.oir(window, 'blur', () => { this.teclas.clear(); this.soltarFuego(); });
-    this.oir(document, 'visibilitychange', () => { if (document.hidden) this.pausar(); });
+    this.oir(document, 'visibilitychange', () => { if (document.hidden && !this.red) this.pausar(); });
     this.oir(window, 'resize', () => this.medir());
     this.oir(window, 'orientationchange', () => setTimeout(() => this.vivo && this.medir(), 250));
   }
@@ -434,6 +451,13 @@ export class PrimeraPersona {
     if (this.B.jug[0].elixir < c.costo) { sonido.play('error'); this.pista('Te falta elixir'); el.classList.remove('no'); void el.offsetWidth; el.classList.add('no'); return; }
     const p = this.lugar(slot);
     if (!p) { sonido.play('error'); return; }
+    if (this.yo1p) {
+      // la tira el anfitrión: cuando la tropa aparece, me meto en ella
+      if (!this.red.jugar(slot, id, p.x, p.y)) { sonido.play('error'); return; }
+      vibrar('toque'); (this.usadas = this.usadas || {})[id] = (this.usadas[id] || 0) + 1;
+      return;
+    }
+    if (this.red && this.red.esperando()) { sonido.play('error'); return; }
     const antes = this.B.sigId;
     if (this.B.jugar(0, slot, p.x, p.y) !== 'ok') { sonido.play('error'); return; }
     vibrar('toque');
@@ -441,7 +465,19 @@ export class PrimeraPersona {
     this.eventos();
     if (c.tipo !== 'tropa') return;
     const u = this.B.ents.find((e) => e.id >= antes && e.team === 0 && e.clase === 'tropa' && e.carta === id);
-    if (!u) return;
+    if (u) this.nacio(u, id);
+  }
+
+  // invitado: el anfitrión avisó qué tropa salió de mi carta; hay que esperar a verla
+  llegaron() {
+    const e = this.espero;
+    if (!e) return;
+    const u = this.B.ents.find((x) => x.id === e.id);
+    if (u) { this.espero = null; this.nacio(u, u.carta); } else if (this.t - e.t > 3) this.espero = null;
+  }
+
+  // Salió una tropa mía: si estaba en la torre me meto en ella
+  nacio(u, id) {
     if (!this.yo || this.yo.clase === 'torre') { this.tomar(u); if (!this.yaPista) { this.yaPista = true; this.pista(u.alcance < 2 ? `¡Sos ${CARTAS[id].nombre}! Acercate y mantené apretado el botón rojo` : `¡Sos ${CARTAS[id].nombre}! Apuntá y mantené apretado el botón rojo`, 5); } } else {
       this.nueva = u; this.dom.cambiar.classList.remove('late'); void this.dom.cambiar.offsetWidth; this.dom.cambiar.classList.add('late');
       if (!this.yaPista2) { this.yaPista2 = true; this.pista(`${CARTAS[id].nombre} pelea solo. Tocá Cambiar para manejarlo`, 3.5); }
@@ -452,12 +488,13 @@ export class PrimeraPersona {
 
   eventos() {
     const B = this.B, yo = this.yo;
+    if (this.red && B.eventos.length) this.red.eventos(B.eventos);
     for (const e of B.eventos) {
       this.mundo.evento(e, B, yo);
       sonido.evento(e);
       switch (e.tipo) {
-        case 'golpe': if (yo && e.team === 1 && Math.abs(e.x - yo.x) + Math.abs(e.y - yo.y) < 0.05) this.agresor = { x: e.ox, y: e.oy }; break;
-        case 'acierto': this.acierto(e); break;
+        case 'golpe': if (yo && e.team === 1 && (e.a === yo.id || Math.abs(e.x - yo.x) + Math.abs(e.y - yo.y) < 0.05)) this.agresor = { x: e.ox, y: e.oy }; break;
+        case 'acierto': if (e.team === 0) this.acierto(e); else if (e.mata && yo && e.id === yo.id) this.matoRival = true; break;
         case 'esquiva': this.arma.baja = 0.35; break;
         case 'torreCae': vibrar('torre'); break;
         case 'corona':
@@ -494,6 +531,7 @@ export class PrimeraPersona {
 
   fin(e) {
     this.preview = null; this.soltarFuego(); this.jx = this.jy = 0;
+    if (this.menuAbierto) this.seguir();
     this.lentoHasta = performance.now() + 1500;
     sonido.pararMusica();
     const g = e.ganador;
@@ -506,15 +544,17 @@ export class PrimeraPersona {
   // ---------------------------------------------------------------- pausa
 
   pausar() {
-    if (this.pausado || !this.vivo || this.B.fase === 'fin') return;
-    this.pausado = true;
+    if (this.pausado || this.menuAbierto || !this.vivo || this.B.fase === 'fin') return;
+    this.menuAbierto = true;
+    this.pausado = !this.red; // con un amigo la batalla no se puede frenar
     this.dedos.clear(); this.jx = this.jy = 0; this.soltarFuego(); this.preview = null; this.teclas.clear();
     this.dom.atacar.classList.remove('apretado');
     if (document.pointerLockElement) document.exitPointerLock();
-    sonido.pararMusica(); sonido.play('boton');
+    if (!this.red) sonido.pararMusica();
+    sonido.play('boton');
     const m = this.dom.menu, caja = m.firstElementChild;
     const sw = (id, txt, on) => `<div class="ajuste"><span>${txt}</span><button class="interruptor ${on ? 'si' : ''}" data-sw="${id}"></button></div>`;
-    caja.innerHTML = `<h2>Pausa</h2>
+    caja.innerHTML = `<h2>${this.red ? 'Ajustes' : 'Pausa'}</h2>${this.red ? '<p>La batalla sigue mientras tanto.</p>' : ''}
       <div class="aj-grupo"><div class="ajuste"><span>👁️ Velocidad para girar</span></div><input type="range" class="deslizador" min="40" max="220" value="${Math.round(this.sens * 100)}" aria-label="Velocidad para girar">
       ${sw('auto', '⚔️ Atacar solo al apuntar', this.auto)}${sw('inv', '↕️ Invertir arriba y abajo', this.inv)}</div>
       <div class="botonera"><button class="btn-rojo" data-a="salir">Rendirse</button><button class="btn-verde" data-a="seguir">Seguir</button></div>`;
@@ -526,10 +566,10 @@ export class PrimeraPersona {
       const s = e.target.closest('[data-sw]'), a = e.target.closest('[data-a]');
       if (s) { const k = s.dataset.sw; this[k] = !this[k]; localStorage.setItem('fortines-fps-' + k, this[k] ? 'si' : 'no'); s.classList.toggle('si', this[k]); sonido.play('boton'); }
       if (a && a.dataset.a === 'seguir') this.seguir();
-      if (a && a.dataset.a === 'salir') { this.seguir(); this.B.terminar(1, 'rendicion'); this.eventos(); }
+      if (a && a.dataset.a === 'salir') { this.seguir(); if (this.red) this.red.rendirse(); else { this.B.terminar(1, 'rendicion'); this.eventos(); } }
     };
   }
-  seguir() { if (!this.pausado) return; sonido.play('boton'); this.dom.menu.classList.add('oculto'); this.pausado = false; this.ultimo = performance.now(); sonido.iniciarMusica(this.B.multElixir > 1 ? 150 : 128); sonido.lluvia(this.op.paleta === 'villa'); }
+  seguir() { if (!this.menuAbierto) return; sonido.play('boton'); this.dom.menu.classList.add('oculto'); this.menuAbierto = this.pausado = false; if (this.red) return; this.ultimo = performance.now(); sonido.iniciarMusica(this.B.multElixir > 1 ? 150 : 128); sonido.lluvia(this.op.paleta === 'villa'); }
 
   // ---------------------------------------------------------------- pantalla
 
@@ -551,7 +591,7 @@ export class PrimeraPersona {
   pintarYo() {
     const u = this.yo, D = this.dom;
     D.cara.innerHTML = '';
-    if (u.clase === 'torre') { D.cara.textContent = '🏰'; D.nombre.textContent = 'Torre del rey'; } else { const i = document.createElement('img'); i.src = this.op.imgCarta(u.carta); D.cara.appendChild(i); D.nombre.textContent = CARTAS[u.carta].nombre; }
+    if (u.clase === 'torre') { D.cara.textContent = '🏰'; D.nombre.textContent = 'Torre del rey'; } else { const i = document.createElement('img'); i.src = foto3d(u.carta) || this.op.imgCarta(u.carta); D.cara.appendChild(i); D.nombre.textContent = CARTAS[u.carta].nombre; }
     D.cara.classList.remove('entra'); void D.cara.offsetWidth; D.cara.classList.add('entra');
     this.cont.classList.toggle('en-torre', u.clase === 'torre');
     const lejos = u.clase === 'torre' || u.alcance >= 2;
@@ -568,10 +608,10 @@ export class PrimeraPersona {
     }
     if (j.mano.join() !== this.manoVista.join()) {
       if (D.mano.children.length !== 4) D.mano.innerHTML = '<div data-slot="0"></div><div data-slot="1"></div><div data-slot="2"></div><div data-slot="3"></div>';
-      for (let i = 0; i < 4; i++) if (j.mano[i] !== this.manoVista[i]) { const h = D.mano.children[i]; h.innerHTML = ''; h.appendChild(this.op.crearCarta(j.mano[i], { clase: this.manoVista.length ? 'entra' : '' })); }
+      for (let i = 0; i < 4; i++) if (j.mano[i] !== this.manoVista[i]) { const h = D.mano.children[i]; h.innerHTML = ''; const el = this.op.crearCarta(j.mano[i], { clase: this.manoVista.length ? 'entra' : '' }), f = foto3d(j.mano[i]); if (f) el.querySelector('.arte').src = f; h.appendChild(el); }
       this.manoVista = [...j.mano];
     }
-    for (let i = 0; i < 4; i++) D.mano.children[i].firstElementChild.classList.toggle('cara', CARTAS[j.mano[i]].costo > j.elixir);
+    for (let i = 0; i < 4; i++) D.mano.children[i].firstElementChild.classList.toggle('cara', CARTAS[j.mano[i]].costo > j.elixir || !!(this.yo1p && this.red.vista.slotsPendientes.has(i)));
     const ent = Math.floor(j.elixir);
     D.relleno.style.width = j.elixir * 10 + '%';
     if (ent !== this.ent) { this.ent = ent; D.num.textContent = ent; }
@@ -587,9 +627,34 @@ export class PrimeraPersona {
       D.atacar.style.setProperty('--k', (1 - this.arma.listo).toFixed(3));
       D.atacar.classList.toggle('en-mira', !!this.blanco);
     }
+    if (this.red && this.t > (this.pingT || 0)) {
+      this.pingT = this.t + 0.5;
+      const p = this.red.ping, mudo = this.red.silencio > 2.5;
+      D.ping.textContent = mudo ? '…' : p ? `${p} ms` : ''; D.ping.className = `fps-ping ${mudo || p > 280 ? 'malo' : p > 140 ? 'medio' : ''}`;
+    }
     const n = this.elegibles().length;
     if (n !== this.nEleg) { this.nEleg = n; D.cambiar.classList.toggle('apagado', n < 2); }
   }
+
+  // ---------------------------------------------------------------- con un amigo
+
+  // Mensajitos rápidos y cartel de conexión
+  armarRed(emotes) {
+    const D = this.dom;
+    D.emo.classList.remove('oculto');
+    D.emos.innerHTML = emotes.map((t, i) => `<button data-i="${i}">${t}</button>`).join('');
+    this.oir(D.emo, 'click', () => { sonido.play('boton'); D.emos.classList.toggle('oculto'); });
+    this.oir(D.emos, 'click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; D.emos.classList.add('oculto'); if (this.red.emote(+b.dataset.i)) this.globo(emotes[+b.dataset.i], true); });
+  }
+  globo(txt, mio = false) {
+    const g = this.dom.globo;
+    g.innerHTML = mio ? '' : `<small>${this.red.nombre}</small>`; g.append(txt);
+    g.className = 'fps-globo'; void g.offsetWidth; g.className = `fps-globo ver ${mio ? 'mio' : ''}`;
+    if (!mio) sonido.play('carta');
+    clearTimeout(this.tGlobo); this.tGlobo = setTimeout(() => g.classList.remove('ver'), 2600);
+  }
+  cartelRed(html) { const l = this.dom.lag; l.classList.toggle('oculto', !html); l.innerHTML = html; }
+  esRival(e) { return !!this.red && e.team === 1 && (!!e.heroe || !!e.ctrl); }
 
   minimapa() {
     const k = 8, c = document.createElement('canvas'); c.width = W * k; c.height = H * k;
@@ -600,6 +665,13 @@ export class PrimeraPersona {
     x.fillStyle = P.agua[0]; x.fillRect(0, RIO_A * k, c.width, 2 * k);
     x.fillStyle = P.madera; for (const b of PUENTES) x.fillRect((b.x - b.w / 2) * k, (RIO_A - 0.3) * k, b.w * k, 2.6 * k);
     this.mapa = c;
+  }
+
+  // tus manos: las dibuja el mundo 3D por delante de todo
+  manos() {
+    const u = this.yo;
+    if (!u || this.muerte || (this.tr && this.tr.k <= 0.7)) return null;
+    return { id: u.clase === 'torre' ? 'torre' : u.carta, a: this.arma, base: this.base, esc: this.apaisado ? this.h / 470 : this.w / 390 };
   }
 
   pintarHud(dt) {
@@ -624,9 +696,6 @@ export class PrimeraPersona {
     if (r > 0.02) { const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.32, w / 2, h / 2, Math.max(w, h) * 0.62); g.addColorStop(0, 'rgba(220,20,30,0)'); g.addColorStop(1, `rgba(200,10,25,${r})`); c.fillStyle = g; c.fillRect(0, 0, w, h); }
     if (u && u.lentoT > 0 && (u.lentoF < 1)) { const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.6); g.addColorStop(0, 'rgba(150,230,255,0)'); g.addColorStop(1, `rgba(170,235,255,${u.lentoF === 0 ? 0.6 : 0.35})`); c.fillStyle = g; c.fillRect(0, 0, w, h); if (u.lentoF === 0) texto(u.efecto === 'helada' ? '¡Congelado!' : '¡Aturdido!', w / 2, h * 0.36, 26, '#dff6ff'); }
     if (u && u.venT > 0) { c.fillStyle = 'rgba(110,220,50,0.1)'; c.fillRect(0, 0, w, h); }
-    // tus manos
-    const esc = this.apaisado ? h / 470 : w / 390;
-    if (u && !this.muerte && (!this.tr || this.tr.k > 0.7)) dibujarArma(c, u.clase === 'torre' ? 'torre' : u.carta, this.arma, w, this.base, esc);
     if (u && (!this.tr || this.tr.k > 0.7)) this.mira(c, w / 2, cy);
     // de dónde viene el golpe
     for (let i = this.golpes.length - 1; i >= 0; i--) {
@@ -677,27 +746,28 @@ export class PrimeraPersona {
     for (const e of this.B.ents) {
       if (!e.viva || e === this.yo) continue;
       const D = Math.hypot(e.x - v.x, e.y - v.y), torre = e.clase === 'torre';
-      if (!torre && D > 17) continue;
+      const riv = this.esRival(e);
+      if (!torre && D > (riv ? 45 : 17)) continue;
       const z = torre ? (e.tipoTorre === 'rey' ? 6.9 : 4.9) : (e.aereo ? vueloDe(e.carta) : 0) + alturaDe(e.carta) + 0.22;
       const p = M.proyectar(e.x, e.y, z);
       if (!p || p.x < -80 || p.x > this.w + 80) continue;
-      l.push([p.d, e, p]);
+      l.push([p.d, e, p, riv]);
     }
     l.sort((a, b) => b[0] - a[0]);
-    for (const [d, e, p] of l) {
+    for (const [d, e, p, riv] of l) {
       const torre = e.clase === 'torre', k = lim(e.hp / e.hpMax, 0, 1), mio = e.team === 0;
-      const an = torre ? lim(560 / d, 34, 92) : lim(230 / d, 17, 64), al = torre ? lim(80 / d, 5, 11) : lim(36 / d, 4, 8);
+      const an = torre ? lim(560 / d, 34, 92) : riv ? lim(300 / d, 40, 80) : lim(230 / d, 17, 64), al = torre ? lim(80 / d, 5, 11) : lim(36 / d, 4, 8);
       const y = lim(p.y, this.sa.arriba + 6, this.h);
       const x = p.x - an / 2;
       if (!torre && k >= 1 && mio) { c.fillStyle = '#1b1030'; c.beginPath(); c.moveTo(p.x - 7, y - 9); c.lineTo(p.x + 7, y - 9); c.lineTo(p.x, y + 1); c.fill(); c.fillStyle = '#5ab0ff'; c.beginPath(); c.moveTo(p.x - 4, y - 7); c.lineTo(p.x + 4, y - 7); c.lineTo(p.x, y - 1.5); c.fill(); continue; }
-      c.globalAlpha = d > 13 && !torre ? 0.75 : 1;
+      c.globalAlpha = d > 13 && !torre && !riv ? 0.75 : 1;
       c.fillStyle = '#1b1030'; c.beginPath(); c.roundRect(x - 2, y - al - 2, an + 4, al + 4, 4); c.fill();
       c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x, y - al, an, al);
       c.fillStyle = mio ? '#4aa0ff' : '#ff4f4f'; c.fillRect(x, y - al, an * k, al); c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(x, y - al, an * k, al * 0.35);
-      if (torre || e === this.blanco) {
+      if (torre || riv || e === this.blanco) {
         c.textAlign = 'center'; c.textBaseline = 'alphabetic'; const tam = torre ? lim(200 / d, 11, 17) : 13;
-        c.font = `${tam}px Lilita, sans-serif`; c.lineWidth = 3.5; c.lineJoin = 'round'; c.strokeStyle = '#1b1030'; c.fillStyle = torre ? '#fff' : '#ffd9d4';
-        const t = torre ? Math.ceil(e.hp) : CARTAS[e.carta].nombre; c.strokeText(t, p.x, y - al - 4); c.fillText(t, p.x, y - al - 4);
+        c.font = `${tam}px Lilita, sans-serif`; c.lineWidth = 3.5; c.lineJoin = 'round'; c.strokeStyle = '#1b1030'; c.fillStyle = riv ? '#ffe14a' : torre ? '#fff' : '#ffd9d4';
+        const t = riv ? `👁 ${this.red.nombre}` : torre ? Math.ceil(e.hp) : CARTAS[e.carta].nombre; c.strokeText(t, p.x, y - al - 4); c.fillText(t, p.x, y - al - 4);
       }
       c.globalAlpha = 1;
     }
@@ -715,7 +785,7 @@ export class PrimeraPersona {
       if (!e.viva || e === this.yo) continue;
       const x = x0 + e.x * k, y = y0 + e.y * k, col = e.team === 0 ? '#4aa0ff' : '#ff4b4b';
       c.fillStyle = '#1b1030';
-      if (e.clase === 'torre') { const m = e.medio * k * 0.85, t = e.flash > 0 && Math.sin(this.t * 40) > 0; c.fillRect(x - m, y - m, m * 2, m * 2); c.fillStyle = t ? '#fff' : col; c.fillRect(x - m + 1.5, y - m + 1.5, m * 2 - 3, m * 2 - 3); } else { const r = 2.1 + Math.min(1.6, e.r); c.beginPath(); c.arc(x, y, r + 1.2, 0, TAU); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+      if (e.clase === 'torre') { const m = e.medio * k * 0.85, t = e.flash > 0 && Math.sin(this.t * 40) > 0; c.fillRect(x - m, y - m, m * 2, m * 2); c.fillStyle = t ? '#fff' : col; c.fillRect(x - m + 1.5, y - m + 1.5, m * 2 - 3, m * 2 - 3); } else { const r = 2.1 + Math.min(1.6, e.r); c.beginPath(); c.arc(x, y, r + 1.2, 0, TAU); c.fill(); c.fillStyle = this.esRival(e) ? '#ffe14a' : col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
     }
     for (const q of this.B.hechizos) { if (q.team !== 1) continue; c.strokeStyle = '#ff3b3b'; c.lineWidth = 2; c.beginPath(); c.arc(x0 + q.x * k, y0 + q.y * k, (q.s.area || 1.4) * k, 0, TAU); c.stroke(); }
     c.translate(px, py); c.rotate(v.ang); c.fillStyle = '#1b1030'; c.beginPath(); c.moveTo(8, 0); c.lineTo(-6, 6.4); c.lineTo(-3, 0); c.lineTo(-6, -6.4); c.fill(); c.fillStyle = '#ffe14a'; c.beginPath(); c.moveTo(5.6, 0); c.lineTo(-4, 4); c.lineTo(-1.8, 0); c.lineTo(-4, -4); c.fill();

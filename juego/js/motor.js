@@ -38,9 +38,9 @@ export class Batalla {
     this.avisoDoble = false;
     // modo Comandante: las tropas de ese equipo se quedan donde caen y van adonde las mande el jugador
     this.mando = [false, false];
-    // modo Primera persona: el equipo 0 tiene un personaje manejado a mano (u.ctrl)
-    this.primera = false;
-    this.porHeroe = false; // el daño que se está haciendo ahora es del personaje manejado
+    // modo Primera persona: qué equipos tienen un personaje manejado a mano (u.ctrl)
+    this.primera = [false, false];
+    this.porHeroe = 0; // el daño que se está haciendo ahora es del personaje manejado (1 + su equipo)
     this.stats = [{ jugadas: 0, elixirGastado: 0, danoTorres: 0 }, { jugadas: 0, elixirGastado: 0, danoTorres: 0 }];
     this.jug = [0, 1].map((e) => this.crearJugador(mazos[e], niveles[e] || {}));
     for (const e of [0, 1]) for (const p of posicionesTorres(e)) this.crearTorre(e, p);
@@ -158,7 +158,7 @@ export class Batalla {
     } else {
       const offs = c.offsets || [[0, 0]];
       const grupo = this.mando[team] ? this.sigId++ : 0;
-      const banda = this.primera && team === 0 ? this.sigId++ : 0;
+      const banda = this.primera[team] ? this.sigId++ : 0;
       this.ultimoGrupo = grupo;
       offs.forEach(([ox, oy], i) => {
         const yy = team === 0 ? oy : -oy;
@@ -204,7 +204,7 @@ export class Batalla {
         this.danar(e, e.venD * dt, -1, true);
       }
     }
-    if (this.primera) this.seguirHeroe();
+    for (const t of [0, 1]) if (this.primera[t]) this.seguirHeroe(t);
     for (const e of this.ents) {
       if (!e.viva) continue;
       if (e.clase === 'torre') { if (e.ctrl) this.combateControl(e, dt); else if (e.activa) this.combate(e, dt, false); }
@@ -664,8 +664,8 @@ export class Batalla {
   }
 
   // Los que salieron con la misma carta (o se bajaron del patrullero) lo siguen y pelean con él
-  seguirHeroe() {
-    const h = this.ents.find((e) => e.ctrl && e.viva);
+  seguirHeroe(team) {
+    const h = this.ents.find((e) => e.ctrl && e.viva && e.team === team);
     if (!h || !h.banda) return;
     const dx = Math.cos(h.ctrl.ang), dy = Math.sin(h.ctrl.ang);
     let i = 0;
@@ -705,6 +705,37 @@ export class Batalla {
     return mejor;
   }
 
+  // Caminar, esquivar y cargar del que se maneja a mano. En el online también lo corre el invitado, para no esperar a la red.
+  moverControl(u, dt, f) {
+    const c = u.ctrl;
+    u.dirX = Math.cos(c.ang); u.dirY = Math.sin(c.ang);
+    let mx = c.mx, my = c.my, vel = this.velControl(u);
+    const L = Math.hypot(mx, my);
+    if (L > 1) { mx /= L; my /= L; }
+    if (c.esquivando > 0) { c.esquivando -= dt; mx = c.ex; my = c.ey; vel = HEROE.velEsq; }
+    else {
+      if (u.embestida) {
+        // al galope: hay que correr derecho un rato, sin pegar
+        if (L > 0.7 && f > 0 && mx * u.dirX + my * u.dirY > 0.6) {
+          u.recorrido += vel * f * dt;
+          if (!u.cargando && u.recorrido >= u.embestida.dist * 1.6) { u.cargando = true; this.ev('carga', { team: u.team, x: u.x, y: u.y, carta: u.carta }); }
+        } else { u.recorrido = 0; u.cargando = false; }
+        if (u.cargando) vel = u.embestida.vel * 1.7;
+      }
+      if (c.fuego && u.alcance < 2 && !u.cargando) vel *= 0.85;
+    }
+    const paso = vel * f * dt;
+    u.x += mx * paso; u.y += my * paso;
+    if (c.remoto && f > 0) {
+      // lo maneja el amigo desde su celular: él ya sabe dónde está, acá se lo sigue sin saltos (y sin dejarlo volar)
+      const ex = c.rx - u.x, ey = c.ry - u.y, D = Math.hypot(ex, ey), max = (vel * 0.9 + 1) * dt;
+      if (D > 0.001) { const k = D > 5 ? 0 : Math.min(D * Math.min(1, dt * 9), max) / D; u.x += ex * k; u.y += ey * k; }
+    }
+    u.anda += Math.min(1, L) * paso * 3.2;
+    u.estado = L > 0.1 && f > 0 ? 'mover' : 'quieto';
+    if (c.sinDano > HEROE.sinDano && u.hp < u.hpMax && !u.clon) u.hp = Math.min(u.hpMax, u.hp + u.hpMax * HEROE.regen * dt);
+  }
+
   combateControl(u, dt) {
     const c = u.ctrl, torre = u.clase === 'torre';
     const f = this.factorVel(u);
@@ -715,41 +746,25 @@ export class Batalla {
     // la torre sigue disparando sola si está despierta y no la estás usando
     if (torre && u.activa && c.sinFuego > 1.2) { this.combate(u, dt, false); return; }
     u.mira = c.ang;
-    if (!torre) {
-      u.dirX = Math.cos(c.ang); u.dirY = Math.sin(c.ang);
-      let mx = c.mx, my = c.my, vel = this.velControl(u);
-      const L = Math.hypot(mx, my);
-      if (L > 1) { mx /= L; my /= L; }
-      if (c.esquivando > 0) { c.esquivando -= dt; mx = c.ex; my = c.ey; vel = HEROE.velEsq; }
-      else {
-        if (u.embestida) {
-          // al galope: hay que correr derecho un rato, sin pegar
-          if (L > 0.7 && f > 0 && mx * u.dirX + my * u.dirY > 0.6) {
-            u.recorrido += vel * f * dt;
-            if (!u.cargando && u.recorrido >= u.embestida.dist * 1.6) { u.cargando = true; this.ev('carga', { team: u.team, x: u.x, y: u.y, carta: u.carta }); }
-          } else { u.recorrido = 0; u.cargando = false; }
-          if (u.cargando) vel = u.embestida.vel * 1.7;
-        }
-        if (c.fuego && u.alcance < 2 && !u.cargando) vel *= 0.85;
-      }
-      const paso = vel * f * dt;
-      u.x += mx * paso; u.y += my * paso;
-      u.anda += Math.min(1, L) * paso * 3.2;
-      u.estado = L > 0.1 && f > 0 ? 'mover' : 'quieto';
-      if (c.sinDano > HEROE.sinDano && u.hp < u.hpMax && !u.clon) u.hp = Math.min(u.hpMax, u.hp + u.hpMax * HEROE.regen * dt);
-    }
+    if (!torre) this.moverControl(u, dt, f);
     if (!(u.dano > 0)) return;
     const cad = u.cadencia * HEROE.cadencia;
     u.tAtk = Math.min(cad, u.tAtk + dt * f);
-    if (!c.fuego || u.tAtk < cad || f <= 0 || c.esquivando > 0) return;
+    if (c.remoto) {
+      // cada golpe del amigo llega contado; si se adelanta un poco (la red no es pareja) se guarda hasta que le toque
+      if (c.golpes > 0 && c.sinGolpe > 0.5) c.golpes = 0;
+      c.sinGolpe += dt;
+      if (!c.golpes || u.tAtk < cad * 0.8 || f <= 0) return;
+      c.golpes = 0;
+    } else if (!c.fuego || u.tAtk < cad || f <= 0 || c.esquivando > 0) return;
     const alc = this.alcanceControl(u);
-    const o = this.blancoMira(u, alc);
+    const o = c.remoto ? this.blancoAmigo(u, alc) : this.blancoMira(u, alc);
     if (u.kamikaze && !o) return; // la mula guarda la explosión para cuando tenga a quién
     u.tAtk = 0;
     if (o) {
-      this.porHeroe = !u.proyectil;
+      this.porHeroe = u.proyectil ? 0 : 1 + u.team;
       this.atacar(u, o);
-      this.porHeroe = false;
+      this.porHeroe = 0;
       if (u.banda) for (const e of this.ents) if (e.mando && e.banda === u.banda && this.puedeAtacar(e, o)) e.foco = o;
       return;
     }
@@ -764,8 +779,15 @@ export class Batalla {
         objetivos: u.objetivos, lento: u.lento, aereoObj: false, fin: false, libre: true, heroe: true,
         total: Math.max(0.5, Math.hypot(tx - u.x, ty - u.y)),
       });
-      this.ev('disparo', { team: u.team, x: u.x, y: u.y, visual: u.proyectil.visual, clase: u.clase });
-    } else this.ev('aire', { team: u.team, x: u.x, y: u.y, carta: u.carta });
+      this.ev('disparo', { team: u.team, x: u.x, y: u.y, visual: u.proyectil.visual, clase: u.clase, heroe: true });
+    } else this.ev('aire', { team: u.team, x: u.x, y: u.y, carta: u.carta, heroe: true });
+  }
+
+  // El amigo le apuntó a uno en su pantalla (que va un pelito atrasada): si está más o menos a tiro, vale
+  blancoAmigo(u, alc) {
+    const o = u.ctrl.blanco ? this.ents.find((e) => e.id === u.ctrl.blanco) : null;
+    if (o && this.puedeAtacar(u, o) && Math.hypot(o.x - u.x, o.y - u.y) - u.r - o.r < alc + 0.9) return o;
+    return this.blancoMira(u, alc);
   }
 
   chocarLibre(p) {
@@ -949,23 +971,26 @@ export class Batalla {
         b.x += nx * sol * kb * 2; b.y += ny * sol * kb * 2;
       }
     }
-    for (const a of tropas) {
-      if (!a.aereo) {
-        for (const f of fijos) {
-          const dx = a.x - f.x, dy = a.y - f.y;
-          const R = a.r + f.r;
-          if (Math.abs(dx) > R || Math.abs(dy) > R) continue;
-          const d = Math.hypot(dx, dy);
-          if (d >= R) continue;
-          if (d < 1e-4) { a.x += 0.01; continue; }
-          a.x = f.x + (dx / d) * R;
-          a.y = f.y + (dy / d) * R;
-        }
-        if (!a.cruzaRio) this.salirDelRio(a);
+    for (const a of tropas) this.chocarFijos(a, fijos);
+  }
+
+  // Que no se meta en torres, edificios, el río ni afuera del mapa
+  chocarFijos(a, fijos) {
+    if (!a.aereo) {
+      for (const f of fijos) {
+        const dx = a.x - f.x, dy = a.y - f.y;
+        const R = a.r + f.r;
+        if (Math.abs(dx) > R || Math.abs(dy) > R) continue;
+        const d = Math.hypot(dx, dy);
+        if (d >= R) continue;
+        if (d < 1e-4) { a.x += 0.01; continue; }
+        a.x = f.x + (dx / d) * R;
+        a.y = f.y + (dy / d) * R;
       }
-      a.x = clamp(a.x, a.r * 0.6, W - a.r * 0.6);
-      a.y = clamp(a.y, a.r * 0.6, H - a.r * 0.6);
+      if (!a.cruzaRio) this.salirDelRio(a);
     }
+    a.x = clamp(a.x, a.r * 0.6, W - a.r * 0.6);
+    a.y = clamp(a.y, a.r * 0.6, H - a.r * 0.6);
   }
 
   salirDelRio(u) {
@@ -1012,7 +1037,7 @@ export class Batalla {
         objetivos: u.objetivos, lento: u.lento, aereoObj: o.aereo, fin: false,
         total: Math.max(0.5, Math.hypot(o.x - u.x, o.y - u.y)),
       });
-      this.ev('disparo', { team: u.team, x: u.x, y: u.y, visual: u.proyectil.visual, clase: u.clase });
+      this.ev('disparo', { team: u.team, x: u.x, y: u.y, visual: u.proyectil.visual, clase: u.clase, heroe: !!u.ctrl });
     } else if (u.cadena) {
       // rayo que salta de enemigo en enemigo
       const pts = [[u.x, u.y], [o.x, o.y]];
@@ -1037,7 +1062,7 @@ export class Batalla {
       if (u.area) this.areaDano(u.team, o.x, o.y, u.area, dano, u.objetivos === 'ambos' ? 'ambos' : 'tierra', { factorTorre: u.factorTorre });
       else this.danar(o, dano * (o.clase === 'torre' ? u.factorTorre : 1), u.team);
       if (u.veneno && o.viva) this.envenenar(o, u.veneno);
-      this.ev('golpe', { team: u.team, x: o.x, y: o.y, carta: u.carta, aereo: o.aereo, ox: u.x, oy: u.y, area: u.area || 0 });
+      this.ev('golpe', { team: u.team, x: o.x, y: o.y, carta: u.carta, aereo: o.aereo, ox: u.x, oy: u.y, area: u.area || 0, a: o.id, heroe: !!u.ctrl });
     }
   }
 
@@ -1060,7 +1085,7 @@ export class Batalla {
     if (v.clon && cant > 0) cant = v.hp;
     v.hp -= cant;
     if (!sinFlash) v.flash = 0.12;
-    if (this.porHeroe) this.ev('acierto', { id: v.id, cant, mata: v.hp <= 0, clase: v.clase, carta: v.carta });
+    if (this.porHeroe) this.ev('acierto', { team: this.porHeroe - 1, id: v.id, cant, mata: v.hp <= 0, clase: v.clase, carta: v.carta });
     if (v.clase === 'torre') {
       this.stats[1 - v.team].danoTorres += Math.min(cant, Math.max(0, v.hp + cant));
       if (v.tipoTorre === 'rey' && !v.activa) this.activarRey(v.team);
@@ -1105,7 +1130,7 @@ export class Batalla {
       const s = p.vel * dt;
       if (d <= s + 0.05) {
         p.x = p.tx; p.y = p.ty; p.fin = true;
-        this.porHeroe = !!p.heroe;
+        this.porHeroe = p.heroe ? 1 + p.team : 0;
         if (p.area > 0) {
           this.areaDano(p.team, p.tx, p.ty, p.area, p.dano, p.objetivos === 'ambos' ? 'ambos' : 'tierra', { lento: p.lento, aturde: p.aturde, factorTorre: p.factorTorre ?? 1 });
         } else if (p.obj && p.obj.viva) {
@@ -1115,8 +1140,8 @@ export class Batalla {
           if (p.aturde && o.viva) this.aplicarEfecto(o, 0, p.aturde, 'aturde');
           if (p.veneno && o.viva) this.envenenar(o, p.veneno);
         }
-        this.porHeroe = false;
-        this.ev('impacto', { team: p.team, x: p.tx, y: p.ty, visual: p.visual, area: p.area, aereo: p.aereoObj });
+        this.porHeroe = 0;
+        this.ev('impacto', { heroe: !!p.heroe, team: p.team, x: p.tx, y: p.ty, visual: p.visual, area: p.area, aereo: p.aereoObj });
       } else {
         p.x += (dx / d) * s;
         p.y += (dy / d) * s;

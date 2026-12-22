@@ -7,13 +7,21 @@
 //    Si un paquete se pierde no se frena todo esperando el reenvío: la foto siguiente ya trae el estado.
 // Si la conexión se corta en plena batalla, el invitado se vuelve a conectar solo a la misma sala.
 
-export const VERSION_RED = 10;
+export const VERSION_RED = 11;
 const ID_RAPIDO = 50; // número fijo del canal rápido (los dos lados lo crean igual, sin negociarlo)
 const COLA_MAX_RAPIDO = 16 * 1024; // si el canal tiene más que esto sin salir, la red está saturada: se saltea la foto
 const COLA_MAX_SEGURO = 64 * 1024;
 const LATIDO_MS = 500;
 const PREFIJO = 'fortines-v1-'; // se mantiene para que dos versiones distintas se encuentren y avisen
 const PALABRAS = ['PUMA', 'TORO', 'MATE', 'OMBU', 'LORO', 'GATO', 'LOBO', 'TERO', 'PATO', 'SAPO', 'BUHO', 'RANA', 'PAVA', 'TANGO', 'ASADO', 'CHAJA', 'ZORRO', 'CONDOR', 'YACARE', 'FORTIN'];
+
+// Con esto cada celular averigua por dónde se lo puede encontrar. Si las dos redes no dejan una conexión directa
+// (pasa seguido con datos móviles), la partida pasa por un servidor intermedio (los "turn").
+const SERVIDORES = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+  { urls: ['turn:us-0.turn.peerjs.com:3478', 'turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478?transport=tcp'], username: 'peerjs', credential: 'peerjsp' },
+];
+const ESPERA_SALA = 180; // segundos que el invitado espera a que el amigo vuelva al juego
 
 let cargando = null;
 function cargarPeer() {
@@ -32,7 +40,7 @@ function cargarPeer() {
 
 // Opciones de PeerJS. Para pruebas se puede apuntar a otro servidor con window.__redConfig.
 function opciones() {
-  return { debug: 0, ...(window.__redConfig || {}) };
+  return { debug: 0, config: { iceServers: SERVIDORES }, ...(window.__redConfig || {}) };
 }
 
 export function nuevoCodigo() {
@@ -60,7 +68,7 @@ const MENSAJES_ERROR = {
   'sin-internet': 'No se pudo cargar el modo online. Revisá tu internet.',
   version: 'Tu amigo tiene otra versión del juego. Cierren el juego y vuelvan a abrirlo los dos para que se actualice.',
   llena: 'Esa sala ya está en plena batalla.',
-  'sin-respuesta': 'Encontré la sala pero no pude conectarme con tu amigo. Probá los dos con wifi.',
+  'sin-respuesta': 'Encontré la sala pero no pude conectarme con tu amigo. Prueben los dos con wifi, o que la sala la cree el otro.',
 };
 
 const TIPO_LATIDO = 2, TIPO_RESPUESTA = 3;
@@ -101,6 +109,7 @@ export class Sala {
     this.alVolver = () => {}; // se recuperó la conexión después de un corte
     this.alCortar = () => {};
     this.alError = () => {};
+    this.alEsperar = () => {}; // invitado: la sala todavía no aparece (el amigo está en otra app)
     this.latido = null;
     this.vigia = null;
     this.uniendose = false;
@@ -146,10 +155,39 @@ export class Sala {
     this.uniendose = true;
     try {
       await this.abrirPeer(Peer);
-      await this.conectarAlAnfitrion(false, 20000);
+      // Lo más común: el que creó la sala está en WhatsApp mandando el link y su celular la "durmió".
+      // Por eso no se da por perdida: se la busca hasta que vuelva.
+      const hasta = performance.now() + ESPERA_SALA * 1000;
+      for (let fallos = 0; ;) {
+        try { await this.conectarAlAnfitrion(false, 15000); break; } catch (e) {
+          if (this.cerrada) return;
+          const falta = e && e.type === 'peer-unavailable';
+          if (!falta && ++fallos >= 3) throw e;
+          if (performance.now() > hasta) throw e;
+          this.alEsperar(falta ? 'sala' : 'conexion');
+          await espera(falta ? 2200 : 800);
+          if (this.cerrada) return;
+          await this.reanotado();
+        }
+      }
     } finally {
       this.uniendose = false;
     }
+  }
+
+  // espera a estar anotado de nuevo en el servidor que presenta a los dos celulares
+  async reanotado() {
+    if (!this.peer || this.peer.destroyed || !this.peer.disconnected) return;
+    try { this.peer.reconnect(); } catch (e) { /* nada */ }
+    for (let i = 0; i < 25 && this.peer.disconnected && !this.cerrada; i++) await espera(200);
+  }
+
+  // Al volver de otra app el celular suele haber cortado el enchufe con el servidor sin avisar: se abre uno nuevo.
+  // (la partida no se toca: va directo entre los dos)
+  despertar() {
+    if (this.cerrada || !this.peer || this.peer.destroyed) return;
+    if (this.conectada) { this.latir(); return; }
+    if (this.anfitrion) { try { if (!this.peer.disconnected) this.peer.disconnect(); else this.peer.reconnect(); } catch (e) { /* nada */ } }
   }
 
   conectarAlAnfitrion(vuelve, plazoMs) {
