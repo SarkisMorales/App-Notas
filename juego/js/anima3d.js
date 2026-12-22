@@ -11,10 +11,11 @@ const ATAQUE = {
   granadero: 'lanza', pomberitos: 'lanza', fisura: 'pistola', milico: 'fusil', honderos: 'honda', boleador: 'honda', tatu: 'tirar', motochorros: 'tirar', cerbatanera: 'cerbatana', mangrullo: 'arco',
   hechicera: 'baston', nigromante: 'baston', curandera: 'baston', payador: 'guitarra', mole: 'aplasta', gigante: 'aplasta', abominacion: 'aplasta', hinchado: 'aplasta',
   lobizon: 'garras', vizcachas: 'garras', vampiro: 'garras', caminantes: 'zombi', corredor: 'zombi', enterrados: 'zombi', escupidor: 'escupe', llorona: 'conjuro',
+  hincha: 'tajo', abuela: 'tirar', parrillero: 'tirar', arquero: 'garras', chatarrero: 'tirar', pombero: 'garras',
 };
 const AVES = { buho: 9, condor: 5.5, tucan: 13, cuervosZ: 14, murcielagos: 17, abejas: 60, vampiro: 11 };
 const PATAS4 = new Set(['carpincho', 'granadero', 'pampero', 'jinete', 'yaguarete', 'llama', 'mula', 'gliptodonte', 'perrosZ']);
-const POLLERA = new Set(['hechicera', 'curandera', 'nigromante', 'llorona']); // las piernas van adentro
+const POLLERA = new Set(['hechicera', 'curandera', 'nigromante', 'llorona', 'abuela']); // las piernas van adentro
 const ZOMBIS = new Set(['caminantes', 'corredor', 'enterrados', 'escupidor', 'hinchado', 'blindado', 'gigante', 'abominacion']);
 
 /* s: t (reloj), sem (número propio, para que no se muevan todos iguales), anda (paso), mov (0 a 1), golpe (de 1 a 0 mientras pega),
@@ -27,6 +28,12 @@ export function animar(mu, s) {
   const S = Math.sin(a), Co = Math.cos(a), resp = Math.sin(t * 2.4);
 
   if (m.persona || num.pantI !== undefined || m.jinete) persona(P, m, id, s, t, mov, S, Co, f, golpe, alza, resp);
+  if (id === 'pombero') {
+    // se sacude solo; cuando aúlla tira la cabeza para atrás y abre la boca de más
+    const g = s.grito || 0, tic = Math.sin(t * 23) * Math.max(0, Math.sin(t * 1.7)) * 0.12;
+    P.g('mandibula', 0.1 + g * 0.95 + golpe * 0.5); P.mv('mandibula', 0, -g * 0.05, 0); P.g('cabeza', -g * 0.6 + tic * 0.4, tic, -0.28 + Math.sin(t * 1.3) * 0.12 + (g ? Math.sin(t * 60) * 0.05 * g : 0)); if (g > 0) P.g('torso', -0.25 * g); P.mv('cadera', 0, 0, 0);
+  }
+  if (id === 'arquero' && golpe <= 0 && alza < 0.05) { P.g('brazoI', -0.55, 0, 0.75).g('brazoD', -0.55, 0, -0.75).g('anteI', -1.1).g('anteD', -1.1); }
   if (PATAS4.has(id)) cuadrupedo(P, m, id, s, t, mov, a, f, golpe, alza);
   else if (AVES[id]) volador(P, id, t, mov, f, golpe);
   else if (OTROS[id]) OTROS[id](P, { m, s, t, mov, a, S, Co, f, golpe, alza, q, resp });
@@ -127,6 +134,15 @@ const OTROS = {
   tanque(P, { a, t, s, golpe }) { for (let i = 0; i < 5; i++) rueda(P, 'rueda' + i, a, 1.4); P.g('cuerpo', Math.sin(t * 24) * 0.0025 - golpe * golpe * 0.06); P.g('torreta', 0, s.torreta || 0, 0); P.mv('canon', 0, 0, -golpe * golpe * 0.28); },
   helicoptero(P, { t, mov, golpe }) { P.g('rotor', 0, (t * 26) % TAU, 0).g('rotor2', (t * 34) % TAU, 0, 0); P.g('cuerpo', 0.16 * mov, 0, Math.sin(t * 1.5) * 0.05); P.mv('cuerpo', 0, Math.sin(t * 1.9) * 0.05, 0); P.mv('canon', 0, 0, -golpe * 0.06); },
   patrullero(P, { a, t, mov, f }) { rueda(P, 'ruedaF', a, 1.6); rueda(P, 'ruedaT', a, 1.6); P.mv('cuerpo', 0, Math.abs(Math.sin(t * 8)) * 0.012 * mov, f(0, -0.1, 0.3)); P.g('cuerpo', f(0, 0.03, -0.05)); },
+  bondi(P, { a, t, mov, f }) { rueda(P, 'ruedaF', a, 1.5); rueda(P, 'ruedaT', a, 1.5); P.mv('cuerpo', 0, Math.abs(Math.sin(t * 7)) * 0.02, f(0, -0.12, 0.32)); P.g('cuerpo', f(0, 0.03, -0.05), 0, Math.sin(t * 7) * 0.02 * (0.4 + mov)); P.g('bandera', 0, Math.sin(t * 5) * 0.5, 0); },
+  chatarrero(P, { m, a, t, mov, S }) {
+    rueda(P, 'ruedaF', a, 1.3); rueda(P, 'ruedaT', a, 1.3); P.g('carro', S * 0.015 * mov, 0, Math.sin(t * 6) * 0.012 * mov);
+    const pata = (n, fase) => { P.g('pata' + n, Math.sin(a + fase) * 0.6 * mov); P.g('cana' + n, Math.max(0, -Math.cos(a + fase)) * 0.75 * mov * (n[0] === 'F' ? 1 : -0.8)); };
+    pata('FI', 0); pata('TD', 0.35); pata('FD', PI); pata('TI', PI + 0.35); P.g('cola', 0.1, Math.sin(t * 2.6) * 0.35, 0); P.g('cuello', Math.sin(a * 2) * 0.07 * mov + Math.sin(t * 1.3) * 0.03);
+    // va sentado en el pescante
+    P.g('piernaI', -1.4, 0, 0.12).g('piernaD', -1.4, 0, -0.12).g('pantI', 1.2).g('pantD', 1.2); void m;
+  },
+  cuevaPombero(P, { t }) { const b = Math.sin(t * 1.4) > -0.7 ? 1 : 0.1; P.esc('extra', 1, b, 1); P.mv('extra', Math.sin(t * 0.6) * 0.08, 0, 0); },
   torreta(P, { s, golpe, t }) { P.g('torreta', 0, s.torreta || 0, 0); P.mv('canon', 0, 0, -golpe * golpe * 0.22); P.g('canon', -golpe * 0.12); void t; },
   catapulta(P, { s, f }) { P.g('torreta', 0, s.torreta || 0, 0); P.g('canon', f(0.15, -0.12, 1.35)); },
   mangrullo(P, { s }) { P.g('torreta', 0, s.torreta || 0, 0); },

@@ -33,7 +33,7 @@ export class IA {
 
   paso(dt) {
     const b = this.b;
-    if (b.fase === 'fin') return;
+    if (b.fase === 'fin' || b.eligiendo) return;
     this.t -= dt;
     if (this.t > 0) return;
     this.t = 0.35 + (1 - this.hab) * 0.7 + this.rng() * 0.45;
@@ -102,7 +102,7 @@ export class IA {
   manoJugable() {
     const j = this.yo;
     return j.mano.map((id, slot) => ({ id, slot, c: CARTAS[id], s: statsCarta(id, j.niveles[id] || 1) }))
-      .filter((o) => o.c.costo <= j.elixir);
+      .filter((o) => this.b.costoDe(this.quien, o.id) <= j.elixir);
   }
 
   valorUnidad(u) {
@@ -378,6 +378,10 @@ export class IA {
 
     const tanque = pick((o) => o.c.costo >= 9) || pick((o) => o.c.rol.includes('tanque'));
     if (tanque) return this.tirar(tanque.slot, cx + hacia * 2.5, this.Y(1.5));
+
+    // el Pombero sale bien de atrás: cuanto más tarda en llegar, más grande llega
+    const pomb = pick((o) => o.id === 'pombero');
+    if (pomb && this.rng() < 0.8) return this.tirar(pomb.slot, cx + hacia * 2.5, this.Y(1.5));
 
     // con elixir de sobra y nadie atacando, plantar el yerbatal atrás
     const yerba = pick((o) => o.c.rol.includes('elixir'));

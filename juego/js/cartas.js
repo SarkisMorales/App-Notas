@@ -514,6 +514,56 @@ export const CARTAS = {
     rol: ['tanque', 'area'],
     stats: { hp: 3100, dano: 235, cadencia: 1.8, carga: 0.7, alcance: 0.9, vel: 0.75, vision: 5.5, objetivos: 'tierra', area: 1.5, radio: 0.9, masa: 22, despliegue: 2, furia: { umbral: 0.4, factor: 1.4 } },
   },
+
+  // ---------------------------------------------------------------- v3.3
+  // suelta: mientras anda se le bajan tropas · ataja: devuelve los tiros · junta: gana elixir con los enemigos que caen cerca
+  // crece: empieza en miniatura y se agranda con el tiempo · aullido: grita cada tantos segundos · casa: edificio del que sale
+  bondi: {
+    nombre: 'El Bondi', costo: 6, rareza: 'especial', tipo: 'tropa', arena: 0,
+    desc: 'Un colectivo repleto que va derecho a los edificios. Mientras anda se le van bajando hinchas: hasta cinco.',
+    rol: ['ataque', 'grupo'],
+    stats: { hp: 1900, dano: 190, cadencia: 1.6, carga: 0.5, alcance: 0.6, vel: 1.0, vision: 9.5, objetivos: 'edificios', radio: 0.85, masa: 18, despliegue: 1, suelta: { carta: 'hincha', cada: 2.8, max: 5 } },
+  },
+  hincha: {
+    nombre: 'Hincha', plural: 'hinchas', costo: 0, rareza: 'comun', tipo: 'tropa', arena: 0, oculta: true,
+    desc: 'Se baja del Bondi.', rol: [],
+    stats: { hp: 270, dano: 82, cadencia: 1.0, carga: 0.3, alcance: 0.6, vel: 1.4, vision: 5.5, objetivos: 'tierra', radio: 0.35, masa: 3, despliegue: 0.4 },
+  },
+  abuela: {
+    nombre: 'La Abuela', costo: 4, rareza: 'epica', tipo: 'tropa', arena: 0,
+    desc: 'Revolea la chancleta con una puntería que asusta: cada chancletazo deja duro al que lo recibe, vuele o camine.',
+    rol: ['control', 'apoyo', 'antiaereo', 'distancia'],
+    stats: { hp: 600, dano: 97, cadencia: 1.7, carga: 0.4, alcance: 4.5, vel: 0.9, vision: 5.5, objetivos: 'ambos', radio: 0.42, masa: 4, despliegue: 1, aturde: 0.4, proyectil: { vel: 11, visual: 'chancleta' } },
+  },
+  parrillero: {
+    nombre: 'El Parrillero', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0,
+    desc: 'Tira brasas de la parrilla que revientan en área y siguen quemando un rato a todo lo que camina.',
+    rol: ['area', 'apoyo', 'distancia', 'defensa'],
+    stats: { hp: 820, dano: 105, cadencia: 1.6, carga: 0.5, alcance: 4.0, vel: 1.0, vision: 5.5, objetivos: 'tierra', area: 1.3, radio: 0.45, masa: 5, despliegue: 1, veneno: { dps: 34, dur: 3 }, proyectil: { vel: 8, visual: 'brasa' } },
+  },
+  arquero: {
+    nombre: 'El Arquero', costo: 4, rareza: 'epica', tipo: 'tropa', arena: 0,
+    desc: 'Ataja los tiros que le mandan y se los devuelve al que disparó, hasta a las torres. Necesita un ratito entre atajada y atajada.',
+    rol: ['tanqueChico', 'defensa'],
+    stats: { hp: 1220, dano: 142, cadencia: 1.2, carga: 0.4, alcance: 0.6, vel: 1.2, vision: 5.5, objetivos: 'tierra', radio: 0.45, masa: 7, despliegue: 1, ataja: { cada: 1.8 } },
+  },
+  chatarrero: {
+    nombre: 'El Chatarrero', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0,
+    desc: 'Pasa con el carro y el caballo revoleando fierros viejos. Cada enemigo que cae cerca lo junta: te da elixir y se arregla un poco.',
+    rol: ['dps', 'apoyo', 'distancia', 'antiaereo'],
+    stats: { hp: 900, dano: 94, cadencia: 1.2, carga: 0.4, alcance: 3.5, vel: 1.2, vision: 5.5, objetivos: 'ambos', radio: 0.7, masa: 9, despliegue: 1, junta: { area: 4.5, parte: 0.2, cura: 60 }, proyectil: { vel: 10, visual: 'chatarra' } },
+  },
+  pombero: {
+    nombre: 'El Pombero', costo: 5, rareza: 'epica', tipo: 'tropa', arena: 0, negra: true,
+    desc: 'Una cosa negra, chiquita y toda torcida que sale de su cueva y trae la noche. Pega unos alaridos horribles cada 5 segundos y no para de crecer. De chiquito lo mata cualquiera; si lo dejás vivir, se hace un monstruo.',
+    rol: ['dps', 'presion'],
+    stats: { hp: 330, dano: 80, cadencia: 1.0, carga: 0.3, alcance: 0.6, vel: 1.1, vision: 5.5, objetivos: 'tierra', radio: 0.4, masa: 4, despliegue: 1.6, casa: 'cuevaPombero', crece: { dur: 30, hp: 8, dano: 3.7, tam0: 0.62, tam1: 2.3 }, aullido: { cada: 5 } },
+  },
+  cuevaPombero: {
+    nombre: 'Cueva del Pombero', plural: 'cuevas', costo: 0, rareza: 'epica', tipo: 'edificio', arena: 0, oculta: true, negra: true,
+    desc: 'La casa del Pombero.', rol: [],
+    stats: { hp: 260, dano: 0, cadencia: 1, carga: 0, alcance: 0, objetivos: 'tierra', radio: 0.8, masa: 99, vida: 14, despliegue: 0.4 },
+  },
 };
 
 // TODAS: también las que crea otra carta (para el motor y la red). IDS: las que se pueden tener y jugar.
