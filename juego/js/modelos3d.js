@@ -431,6 +431,62 @@ const HACER = {
     m.k('cuerpo', ['#33364a', '#1c1e2a'], 0, 0.92, -0.05, 0.56, 0.05, 0.18, { b: 0.02 }); m.k('cuerpo', '#ff3a3a', 0.15, 0.97, -0.05, 0.22, 0.1, 0.15, { em: 1, b: 0.04 }); m.k('cuerpo', '#3a7aff', -0.15, 0.97, -0.05, 0.22, 0.1, 0.15, { em: 1, b: 0.04 }); m.e('cuerpo', '#fff6c0', 0.34, 0.46, 1.03, 0.1, 0.075, 0.05, { par: true, em: 1 }); m.k('cuerpo', '#ff4a4a', 0.36, 0.47, -1.04, 0.16, 0.08, 0.04, { par: true, em: 0.7 }); m.k('cuerpo', ['#5a6078', '#343a4e'], 0, 0.31, 1.03, 0.9, 0.1, 0.1, { b: 0.04 }); m.k('cuerpo', ['#33364a', '#1c1e2a'], 0, 0.42, 1.045, 0.4, 0.07, 0.03, { b: 0.012 });
     for (const [n, z] of [['ruedaF', 0.62], ['ruedaT', -0.62]]) { m.l(n, ['#34364a', '#1c1d2a'], 0.42, 0.2, z, 0.2, 0.2, 0.16, { r: [0, 0, H2], par: true, n: 16 }); m.l(n, METAL, 0.49, 0.2, z, 0.11, 0.11, 0.05, { r: [0, 0, H2], par: true, n: 12, me: 0.8 }); m.k(n, '#4a5068', 0.52, 0.2, z, 0.015, 0.18, 0.035, { par: true, b: 0.006 }); }
   },
+  // ---------------------------------------------------------------- las del barrio (v3.3)
+  bondi(m) {
+    m.h('cuerpo', null, 0, 0.35, 0).h('ruedaF', 'cuerpo', 0, 0.22, 0.72).h('ruedaT', 'cuerpo', 0, 0.22, -0.72).h('bandera', 'cuerpo', 0.55, 1.35, -0.2); const V = ['#a8dcf8', '#4a7ca8'];
+    m.k('cuerpo', ['#ffffff', '#c4cbda'], 0, 0.86, 0, 1.02, 0.94, 2.3, { b: 0.14 }); m.k('cuerpo', 'EQ', 0, 0.56, 0, 1.05, 0.3, 2.32, { b: 0.1 }); m.k('cuerpo', 'EQL', 0, 1.3, 0, 0.94, 0.1, 2.1, { b: 0.04 }); m.k('cuerpo', V, 0, 1.0, 1.13, 0.86, 0.44, 0.08, { b: 0.03, me: 1 }); m.k('cuerpo', V, 0, 1.0, -1.13, 0.7, 0.34, 0.08, { b: 0.03, me: 1 });
+    for (let i = 0; i < 4; i++) m.k('cuerpo', V, 0.5, 1.0, -0.72 + i * 0.46, 0.06, 0.32, 0.36, { par: true, b: 0.02, me: 1 }); m.k('cuerpo', '#1d1a28', 0, 1.26, 1.15, 0.6, 0.12, 0.05, { b: 0.015 }); for (let i = 0; i < 3; i++) m.k('cuerpo', '#ffb03a', -0.14 + i * 0.14, 1.26, 1.18, 0.08, 0.07, 0.02, { em: 1, b: 0.008 });
+    m.e('cuerpo', '#fff6c0', 0.36, 0.56, 1.16, 0.1, 0.09, 0.05, { par: true, em: 1 }); m.k('cuerpo', '#ff4a4a', 0.38, 0.56, -1.16, 0.12, 0.1, 0.04, { par: true, em: 0.7 }); m.k('cuerpo', ['#5a6078', '#343a4e'], 0, 0.38, 1.14, 1.0, 0.1, 0.12, { b: 0.04 });
+    for (const [n, z] of [['ruedaF', 0.72], ['ruedaT', -0.72]]) { m.l(n, ['#34364a', '#1c1d2a'], 0.44, 0.22, z, 0.22, 0.22, 0.18, { r: [0, 0, H2], par: true, n: 16 }); m.l(n, METAL, 0.52, 0.22, z, 0.11, 0.11, 0.05, { r: [0, 0, H2], par: true, n: 12, me: 0.8 }); m.k(n, '#4a5068', 0.55, 0.22, z, 0.015, 0.2, 0.035, { par: true, b: 0.006 }); }
+    // los hinchas van asomados por el techo
+    for (const [x, z, c, b] of [[0.22, 0.35, PIEL, 'EQ'], [-0.24, -0.1, ['#dba274', '#a9704a'], '#ffffff'], [0.2, -0.6, PIEL, 'EQL']]) { m.e('cuerpo', 'EQ', x, 1.42, z, 0.15, 0.14, 0.12); m.e('cuerpo', c, x, 1.66, z, 0.13, 0.13, 0.125); m.g('cuerpo', b, x, 1.66, z, [[0.135, 0.02], [0.14, 0.06], [0.08, 0.14], [0, 0.155]], { n: 12 }); m.l('cuerpo', c, x + 0.16, 1.62, z, 0.03, 0.035, 0.3, { r: [0, 0, -0.5] }); for (const s of [1, -1]) m.e('cuerpo', '#241b30', x + s * 0.045, 1.67, z + 0.12, 0.018, 0.022, 0.012); m.k('cuerpo', '#5a1420', x, 1.6, z + 0.118, 0.06, 0.04, 0.02, { b: 0.008 }); }
+    m.l('cuerpo', PALO, 0.55, 1.55, -0.2, 0.02, 0.024, 1.0, { n: 7 }); m.f('bandera', 'EQ', 0.57, 1.88, -0.2, [0, 0.17, 0, 0.06, 0.62, 0.06, 0.62, 0.17], 0.03, { r: [0, H2, 0] }); m.f('bandera', '#ffffff', 0.57, 1.88, -0.2, [0, 0.06, 0, -0.06, 0.62, -0.06, 0.62, 0.06], 0.03, { r: [0, H2, 0] }); m.f('bandera', 'EQ', 0.57, 1.88, -0.2, [0, -0.06, 0, -0.17, 0.62, -0.17, 0.62, -0.06], 0.03, { r: [0, H2, 0] });
+  },
+  hincha(m) {
+    persona(m, { ropa: 'EQ', manga: '#ffffff', pantalon: ['#5a78b8', '#34477a'], bota: ['#ffffff', '#b8c0d0'], cinto: null, boca: '#5a1420' }); pelo(m, ['#3a2a22', '#1c1412']); m.k('torso', '#ffffff', 0, 0.62, 0, 0.12, 0.42, 0.42, { b: 0.03 });
+    for (const x of [-0.09, 0, 0.09]) m.k('cabeza', x ? 'EQ' : '#ffffff', x, 1.24, 0.2, 0.09, 0.06, 0.12, { b: 0.02 }); m.t('torso', 'EQL', 0, 0.83, 0, 0.17, 0.055, { r: [H2, 0, 0], n: 18 }); m.k('torso', 'EQL', 0.1, 0.66, 0.19, 0.09, 0.3, 0.05, { r: [-0.12, 0, 0.12], b: 0.02 }); pieza(m, 'manoD', 'palo', -0.312, 0.36, 0.03, 0.8);
+  },
+  abuela(m) {
+    const G = ['#f2f2f8', '#b4b6c8']; persona(m, { ropa: 'EQ', manga: 'EQL', pollera: 'EQ', bota: ['#c88a9a', '#8a5060'], cinto: null, panza: 1.12, ojos: { ceja: '#c8c8d4', furia: 0.4 }, boca: '#9a3a4a' });
+    m.g('cadera', '#ffffff', 0, 0, 0.012, [[0.33, 0.1], [0.345, 0.1], [0.25, 0.42], [0.22, 0.48]], { n: 10 }); m.g('cabeza', G, 0, 0, -0.02, [[0.285, 1.1], [0.295, 1.16], [0.25, 1.3], [0.12, 1.39], [0, 1.4]], { n: 14 }); m.e('cabeza', G, 0, 1.44, -0.08, 0.13, 0.12, 0.13); m.e('cabeza', G, 0.235, 1.18, 0.05, 0.08, 0.1, 0.1, { par: true });
+    m.t('cabeza', ORO, 0.1, 1.12, 0.262, 0.075, 0.012, { par: true, n: 16, me: 0.8 }); m.k('cabeza', ORO, 0, 1.13, 0.275, 0.05, 0.012, 0.012, { b: 0.004 }); m.e('torso', '#ffffff', 0, 0.8, 0.14, 0.13, 0.05, 0.08); for (let i = 0; i < 5; i++) m.e('torso', '#fffaf0', -0.1 + i * 0.05, 0.77 - Math.sin((i / 4) * PI) * 0.045, 0.175, 0.024, 0.024, 0.024, { me: 0.8 }); pieza(m, 'manoD', 'chancleta', -0.312, 0.34, 0.03, 0.95);
+  },
+  parrillero(m) {
+    persona(m, { ropa: '#ffffff', manga: '#ffffff', pantalon: ['#5a6488', '#343c5c'], bota: ['#3a3a48', '#1e1e2a'], cinto: null, panza: 1.22 }); bigote(m, ['#5a3a2a', '#33201a']); m.g('torso', 'EQ', 0, 0, 0.02, [[0.27, 0.42], [0.297, 0.48], [0.285, 0.62], [0.2, 0.76]], { n: 16, s: [0.98, 1, 0.9] }); m.g('cadera', 'EQ', 0, 0, 0.02, [[0.3, 0.2], [0.31, 0.2], [0.27, 0.44], [0.24, 0.46]], { n: 16, s: [0.9, 1, 0.9] });
+    m.g('cabeza', '#26242e', 0, 0, 0, [[0.284, 1.17], [0.29, 1.2], [0.33, 1.27], [0.27, 1.36], [0, 1.4]], { n: 18, s: [1, 1, 1.05] }); m.k('cabeza', '#26242e', 0, 1.2, 0.27, 0.34, 0.04, 0.16, { r: [0.2, 0, 0], b: 0.018 }); m.k('torso', ['#ffffff', '#d0d4e0'], 0.06, 0.6, 0.27, 0.12, 0.09, 0.02, { b: 0.01 }); pieza(m, 'manoD', 'pinza', -0.312, 0.36, 0.03, 0.9);
+  },
+  arquero(m) {
+    const B = ['#ffe14a', '#d89a1a'], G = ['#ff8a4a', '#c8421a']; persona(m, { ropa: B, manga: B, ante: B, pantalon: ['#2e3248', '#181a28'], bota: ['#e8f05a', '#9aa81e'], cinto: 'EQ', guante: G, boca: '#5a1420', ojos: { furia: 0.45 } }); pelo(m, ['#5a3a22', '#33200f']);
+    m.g('cabeza', 'EQ', 0, 0, 0, [[0.284, 1.2], [0.302, 1.21], [0.296, 1.27], [0.27, 1.28]], { n: 18 }); m.k('torso', '#1d1a28', 0, 0.66, -0.2, 0.05, 0.2, 0.02, { b: 0.008 }); m.k('torso', '#1d1a28', 0.03, 0.66, 0.205, 0.05, 0.18, 0.02, { b: 0.008 }); m.e('manoI', G, 0.32, 0.32, 0.03, 0.12, 0.14, 0.085, { par: true }); for (let i = 0; i < 4; i++) m.e('manoI', G, 0.24 + i * 0.05, 0.2 - (i === 1 || i === 2 ? 0.015 : 0), 0.04, 0.034, 0.07, 0.04, { par: true }); m.k('manoI', '#ffffff', 0.32, 0.33, 0.11, 0.1, 0.1, 0.02, { par: true, b: 0.01 });
+  },
+  chatarrero(m) {
+    // el caballito tira del carro lleno de fierros
+    m.h('carro', null, 0, 0.4, -0.62).h('ruedaF', 'carro', 0, 0.3, -0.42).h('ruedaT', 'carro', 0, 0.3, -1.02); const C = new Obra(); caballo(C, ['#b87a4c', '#74452a'], ['#3a2a22', '#1c1412']); sumar3(m, C, 0.82, 0, 0, 0.55);
+    m.k('carro', PALO, 0, 0.5, -0.72, 0.82, 0.12, 1.06, { b: 0.03 }); for (const s of [1]) m.k('carro', ['#c0463a', '#7a221c'], 0.41, 0.66, -0.72, 0.06, 0.26, 1.08, { par: true, b: 0.02 }); for (const z of [-0.2, -1.24]) m.k('carro', ['#c0463a', '#7a221c'], 0, 0.64, z, 0.84, 0.22, 0.06, { b: 0.02 }); m.u('carro', PALO, [[0.3, 0.5, -0.2], [0.27, 0.62, 0.3], [0.25, 0.66, 0.75]], 0.026, 0.024, { par: true });
+    for (const [n, z] of [['ruedaF', -0.42], ['ruedaT', -1.02]]) { m.l(n, ['#34364a', '#1c1d2a'], 0.5, 0.26, z, 0.25, 0.25, 0.11, { r: [0, 0, H2], par: true, n: 16 }); m.l(n, METAL, 0.555, 0.26, z, 0.12, 0.12, 0.03, { r: [0, 0, H2], par: true, n: 10, me: 0.7 }); m.k(n, '#4a5068', 0.575, 0.26, z, 0.015, 0.22, 0.04, { par: true, b: 0.006 }); }
+    m.k('carro', ['#ffffff', '#c4cbda'], -0.16, 0.92, -1.0, 0.34, 0.68, 0.34, { r: [0, 0.2, 0.08], b: 0.04 }); m.k('carro', '#8f9ab4', -0.03, 0.98, -0.82, 0.03, 0.2, 0.03, { b: 0.01 }); m.l('carro', METAL, 0.2, 0.84, -0.98, 0.17, 0.17, 0.3, { r: [0.4, 0, 0.3], n: 14, me: 0.8 }); m.t('carro', NEGRO, 0.26, 0.98, -0.66, 0.15, 0.05, { r: [1.0, 0.4, 0], n: 16 }); m.u('carro', METAL, [[-0.35, 0.7, -0.5], [-0.42, 1.1, -0.8], [-0.3, 1.38, -1.2]], 0.03, 0.03, { me: 0.8 });
+    const j = new Obra(); persona(j, { ropa: 'EQ', manga: 'EQL', pantalon: ['#6a5a4a', '#40342a'], bota: ['#4a3a30', '#2a1e18'] }); bigote(j, ['#4a3a32', '#2a1e1a']); gorra(j, 'EQO', 'EQO'); pieza(j, 'manoD', 'fierro', -0.312, 0.36, 0.03, 0.8); sumar(m, j, 'carro', 0.7, 0, 0.34, -0.36);
+    const N = m.num; for (const l of ['I', 'D']) { const h = m.huesos[N['pierna' + l]]; void h; }
+  },
+  pombero(m) {
+    // todo negro y deforme: joroba, un brazo larguísimo, el otro cortito, cabeza ladeada con un bulto
+    const N = ['#1a1424', '#050308'], Q = ['#241a32', '#0a060f'];
+    huesosPersona(m); m.h('mandibula', 'cabeza', 0.02, 1.0, 0.12);
+    m.e('torso', N, 0, 0.6, 0, 0.27, 0.27, 0.22); m.e('torso', Q, 0.12, 0.8, -0.14, 0.24, 0.2, 0.2); m.e('cadera', N, 0, 0.42, 0, 0.22, 0.14, 0.18); m.e('torso', Q, -0.16, 0.5, 0.1, 0.12, 0.13, 0.1);
+    for (let i = 0; i < 6; i++) m.l('torso', N, 0.02 + (i % 2 ? 0.1 : 0), 0.62 + i * 0.07, -0.26 + i * 0.012, 0.004, 0.045, 0.2 + (i % 2) * 0.07, { r: [-1.0 + i * 0.12, 0, (i % 2 ? -0.35 : 0.2)], n: 6 });
+    m.l('piernaI', N, 0.12, 0.32, 0, 0.09, 0.06, 0.26); m.l('pantI', N, 0.13, 0.13, 0, 0.06, 0.05, 0.22); m.k('pantI', Q, 0.13, 0.04, 0.07, 0.15, 0.08, 0.3, { b: 0.035 }); m.l('piernaD', N, -0.13, 0.3, 0, 0.13, 0.1, 0.26); m.l('pantD', N, -0.13, 0.13, 0, 0.11, 0.09, 0.2); m.k('pantD', Q, -0.13, 0.04, 0.05, 0.22, 0.08, 0.26, { b: 0.035 });
+    m.l('brazoI', N, 0.28, 0.66, 0, 0.055, 0.045, 0.2); m.l('anteI', N, 0.3, 0.5, 0.01, 0.045, 0.04, 0.16); m.e('manoI', Q, 0.31, 0.4, 0.02, 0.055, 0.06, 0.05); for (let i = 0; i < 3; i++) m.l('manoI', N, 0.27 + i * 0.04, 0.31, 0.03, 0.02, 0.003, 0.13, { n: 5 });
+    m.l('brazoD', N, -0.29, 0.62, 0, 0.1, 0.075, 0.34); m.l('anteD', N, -0.31, 0.36, 0.01, 0.085, 0.07, 0.4); m.e('manoD', Q, -0.315, 0.16, 0.03, 0.12, 0.11, 0.1); for (let i = 0; i < 4; i++) m.l('manoD', N, -0.4 + i * 0.06, 0.02, 0.05 + (i % 2) * 0.03, 0.03, 0.003, 0.26, { r: [-0.25, 0, (i - 1.5) * 0.12], n: 6 });
+    m.e('cabeza', N, 0.02, 1.1, 0.02, 0.27, 0.25, 0.25); m.e('cabeza', Q, 0.2, 1.24, -0.03, 0.15, 0.14, 0.15); m.l('cabeza', N, -0.22, 1.36, -0.02, 0.004, 0.08, 0.32, { r: [0, 0, 0.55], n: 6 }); m.l('cabeza', N, 0.05, 1.42, -0.06, 0.004, 0.06, 0.2, { r: [-0.3, 0, -0.1], n: 6 });
+    m.e('cabeza', '#fff4f8', 0.12, 1.15, 0.225, 0.085, 0.095, 0.05, { em: 0.9 }); m.e('cabeza', '#ff1020', 0.12, 1.145, 0.272, 0.03, 0.034, 0.02, { em: 1 }); m.e('cabeza', '#fff4f8', -0.1, 1.11, 0.24, 0.05, 0.055, 0.035, { em: 0.9 }); m.e('cabeza', '#ff1020', -0.1, 1.108, 0.27, 0.02, 0.022, 0.016, { em: 1 });
+    m.k('cabeza', '#4a0610', 0.02, 0.985, 0.2, 0.3, 0.06, 0.1, { b: 0.025, em: 0.25 }); m.e('mandibula', N, 0.02, 0.93, 0.1, 0.19, 0.07, 0.16); for (let i = 0; i < 6; i++) { m.l('cabeza', HUESO, -0.1 + i * 0.048, 0.97 - (i % 2) * 0.012, 0.255, 0.018, 0.002, 0.07 + (i % 2) * 0.03, { n: 5 }); if (i < 5) m.l('mandibula', HUESO, -0.075 + i * 0.048, 0.975, 0.24, 0.002, 0.017, 0.05 + (i % 2) * 0.025, { n: 5 }); }
+  },
+  cuevaPombero(m) {
+    const C = ['#6a6280', '#3a3448'], P = { plano: true, n: 7 }; m.h('cuerpo', null, 0, 0, 0).h('extra', 'cuerpo', 0, 0.4, 0);
+    for (const [x, y, z, a, b, c] of [[-0.62, 0.35, 0, 0.42, 0.55, 0.6], [0.62, 0.32, 0, 0.42, 0.5, 0.6], [0, 0.95, -0.05, 0.72, 0.36, 0.62], [0, 0.5, -0.55, 0.7, 0.7, 0.36], [-0.42, 0.8, 0.12, 0.34, 0.36, 0.42], [0.46, 0.76, 0.1, 0.34, 0.34, 0.42], [-0.2, 1.22, -0.12, 0.3, 0.24, 0.3]]) m.e('cuerpo', C, x, y, z, a, b, c, P);
+    m.e('cuerpo', '#040207', 0, 0.36, 0.2, 0.4, 0.5, 0.34); m.l('cuerpo', '#2a2434', 0, 0.02, 0.1, 0.95, 1.0, 0.05, { n: 14 }); for (const [x, h] of [[-0.26, 0.24], [-0.1, 0.15], [0.12, 0.2], [0.28, 0.27]]) m.l('cuerpo', C, x, 0.8 - h * 0.5, 0.42, 0.07, 0.004, h, { n: 6, plano: true });
+    m.e('extra', '#ff2a2a', -0.12, 0.42, 0.52, 0.045, 0.05, 0.03, { em: 1 }); m.e('extra', '#ff2a2a', 0.1, 0.4, 0.53, 0.06, 0.066, 0.03, { em: 1 }); for (const [x, z] of [[-0.78, 0.6], [0.8, 0.55]]) { m.e('cuerpo', HUESO, x, 0.12, z, 0.12, 0.11, 0.11); for (const s of [1, -1]) m.e('cuerpo', '#120a18', x + s * 0.045, 0.13, z + 0.1, 0.03, 0.034, 0.02); } bandera(m, 0.75, -0.3, 0.35);
+  },
   // ---------------------------------------------------------------- edificios
   torreta(m) { m.h('cuerpo', null, 0, 0.2, 0).h('torreta', 'cuerpo', 0, 0.45, 0).h('canon', 'torreta', 0, 0.62, 0); m.g('cuerpo', PALO, 0, 0, 0, [[0.92, 0], [0.95, 0.08], [0.88, 0.2], [0.5, 0.26], [0, 0.27]], { n: 20 }); m.g('cuerpo', ['#5a3a24', '#3a2416'], 0, 0, 0, [[0.9, 0.09], [0.965, 0.1], [0.94, 0.16], [0.88, 0.17]], { n: 20 }); for (let i = 0; i < 10; i++) { const a = (i / 10) * PI * 2; m.e('cuerpo', METAL, Math.sin(a) * 0.76, 0.23, Math.cos(a) * 0.76, 0.045, 0.035, 0.045, { me: 0.8 }); } for (const x of [0.27]) m.k('torreta', NEGRO, x, 0.45, 0, 0.11, 0.42, 0.34, { par: true, me: 0.4 }); m.l('canon', NEGRO, 0, 0.66, 0.3, 0.19, 0.24, 0.95, { r: [H2 - 0.2, 0, 0], n: 16, me: 0.6 }); m.e('canon', NEGRO, 0, 0.58, -0.16, 0.24, 0.24, 0.22, { me: 0.6 }); m.t('canon', ['#6a7090', '#3a3f56'], 0, 0.755, 0.76, 0.2, 0.045, { r: [-0.2, 0, 0], me: 0.6 }); m.e('canon', '#0e0c14', 0, 0.76, 0.78, 0.15, 0.15, 0.03, { r: [-0.2, 0, 0] }); m.e('torreta', 'EQ', 0.34, 0.6, 0, 0.05, 0.11, 0.11, { par: true, em: 0.2 }); bandera(m, 0.6, 0.55); },
   catapulta(m) { m.h('cuerpo', null, 0, 0.2, 0).h('torreta', 'cuerpo', 0, 0.3, 0).h('canon', 'torreta', 0, 0.46, -0.25); m.k('torreta', PALO, 0.34, 0.36, 0, 0.13, 0.14, 1.5, { par: true, b: 0.04 }); for (const z of [-0.6, 0.6]) m.k('torreta', PALO, 0, 0.36, z, 0.66, 0.12, 0.13, { b: 0.04 }); for (const z of [-0.45, 0.45]) { m.l('torreta', ['#8a5c38', '#54361f'], 0.47, 0.24, z, 0.24, 0.24, 0.1, { r: [0, 0, H2], par: true, n: 14 }); m.t('torreta', ['#4d536b', '#2b2f42'], 0.47, 0.24, z, 0.235, 0.03, { r: [0, H2, 0], par: true }); m.e('torreta', METAL, 0.53, 0.24, z, 0.03, 0.06, 0.06, { par: true, me: 0.8 }); } m.k('torreta', PALO, 0.34, 0.68, 0.2, 0.12, 0.6, 0.14, { r: [0.15, 0, 0], par: true, b: 0.04 }); m.l('torreta', PALO, 0, 0.94, 0.24, 0.08, 0.08, 0.84, { r: [0, 0, H2], n: 10 }); m.l('canon', PALO, 0, 0.6, -0.55, 0.05, 0.065, 1.05, { r: [-H2 + 0.35, 0, 0], n: 8 }); m.g('canon', ['#7d5530', '#54361f'], 0, 0.72, -1.02, [[0, -0.06], [0.16, -0.05], [0.24, 0.07], [0.2, 0.08], [0, 0.0]]); m.e('canon', ROCA, 0, 0.84, -1.02, 0.18, 0.17, 0.18, { plano: true, n: 7 }); bandera(m, 0.36, -0.62, 0.4); },
@@ -453,13 +509,16 @@ function gajo(a0, R) {
 
 // Suma un muñeco armado aparte, achicado y colgado de un hueso
 function sumar(m, j, padre, k, dx, dy, dz) {
-  const base = m.huesos.length, b0 = m.p.length / 3, P = m.num[padre];
+  const base = m.huesos.length, b0 = m.p.length / 3, P = padre === null ? -1 : m.num[padre];
   for (const h of j.huesos) { m.num[h.nombre] = m.huesos.length; m.huesos.push({ nombre: h.nombre, padre: h.padre < 0 ? P : h.padre + base, x: h.x * k + dx, y: h.y * k + dy, z: h.z * k + dz }); }
   for (let i = 0; i < j.p.length; i += 3) m.p.push(j.p[i] * k + dx, j.p[i + 1] * k + dy, j.p[i + 2] * k + dz);
   for (const v of j.n) m.n.push(v); for (const v of j.b) m.b.push(v); for (const v of j.c) m.c.push(v);
   for (let i = 0; i < j.a.length; i += 4) m.a.push(j.a[i] + base, j.a[i + 1], j.a[i + 2], j.a[i + 3]);
   for (const i of j.ix) m.ix.push(i + b0);
 }
+
+// Suma otro modelo suelto (sin colgarlo de nadie)
+function sumar3(m, j, k, dx, dy, dz) { sumar(m, j, null, k, dx, dy, dz); }
 
 function bandera(m, x, z, y = 0.1) { m.l('cuerpo', ['#7d5530', '#54361f'], x, y + 0.5, z, 0.028, 0.035, 1.0, { n: 7 }); m.h('bandera', 'cuerpo', x, y + 0.86, z); m.f('bandera', 'EQ', x, y + 0.84, z, [0, 0.15, 0, -0.15, 0.46, 0], 0.035, {}); m.e('cuerpo', ORO, x, y + 1.02, z, 0.045, 0.045, 0.045, { me: 0.7 }); }
 
@@ -473,9 +532,9 @@ function caballo(m, C, crin, huesos = false) {
 
 // ================================================================ armado (una sola vez por carta)
 
-const PERSONAS = new Set(['escudero', 'honderos', 'ratas', 'gauchos', 'pomberitos', 'hechicera', 'mole', 'cerbatanera', 'boleador', 'payador', 'fogonero', 'curandera', 'fisura', 'milico', 'lobizon', 'tatu', 'vizcachas', 'caminantes', 'corredor', 'enterrados', 'escupidor', 'hinchado', 'blindado', 'gigante', 'abominacion', 'nigromante', 'vampiro', 'llorona']);
+const PERSONAS = new Set(['escudero', 'honderos', 'ratas', 'gauchos', 'pomberitos', 'hechicera', 'mole', 'cerbatanera', 'boleador', 'payador', 'fogonero', 'curandera', 'fisura', 'milico', 'lobizon', 'tatu', 'vizcachas', 'caminantes', 'corredor', 'enterrados', 'escupidor', 'hinchado', 'blindado', 'gigante', 'abominacion', 'nigromante', 'vampiro', 'llorona', 'hincha', 'abuela', 'parrillero', 'arquero', 'pombero']);
 // largos de más: se achican enteros
-const TALLE = { yacare: 0.76, yarara: 0.8, gliptodonte: 0.86, tanque: 0.86, jinete: 0.88, yaguarete: 0.92, perrosZ: 0.9 };
+const TALLE = { bondi: 0.92, chatarrero: 0.86, yacare: 0.76, yarara: 0.8, gliptodonte: 0.86, tanque: 0.86, jinete: 0.88, yaguarete: 0.92, perrosZ: 0.9 };
 const hechos = new Map();
 export const hayModelo = (carta) => !!HACER[carta];
 export function modelo(carta) {
@@ -496,6 +555,9 @@ const TIRO = {
   dardo(p) { p.l('b', ['#efd992', '#b18c40'], 0, 0, 0, 0.012, 0.016, 0.42, { r: [H2, 0, 0], n: 6 }); p.l('b', METAL, 0, 0, 0.27, 0.002, 0.03, 0.14, { r: [H2, 0, 0], n: 6, me: 0.8 }); p.f('b', 'EQL', 0, 0, -0.2, [-0.08, -0.07, 0, 0.1, 0.08, -0.07], 0.02, { r: [H2, 0, 0] }); },
   flecha(p) { p.l('b', PALO, 0, 0, 0, 0.018, 0.018, 0.72, { r: [H2, 0, 0], n: 6 }); p.l('b', METAL, 0, 0, 0.42, 0.002, 0.05, 0.16, { r: [H2, 0, 0], n: 6, me: 0.8 }); for (const a of [0, H2]) p.f('b', 'EQL', 0, 0, -0.32, [-0.08, -0.1, -0.02, 0.1, 0.02, 0.1, 0.08, -0.1], 0.015, { r: [H2, a, 0] }); },
   virote(p) { p.l('b', PALO, 0, 0, 0, 0.03, 0.03, 0.8, { r: [H2, 0, 0], n: 7 }); p.l('b', METAL, 0, 0, 0.5, 0.002, 0.08, 0.24, { r: [H2, 0, 0], n: 6, me: 0.8 }); for (const a of [0, H2]) p.f('b', 'EQL', 0, 0, -0.36, [-0.12, -0.12, -0.03, 0.12, 0.03, 0.12, 0.12, -0.12], 0.02, { r: [H2, a, 0] }); },
+  chancleta(p) { p.k('b', ['#ff6a9a', '#c02a60'], 0, 0, 0, 0.15, 0.05, 0.4, { b: 0.025 }); p.k('b', '#ffc0d8', 0, 0.02, 0, 0.12, 0.03, 0.35, { b: 0.012 }); p.t('b', '#ffffff', 0, 0.02, 0.05, 0.075, 0.018, { arco: PI, n: 10 }); },
+  brasa(p) { p.e('b', ['#4a3034', '#1e1216'], 0, 0, 0, 0.13, 0.11, 0.13, { plano: true, n: 7 }); p.e('b', '#ff7a2a', 0.03, 0.03, 0.04, 0.1, 0.09, 0.1, { em: 1, plano: true, n: 6 }); },
+  chatarra(p) { p.l('b', METAL, 0, 0, 0, 0.17, 0.17, 0.07, { r: [H2, 0, 0], n: 14, me: 0.8 }); for (let i = 0; i < 7; i++) { const a = (i / 7) * PI * 2; p.k('b', METAL, Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0, 0.08, 0.08, 0.065, { r: [0, 0, a], b: 0.01, me: 0.8 }); } p.l('b', '#4a3a34', 0, 0, 0, 0.06, 0.06, 0.08, { r: [H2, 0, 0], n: 8 }); },
   bala(p) { p.e('b', '#fff2b0', 0, 0, 0, 0.045, 0.045, 0.24, { em: 1 }); },
   metralla(p) { p.e('b', '#fff2b0', 0, 0, 0, 0.055, 0.055, 0.34, { em: 1 }); },
   obus(p) { p.l('b', NEGRO, 0, 0, -0.05, 0.11, 0.11, 0.3, { r: [H2, 0, 0], n: 12, me: 0.7 }); p.e('b', ORO, 0, 0, 0.1, 0.11, 0.11, 0.17, { me: 0.8 }); p.e('b', '#ffd23f', 0, 0, -0.24, 0.08, 0.08, 0.13, { em: 1 }); },

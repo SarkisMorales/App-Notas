@@ -94,14 +94,20 @@ export class Batalla {
       factorTorre: s.factorTorre ?? 1, aturde: s.aturde || 0, veneno: s.veneno || null, alAparecer: s.alAparecer || null,
       aura: s.aura || null, cura: s.cura || null, cadena: s.cadena || null, kamikaze: s.kamikaze || null, furia: s.furia || null,
       muerteCrea: s.muerteCrea || null, bajan: s.bajan || null, grito: s.grito || null, trampa: s.trampa || null, elixir: s.elixir || null, quema: !!s.quemaAlrededor,
+      suelta: s.suelta || null, sueltos: 0, ataja: s.ataja || null, tAtaja: 0, junta: s.junta || null, crece: s.crece || null, tam: 1, aullido: s.aullido || null, tAullido: 0,
       tPulso: 0.3, tElix: 0, escudo: 0, escudoMax: 0, venT: 0, venD: 0, clon: false, enFuria: false, quien: team,
       estado: 'mover', obj: null, tAtk: 0, tBusca: 0, lentoT: 0, lentoF: 1, flash: 0,
       anda: this.rng() * 6, dirX: 0, dirY: team === 0 ? -1 : 1, viva: true, nacio: this.t,
       ultimoGolpe: -9, mira: team === 0 ? -Math.PI / 2 : Math.PI / 2,
     };
+    if (s.suelta) u.tGen = s.suelta.cada * 0.7;
+    if (u.crece) { u.crecido = 0; u.creceBase = { hp: s.hp, dano: s.dano, r: s.radio, masa: u.masa }; u.tam = u.crece.tam0; u.r = s.radio * u.tam; }
     this.ents.push(u);
     return u;
   }
+
+  // Cuánto elixir le cuesta esta carta a este jugador (en el modo Caos puede cambiar)
+  costoDe(quien, id) { return CARTAS[id].costo; }
 
   ajustarCasilla(x, y) {
     return [clamp(Math.floor(x) + 0.5, 0.5, W - 0.5), clamp(Math.floor(y) + 0.5, 0.5, H - 0.5)];
@@ -143,14 +149,15 @@ export class Batalla {
     const id = j.mano[slot];
     if (!id) return 'carta';
     const c = CARTAS[id];
-    if (j.elixir < c.costo) return 'elixir';
+    const costo = this.costoDe(quien, id);
+    if (j.elixir < costo) return 'elixir';
     [x, y] = this.ajustarCasilla(x, y);
     if (!this.zonaValida(team, id, x, y)) return 'zona';
-    j.elixir -= c.costo;
+    j.elixir -= costo;
     j.mano[slot] = j.cola.shift();
     j.cola.push(id);
     this.stats[quien].jugadas++;
-    this.stats[quien].elixirGastado += c.costo;
+    this.stats[quien].elixirGastado += costo;
     const nivel = j.niveles[id] || 1;
     this.ultimoGrupo = 0;
     if (c.tipo === 'hechizo') {
@@ -166,6 +173,7 @@ export class Batalla {
         u.quien = quien;
         if (banda) u.banda = banda;
         if (grupo && u.clase === 'tropa') this.aGuardia(u, grupo);
+        if (c.stats.casa) this.hacerCasa(u, c.stats.casa);
       });
     }
     this.ev('jugar', { team, p: quien, carta: id, x, y });
@@ -237,6 +245,7 @@ export class Batalla {
       return;
     }
     if (u.aura || u.cura) this.pulsos(u, dt);
+    this.vivir(u, dt);
     if (u.ctrl) this.combateControl(u, dt);
     else if (u.mando) this.combateMando(u, dt);
     else this.combate(u, dt, true);
@@ -268,6 +277,71 @@ export class Batalla {
       if (u.grupo) this.aGuardia(m, u.grupo);
     }
     this.ev('bajan', { team: u.team, x: u.x, y: u.y, carta: u.carta });
+  }
+
+  // La cueva del Pombero: queda atrás de él (él sale de adentro)
+  hacerCasa(u, casa) {
+    const atras = u.team === 0 ? 1 : -1;
+    const e = this.crearUnidad(u.team, casa, u.nivel, u.x, clamp(u.y + atras * 0.5, 0.9, H - 0.9));
+    e.quien = u.quien;
+    u.y = clamp(u.y - atras * 0.6, 0.4, H - 0.4);
+    if (!u.aereo && !u.cruzaRio) this.salirDelRio(u);
+    if (u.ancla) { u.ancla.x = u.x; u.ancla.y = u.y; }
+    return e;
+  }
+
+  // El Pombero se agranda de a poco: gana vida, golpe y tamaño (lo que ya le sacaron sigue sacado)
+  crecer(u, dt) {
+    const c = u.crece, b = u.creceBase;
+    if (u.crecido >= 1 || u.clon) return;
+    const antes = u.crecido, k = u.crecido = Math.min(1, antes + dt / c.dur);
+    const hero = u.heroe;
+    const mas = b.hp * (c.hp - 1) * (k - antes) * (hero ? HEROE.vida : 1);
+    u.hp += mas; u.hpMax += mas;
+    u.dano += b.dano * (c.dano - 1) * (k - antes) * (hero ? HEROE.dano : 1);
+    u.tam = (c.tam0 + (c.tam1 - c.tam0) * k) * (b.tam || 1);
+    u.r = b.r * u.tam;
+    u.masa = b.masa * (1 + k * 4);
+    if (Math.floor(antes * 3) !== Math.floor(k * 3) || (k >= 1 && antes < 1)) this.ev('crece', { team: u.team, x: u.x, y: u.y, k: Math.round(k * 100) });
+  }
+
+  // Lo que hace la tropa mientras vive, además de pelear
+  vivir(u, dt) {
+    if (u.tAtaja > 0) u.tAtaja -= dt;
+    if (u.crece) this.crecer(u, dt);
+    if (u.aullido) {
+      u.tAullido -= dt;
+      if (u.tAullido <= 0) { u.tAullido += u.aullido.cada; this.ev('aullido', { team: u.team, x: u.x, y: u.y, k: Math.round((u.crecido || 0) * 100), id: u.id, n: (u.nAullido = (u.nAullido ?? -1) + 1) }); }
+    }
+    if (u.suelta && u.sueltos < u.suelta.max) {
+      u.tGen -= dt * (u.lentoT > 0 ? u.lentoF : 1);
+      if (u.tGen <= 0) {
+        u.tGen += u.suelta.cada; u.sueltos++;
+        const atras = u.team === 0 ? 1 : -1, lado = u.sueltos % 2 ? 1 : -1;
+        const m = this.crearUnidad(u.team, u.suelta.carta, u.nivel, clamp(u.x + lado * (u.r + 0.2), 0.4, W - 0.4), clamp(u.y + atras * 0.3, 0.4, H - 0.4));
+        m.quien = u.quien;
+        if (u.banda) m.banda = u.banda;
+        if (u.clon) { m.hp = m.hpMax = 1; m.clon = true; }
+        if (!m.aereo && !m.cruzaRio) this.salirDelRio(m);
+        if (u.grupo) this.aGuardia(m, u.grupo);
+        this.ev('baja1', { team: u.team, x: m.x, y: m.y, carta: u.carta });
+      }
+    }
+  }
+
+  // El Arquero ataja el tiro y se lo devuelve al que lo mandó
+  atajar(o, p) {
+    if (!o.ataja || o.tAtaja > 0 || o.desplegando > 0 || p.devuelto || (o.lentoT > 0 && o.lentoF === 0)) return false;
+    const de = this.ents.find((e) => e.id === p.de && e.viva);
+    o.tAtaja = o.ataja.cada;
+    o.ultimoGolpe = this.t;
+    this.ev('ataja', { team: o.team, x: o.x, y: o.y });
+    if (!de) return true;
+    this.proys.push({
+      ...p, id: this.sigId++, team: o.team, x: o.x, y: o.y, x0: o.x, y0: o.y, z0: 0.6, obj: de, tx: de.x, ty: de.y, de: o.id, fin: false, devuelto: true, libre: false, heroe: false, autor: o,
+      objetivos: 'ambos', aereoObj: de.aereo, factorTorre: 0.35, total: Math.max(0.5, Math.hypot(de.x - o.x, de.y - o.y)),
+    });
+    return true;
   }
 
   // Golpe al caer (sapos, vizcachas que salen de la tierra, el viento del Pampero)
@@ -774,7 +848,7 @@ export class Batalla {
       const d = clamp(c.dist, 0.6, alc + u.r);
       const tx = clamp(u.x + Math.cos(c.ang) * d, 0, W), ty = clamp(u.y + Math.sin(c.ang) * d, 0, H);
       this.proys.push({
-        id: this.sigId++, team: u.team, x: u.x, y: u.y, x0: u.x, y0: u.y, z0: torre ? u.altura : 0.6, obj: null, tx, ty,
+        id: this.sigId++, de: u.id, team: u.team, x: u.x, y: u.y, x0: u.x, y0: u.y, z0: torre ? u.altura : 0.6, obj: null, tx, ty,
         vel: u.proyectil.vel, visual: u.proyectil.visual, dano: u.dano, area: u.area || 0, aturde: u.aturde, veneno: u.veneno, factorTorre: u.factorTorre ?? 1,
         objetivos: u.objetivos, lento: u.lento, aereoObj: false, fin: false, libre: true, heroe: true,
         total: Math.max(0.5, Math.hypot(tx - u.x, ty - u.y)),
@@ -1032,10 +1106,10 @@ export class Batalla {
     if (u.proyectil) {
       const z = u.clase === 'torre' ? u.altura : u.aereo ? u.alturaVuelo : 0.6;
       this.proys.push({
-        id: this.sigId++, team: u.team, x: u.x, y: u.y, x0: u.x, y0: u.y, z0: z, obj: u.proyectil.fijo ? null : o, tx: o.x, ty: o.y,
+        id: this.sigId++, de: u.id, team: u.team, x: u.x, y: u.y, x0: u.x, y0: u.y, z0: z, obj: u.proyectil.fijo ? null : o, tx: o.x, ty: o.y,
         vel: u.proyectil.vel, visual: u.proyectil.visual, dano, area: u.area, aturde: u.aturde, veneno: u.veneno, factorTorre: u.factorTorre, heroe: !!u.ctrl,
         objetivos: u.objetivos, lento: u.lento, aereoObj: o.aereo, fin: false,
-        total: Math.max(0.5, Math.hypot(o.x - u.x, o.y - u.y)),
+        total: Math.max(0.5, Math.hypot(o.x - u.x, o.y - u.y)), autor: u,
       });
       this.ev('disparo', { team: u.team, x: u.x, y: u.y, visual: u.proyectil.visual, clase: u.clase, heroe: !!u.ctrl });
     } else if (u.cadena) {
@@ -1131,8 +1205,10 @@ export class Batalla {
       if (d <= s + 0.05) {
         p.x = p.tx; p.y = p.ty; p.fin = true;
         this.porHeroe = p.heroe ? 1 + p.team : 0;
+        if (p.obj && p.obj.viva && p.obj.ataja && this.atajar(p.obj, p)) { this.porHeroe = 0; continue; }
+        this.autor = p.autor || null; // el modo Caos necesita saber quién tiró
         if (p.area > 0) {
-          this.areaDano(p.team, p.tx, p.ty, p.area, p.dano, p.objetivos === 'ambos' ? 'ambos' : 'tierra', { lento: p.lento, aturde: p.aturde, factorTorre: p.factorTorre ?? 1 });
+          this.areaDano(p.team, p.tx, p.ty, p.area, p.dano, p.objetivos === 'ambos' ? 'ambos' : 'tierra', { lento: p.lento, aturde: p.aturde, veneno: p.veneno, factorTorre: p.factorTorre ?? 1 });
         } else if (p.obj && p.obj.viva) {
           const o = p.obj;
           this.danar(o, p.dano * (o.clase === 'torre' ? p.factorTorre ?? 1 : 1), p.team);
@@ -1140,7 +1216,7 @@ export class Batalla {
           if (p.aturde && o.viva) this.aplicarEfecto(o, 0, p.aturde, 'aturde');
           if (p.veneno && o.viva) this.envenenar(o, p.veneno);
         }
-        this.porHeroe = 0;
+        this.porHeroe = 0; this.autor = null;
         this.ev('impacto', { heroe: !!p.heroe, team: p.team, x: p.tx, y: p.ty, visual: p.visual, area: p.area, aereo: p.aereoObj });
       } else {
         p.x += (dx / d) * s;
@@ -1203,7 +1279,9 @@ export class Batalla {
             const c = this.crearUnidad(e.team, e.carta, e.nivel, clamp(e.x + (e.x < h.x ? -0.6 : 0.6), 0.4, W - 0.4), e.y, 0);
             c.desplegando = c.despliegueTotal = 0.35;
             c.hp = c.hpMax = 1; c.clon = true; c.quien = e.quien;
-            c.alAparecer = null; c.muerteCrea = null; c.dmgMuerte = null; c.bajan = null;
+            c.alAparecer = null; c.muerteCrea = null; c.dmgMuerte = null; c.bajan = null; c.suelta = null; c.junta = null;
+            if (e.tam !== 1) { c.tam = e.tam; c.r = e.r; }
+            if (e.crece) c.dano = e.dano;
             if (!c.aereo && !c.cruzaRio) this.salirDelRio(c);
           }
           this.ev(h.tipo, { x: h.x, y: h.y, area: h.s.area, team: h.team });
@@ -1291,6 +1369,7 @@ export class Batalla {
           this.ev('explosion', { x: e.x, y: e.y, area: e.dmgMuerte.area, sub: e.dmgMuerte.visual || 'rocas', team: e.team });
         }
         if (e.muerteCrea) nacen.push(e);
+        if (e.clase === 'tropa' && !e.clon) this.juntar(e);
       }
     }
     if (alguna) {
@@ -1311,6 +1390,20 @@ export class Batalla {
     }
     if (this.fase === 'extra' && this.coronas[0] !== this.coronas[1]) {
       this.terminar(this.coronas[0] > this.coronas[1] ? 0 : 1, 'muerteSubita');
+    }
+  }
+
+  // El Chatarrero junta lo que cae cerca: elixir para su dueño y un poco de vida para él
+  juntar(m) {
+    for (const u of this.ents) {
+      if (!u.junta || !u.viva || u.team === m.team || u.desplegando > 0 || u.clon) continue;
+      if (Math.hypot(u.x - m.x, u.y - m.y) > u.junta.area) continue;
+      const c = CARTAS[m.carta], cant = Math.max(0.1, (c.costo / (c.offsets || [0]).length) * u.junta.parte);
+      const j = this.jug[u.quien ?? u.team];
+      if (j) j.elixir = Math.min(ELIXIR_MAX, j.elixir + cant);
+      u.hp = Math.min(u.hpMax, u.hp + u.junta.cura);
+      this.ev('junta', { team: u.team, p: u.quien ?? u.team, x: m.x, y: m.y, tx: u.x, ty: u.y, cant: Math.round(cant * 10) / 10 });
+      return;
     }
   }
 

@@ -26,6 +26,7 @@ import {
   hayRegaloTienda, anotarPartida, segundosAMañana, PREMIO_MISIONES,
 } from './progreso.js';
 import { Defensa, nivelEnemigo, OLA_FINAL, CURVA } from './defensa.js';
+import { BatallaCaos, POTENCIADORES, MODS, RAREZA_MOD, TIEMPO_ELEGIR, estadoCaos } from './caos.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -56,6 +57,7 @@ let cartaHUDSig = null;
 let iaDemo = null; // con ?demo la computadora juega por vos (para probar)
 // modo Comandante: elegís tus tropas en el mapa y las mandás adonde quieras (pegan solas a lo que tengan a tiro)
 let comandante = false;
+let caos = false; // modo Caos: potenciadores al azar durante la batalla
 let zombiTeam = -1; // en el modo Zombis: qué equipo son los zombis (-1: no es el modo Zombis)
 let practicaZombi = false; // modo Zombis contra la compu
 let primera = null; // modo Primera persona: la partida en 3D que se está jugando
@@ -106,10 +108,13 @@ function cartaViva(cont, id, w = 240, h = 300) {
   animarRetrato(cv, id, CARTAS[id].rareza);
 }
 
+// el marco de la carta: por rareza, o todo negro (el Pombero)
+const marco = (id) => (CARTAS[id].negra ? 'negra' : CARTAS[id].rareza);
+
 function crearCarta(id, { costo = true, clase = '' } = {}) {
   const c = CARTAS[id];
   const el = document.createElement('div');
-  el.className = `carta r-${c.rareza} ${clase}`;
+  el.className = `carta r-${c.negra ? 'negra' : c.rareza} ${clase}`;
   el.innerHTML = `<img class="arte" src="${imgCarta(id)}" alt="${c.nombre}" draggable="false">` +
     (costo ? `<div class="costo">${ico('elixir')}<b>${c.costo}</b></div>` : '');
   el.dataset.id = id;
@@ -702,7 +707,7 @@ function detalleCarta(id) {
     pie = `Se desbloquea en ${ARENAS[c.arena].nombre} (${ARENAS[c.arena].desde} trofeos)`;
   }
   const { caja, cerrar } = modal(`
-    <div class="det-cab"><div class="carta r-${c.rareza}"><img class="arte" src="${imgCarta(id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div>
+    <div class="det-cab"><div class="carta r-${c.negra ? 'negra' : c.rareza}"><img class="arte" src="${imgCarta(id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div>
       <div class="det-info"><div class="det-nombre">${c.nombre}</div><div class="det-rareza" style="color:${rar.color}">${rar.nombre} · ${c.mixta ? 'Mixta' : c.tipo === 'hechizo' ? 'Hechizo' : c.tipo === 'edificio' ? 'Edificio' : 'Tropa'}</div><div class="det-nivel">${pie}</div></div></div>
     <p class="det-desc">${c.desc}</p>
     <div class="tabla-stats">${filas}</div>
@@ -743,9 +748,9 @@ function hace(t) {
 function filaHistorial(h) {
   const def = h.modo === 'defensa' || h.modo === 'defensa-duo';
   const clase = def ? (h.g === 0 ? 'gano' : 'olas') : h.g === 0 ? 'gano' : h.g === 1 ? 'perdio' : 'empate';
-  const ico1 = { ia: '⚔️', amigo: '🤝', defensa: '🛡️', 'defensa-duo': '🛡️', comandante: '🎯', zombi: '🧟', primera: '👁️' }[h.modo] || '⚔️';
+  const ico1 = { ia: '⚔️', amigo: '🤝', defensa: '🛡️', 'defensa-duo': '🛡️', comandante: '🎯', zombi: '🧟', primera: '👁️', caos: '🌪️' }[h.modo] || '⚔️';
   const titulo = def ? (h.g === 0 ? '¡Defensa ganada!' : `${h.olas} oleadas`) : h.g === 0 ? 'Victoria' : h.g === 1 ? 'Derrota' : 'Empate';
-  const sub = def ? (h.modo === 'defensa-duo' ? `Defensa con ${esc(h.rival || 'un amigo')}` : 'Defensa solo') : `${h.modo === 'amigo' ? 'Amistosa con' : h.modo === 'comandante' ? 'Comandante contra' : h.modo === 'zombi' ? 'Zombis contra' : h.modo === 'primera' ? 'Primera persona contra' : 'contra'} ${esc(h.rival || 'Rival')}`;
+  const sub = def ? (h.modo === 'defensa-duo' ? `Defensa con ${esc(h.rival || 'un amigo')}` : 'Defensa solo') : `${h.modo === 'amigo' ? 'Amistosa con' : h.modo === 'comandante' ? 'Comandante contra' : h.modo === 'zombi' ? 'Zombis contra' : h.modo === 'primera' ? 'Primera persona contra' : h.modo === 'caos' ? 'Caos contra' : 'contra'} ${esc(h.rival || 'Rival')}`;
   const der = def ? '' : `<div class="h-cor"><b class="azul">${h.cor?.[0] ?? 0}</b>-<b class="rojo">${h.cor?.[1] ?? 0}</b></div>`;
   const tro = h.tro ? `<div class="h-tro ${h.tro < 0 ? 'menos' : ''}">${ico('trofeo')}${h.tro > 0 ? '+' : ''}${h.tro}</div>` : '';
   return `<div class="h-fila ${clase}"><div class="h-ico">${ico1}</div><div class="h-txt"><b>${titulo}</b><small>${sub} · ${hace(h.t)}</small></div>${der}${tro}</div>`;
@@ -784,7 +789,7 @@ function pintarPerfil() {
     const cartas = IDS.filter((id) => CARTAS[id].arena === a.id && a.id > 0);
     const marca = a.id === actual.id ? '<em class="af-marca">Estás acá</em>' : a.id > actual.id ? `<em class="af-marca bloq">${ico('candado')}</em>` : '';
     fila.insertAdjacentHTML('beforeend', `<div class="af-txt"><small>Arena ${a.id + 1} · ${ico('trofeo')} ${a.desde}</small><span>${a.nombre}</span>` +
-      (cartas.length ? `<div class="af-cartas">${cartas.map((id) => `<img class="r-${CARTAS[id].rareza}" src="${imgCarta(id)}" alt="">`).join('')}</div>` : '<div class="af-nota">Cartas iniciales</div>') + `</div>${marca}`);
+      (cartas.length ? `<div class="af-cartas">${cartas.map((id) => `<img class="r-${marco(id)}" src="${imgCarta(id)}" alt="">`).join('')}</div>` : '<div class="af-nota">Cartas iniciales</div>') + `</div>${marca}`);
     cont.appendChild(fila);
   }
 }
@@ -825,7 +830,7 @@ function pintarTienda() {
   cont.innerHTML = '';
   for (const o of ofertasHoy()) {
     const el = document.createElement('button');
-    el.className = `oferta r-${CARTAS[o.id].rareza} ${o.comprada ? 'comprada' : ''}`;
+    el.className = `oferta r-${marco(o.id)} ${o.comprada ? 'comprada' : ''}`;
     const carta = crearCarta(o.id);
     carta.insertAdjacentHTML('beforeend', `<div class="of-cant">x${o.cant}</div>${o.comprada ? '<div class="of-listo">✓</div>' : ''}`);
     el.appendChild(carta);
@@ -847,7 +852,7 @@ function pintarTienda() {
 function confirmarOferta(o) {
   const c = CARTAS[o.id];
   const { caja, cerrar } = modal(`<h2>${c.nombre}</h2>
-    <div class="compra-cab"><div class="carta r-${c.rareza}"><img class="arte" src="${imgCarta(o.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div>
+    <div class="compra-cab"><div class="carta r-${c.negra ? 'negra' : c.rareza}"><img class="arte" src="${imgCarta(o.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div>
     <div><div class="compra-cant">x${o.cant}</div><div class="det-rareza" style="color:${RAREZAS[c.rareza].color}">${RAREZAS[c.rareza].nombre}</div>
     <div class="compra-tengo">${perfil.cartas[o.id] ? `Tenés ${perfil.cartas[o.id].cant} · Nivel ${perfil.cartas[o.id].nivel}` : '¡No la tenés!'}</div></div></div>
     <div class="botonera"><button class="btn-verde" id="btnComprar">Comprar · ${ico('oro')} ${o.oro}</button></div>`);
@@ -887,7 +892,7 @@ function reclamarRegalo() {
   const c = CARTAS[r.id];
   sonido.play('carta-sale');
   const { caja } = modal(`<h2>¡Regalo del día ${r.dia}!</h2>
-    <div class="premio-grande"><div class="carta r-${c.rareza}" style="width:150px"><img class="arte" src="${imgCarta(r.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div>${r.nueva ? '<div class="nueva">¡Nueva!</div>' : ''}</div><div class="pg-cant">x${r.cant}</div><div class="pg-nombre">${c.nombre}</div></div>
+    <div class="premio-grande"><div class="carta r-${c.negra ? 'negra' : c.rareza}" style="width:150px"><img class="arte" src="${imgCarta(r.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div>${r.nueva ? '<div class="nueva">¡Nueva!</div>' : ''}</div><div class="pg-cant">x${r.cant}</div><div class="pg-nombre">${c.nombre}</div></div>
     <div class="botonera"><button class="btn-amarillo" data-cerrar>¡Genial!</button></div>`, { alCerrar: repintar });
   cartaViva(caja.querySelector('.premio-grande .carta'), r.id, 300, 375);
   repintar();
@@ -1041,9 +1046,9 @@ function mostrarCofre(res) {
     }
     const c = CARTAS[it.id];
     const el = document.createElement('div');
-    el.className = `premio-grande pg-carta pr-${c.rareza}`;
+    el.className = `premio-grande pg-carta pr-${c.negra ? 'negra' : c.rareza}`;
     el.innerHTML = `<div class="vuelo"><div class="giro"><div class="dorso"><i></i></div>` +
-      `<div class="carta r-${c.rareza}"><img class="arte" src="${imgCarta(it.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div></div></div>` +
+      `<div class="carta r-${c.negra ? 'negra' : c.rareza}"><img class="arte" src="${imgCarta(it.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div></div></div>` +
       `<div class="pg-info"><div class="pg-cant">x${it.cant}</div><div class="pg-nombre">${c.nombre}</div><div class="pg-rareza">${RAREZA_TITULO[c.rareza] || ''}</div></div>` +
       (it.nueva ? '<div class="sello">¡Nueva!</div>' : '');
     escena.appendChild(el);
@@ -1107,7 +1112,7 @@ function mostrarCofre(res) {
     E.irse();
     capa.dataset.tono = '';
     sonido.play('resumen');
-    const fichas = res.premios.map((p) => `<div class="rc"><div class="carta r-${CARTAS[p.id].rareza}"><img class="arte" src="${imgCarta(p.id)}" alt=""></div><span>x${p.cant}</span>${p.nueva ? '<em>¡Nueva!</em>' : ''}</div>`);
+    const fichas = res.premios.map((p) => `<div class="rc"><div class="carta r-${marco(p.id)}"><img class="arte" src="${imgCarta(p.id)}" alt=""></div><span>x${p.cant}</span>${p.nueva ? '<em>¡Nueva!</em>' : ''}</div>`);
     fichas.push(`<div class="rc rc-oro">${ico('oro')}<span>${res.oro}</span></div>`);
     setTimeout(() => {
       escena.innerHTML = `<div class="resumen-cofre">${fichas.map((f, k) => f.replace('class="rc', `style="--k:${k}" class="rc`)).join('')}</div>`;
@@ -1257,6 +1262,7 @@ function medirBatalla() {
   const L = R.L;
   document.querySelector('.coronas-lado').style.top = (L.oy + MEDIO * L.T) + 'px';
   $('toast').style.bottom = panelH + 14 + 'px';
+  $('modsYo').style.bottom = panelH + 16 + 'px';
   $('tutorial').style.bottom = panelH + 14 + 'px';
   $('btnEmote').style.bottom = panelH + 12 + 'px';
   $('elixirAmigo').style.bottom = panelH + 14 + 'px';
@@ -1270,6 +1276,7 @@ function empezarBatalla(cfg = null) {
   if (!cfg || cfg.solo) modo = 'ia';
   defensa = !!(cfg && cfg.modo === 'defensa');
   comandante = !!(cfg && cfg.modo === 'comandante');
+  caos = !!(cfg && cfg.modo === 'caos');
   zombiTeam = cfg && cfg.modo === 'zombi' ? (cfg.zombi | 0) : -1;
   practicaZombi = zombiTeam >= 0 && modo === 'ia';
   mandoSel = null; mandoToque = null; mandoAyuda = 0;
@@ -1280,11 +1287,11 @@ function empezarBatalla(cfg = null) {
   statsInv = { jugadas: 0, elixirGastado: 0 };
   R.conVolumen = graficos() !== 'ligera';
   if (modo === 'invitado') {
-    vista = new Vista({ mazos: cfg.mazos, niveles: cfg.mazos.map(nivelesAmistosos), defensa });
+    vista = new Vista({ mazos: cfg.mazos, niveles: cfg.mazos.map(nivelesAmistosos), defensa, caos });
     B = vista.b;
   } else if (modo === 'anfitrion') {
     const opts = { mazos: cfg.mazos, niveles: cfg.mazos.map(nivelesAmistosos), semilla: cfg.semilla };
-    B = defensa ? new Defensa({ ...opts, jugadores: 2 }) : new Batalla(opts);
+    B = defensa ? new Defensa({ ...opts, jugadores: 2 }) : caos ? new BatallaCaos(opts) : new Batalla(opts);
     fotoK = 0; pasosRed = 0; salidaEventos = [];
   } else if (defensa) {
     B = new Defensa({ mazos: [perfil.mazo], niveles: [nivelesDefensa()], jugadores: 1 });
@@ -1295,7 +1302,8 @@ function empezarBatalla(cfg = null) {
     B = new Batalla({ mazos, niveles: mazos.map(nivelesAmistosos) });
     rivalIA = new IA(B, 1, { habilidad: 0.7, semilla: (Math.random() * 1e9) | 0 });
   } else {
-    B = new Batalla({ mazos: [perfil.mazo, rival.mazo], niveles: [nivelesMazo(), rival.niveles] });
+    const op = { mazos: [perfil.mazo, rival.mazo], niveles: [nivelesMazo(), rival.niveles] };
+    B = caos ? new BatallaCaos({ ...op, auto: [new URLSearchParams(location.search).has('demo'), true] }) : new Batalla(op);
     if (comandante) B.mando[0] = true;
     rivalIA = new IA(B, 1, { habilidad: rival.habilidad, semilla: (Math.random() * 1e9) | 0 });
     iaDemo = new URLSearchParams(location.search).has('demo') ? new IA(B, 0, { habilidad: 0.8, semilla: 5 }) : null;
@@ -1306,6 +1314,7 @@ function empezarBatalla(cfg = null) {
   $('elixirAmigo').classList.toggle('oculto', !(defensa && online));
   $('btnTormenta').classList.toggle('oculto', !defensa);
   $('batalla').classList.toggle('comandante', comandante);
+  cerrarCaos();
   $('mando').classList.toggle('oculto', !comandante);
   $('fuerza').classList.add('oculto');
   tormentaArmada = false; tormentaEnviada = 0;
@@ -1356,6 +1365,7 @@ function armarMano() {
   for (let i = 0; i < 4; i++) {
     if (manoActual[i] === j.mano[i]) continue;
     const el = crearCarta(j.mano[i], { clase: manoActual.length ? 'entra' : '' });
+    if (caos) ponerMods(el, j.mano[i]);
     el.dataset.slot = i;
     cont.replaceChild(el, cont.children[i]);
   }
@@ -1363,8 +1373,9 @@ function armarMano() {
   const sig = j.cola[0];
   if (cartaHUDSig !== sig) {
     const s = $('siguiente');
-    s.className = `carta mini r-${CARTAS[sig].rareza}`;
-    s.innerHTML = `<img class="arte" src="${imgCarta(sig)}" alt=""><div class="costo">${ico('elixir')}<b>${CARTAS[sig].costo}</b></div>`;
+    s.className = `carta mini r-${marco(sig)}`;
+    s.innerHTML = `<img class="arte" src="${imgCarta(sig)}" alt=""><div class="costo">${ico('elixir')}<b>${B.costoDe(0, sig)}</b></div>`;
+    if (caos) ponerMods(s, sig);
     cartaHUDSig = sig;
   }
   if (elegida !== null) for (const el of cont.children) el.classList.toggle('elegida', +el.dataset.slot === elegida);
@@ -1391,13 +1402,14 @@ function hud() {
   for (let i = 0; i < 4; i++) {
     const el = hijos[i];
     if (!el) continue;
-    const cara = CARTAS[j.mano[i]].costo > j.elixir;
+    const cara = B.costoDe(0, j.mano[i]) > j.elixir;
     if (!cara && el.classList.contains('cara')) { el.classList.remove('lista'); void el.offsetWidth; el.classList.add('lista'); }
     el.classList.toggle('cara', cara);
     el.classList.toggle('espera', defensa && B.faseOla === 'pausa' && B.fase !== 'fin');
     el.classList.toggle('pendiente', !!vista && (!vista.ultima || vista.slotsPendientes.has(i)));
   }
   if (modo !== 'ia') hudRed();
+  if (caos) hudCaos();
   if (defensa) { hudDefensa(); return; }
   $('reloj').textContent = formatoTiempo(B.restante);
   const rel = $('reloj').parentElement;
@@ -1551,7 +1563,7 @@ function anunciar(txt, chico = '', voz = '') {
   el.className = 'anuncio ver';
   sonido.play('anuncio');
   vibrar('fuerte');
-  if (voz && locutorActivo()) setTimeout(() => sonido.hablar(voz, { pitch: 1.05, rate: 1.12 }), 120);
+  if (voz && locutorActivo()) setTimeout(() => sonido.decir(voz, { pitch: 1.05, rate: 1.12, prio: 4 }), 120);
 }
 
 function anotarCorona(e) {
@@ -1630,6 +1642,7 @@ function procesarEventos() {
         $('reloj').parentElement.classList.add('extra');
         ultimaCuenta = 99;
         break;
+      case 'caosOferta': case 'caosListo': case 'caosElegido': case 'caosSigue': salidaCaos = true; break;
       case 'fin': finalizar(); break;
     }
   }
@@ -1895,7 +1908,7 @@ function statsResultado(s, desde, bajas = null) {
   if (!filas.length && !top) { cont.innerHTML = ''; cont.classList.add('oculto'); return; }
   cont.classList.remove('oculto');
   cont.style.animationDelay = (desde / 1000).toFixed(2) + 's';
-  cont.innerHTML = (top ? `<div class="rs-carta"><div class="carta r-${CARTAS[top].rareza}"><img class="arte" src="${imgCarta(top)}" alt=""><span class="rs-veces">x${usadas[top]}</span></div><small>La que más<br>tiraste</small></div>` : '') +
+  cont.innerHTML = (top ? `<div class="rs-carta"><div class="carta r-${marco(top)}"><img class="arte" src="${imgCarta(top)}" alt=""><span class="rs-veces">x${usadas[top]}</span></div><small>La que más<br>tiraste</small></div>` : '') +
     `<div class="rs-filas">${filas.map(([ic, t, n], i) => `<div class="rs-fila" style="animation-delay:${((desde + 120 + i * 110) / 1000).toFixed(2)}s">${ico(ic)}<span>${t}</span><b>${n}</b></div>`).join('')}</div>`;
 }
 
@@ -1903,7 +1916,7 @@ function mostrarResultado() {
   $('resultado').classList.toggle('defensa', defensa);
   if (defensa) { mostrarResultadoDefensa(); return; }
   if (modo !== 'ia') { mostrarResultadoAmistoso(); return; }
-  if (comandante || practicaZombi) { mostrarResultadoComandante(); return; }
+  if (comandante || practicaZombi || caos) { mostrarResultadoComandante(); return; }
   $('btnRevancha').classList.add('oculto');
   $('resEstado').textContent = '';
   $('btnAceptar').textContent = 'Aceptar';
@@ -1934,7 +1947,7 @@ function mostrarResultado() {
     irPagina('pagBatalla');
     if (r.arenaNueva) {
       modal(`<h2>¡Arena nueva!</h2><canvas id="cvArenaNueva" width="360" height="250" style="width:100%;border-radius:14px;border:3px solid #1b1030"></canvas>
-        <p>Llegaste a <b>${r.arenaNueva.nombre}</b>.</p>${r.cartasNuevas.length ? `<p>Cartas nuevas desbloqueadas:</p><div class="botonera">${r.cartasNuevas.map((id) => `<div class="carta r-${CARTAS[id].rareza}" style="width:80px"><img class="arte" src="${imgCarta(id)}" alt=""></div>`).join('')}</div><p>Ya las podés poner en tu mazo y te pueden salir en los cofres.</p>` : ''}
+        <p>Llegaste a <b>${r.arenaNueva.nombre}</b>.</p>${r.cartasNuevas.length ? `<p>Cartas nuevas desbloqueadas:</p><div class="botonera">${r.cartasNuevas.map((id) => `<div class="carta r-${marco(id)}" style="width:80px"><img class="arte" src="${imgCarta(id)}" alt=""></div>`).join('')}</div><p>Ya las podés poner en tu mazo y te pueden salir en los cofres.</p>` : ''}
         <div class="botonera"><button class="btn-amarillo" data-cerrar>¡Vamos!</button></div>`);
       pintarMiniArena($('cvArenaNueva'), r.arenaNueva.paleta);
       sonido.play('mejora');
@@ -2189,6 +2202,151 @@ function terminarPrimera(d) {
   cerrarPrimera();
 }
 
+// ---------------------------------------------------------------- modo Caos
+
+let salidaCaos = false; // hay novedades del Caos para mandarle al amigo
+let caosVisto = ''; // lo último que se pintó en la pantalla de elegir
+let modsVistos = '';
+
+function menuCaos() {
+  if (pantalla !== 'lobby') return;
+  sonido.play('boton');
+  const { caja } = modal(`<h2>🌪️ Modo Caos</h2>
+    <p>Una batalla normal… hasta que se frena todo y te dan a elegir entre <b>dos potenciadores</b> al azar para una carta de tu mazo.</p>
+    <ul class="reglas">
+      <li>⏱️ Pasa <b>5 veces</b>: al empezar, dos en el medio, una cerca del final y otra en la muerte súbita.</li>
+      <li>🎁 El potenciador le queda a esa carta <b>hasta que termina</b> la partida.</li>
+      <li>🟣 Cada ronda tocan más raros. En la cuarta podés <b>combinar dos</b> en la misma carta.</li>
+      <li>👀 Tu rival también elige, y ves lo que le tocó.</li>
+    </ul>
+    <div class="botonera"><button class="btn-gris btn-chico" id="btnVerMods">Ver los ${MODS.length} potenciadores</button></div>
+    <p class="def-nota">No suma ni resta trofeos.</p>
+    <div class="botonera fija"><button class="btn-amarillo" id="btnCaosJugar">Contra la compu</button><button class="btn-azul" id="btnCaosAmigo">Con un amigo</button></div>`);
+  caja.querySelector('#btnCaosJugar').onclick = () => { cerrarModal(); jugarCaos(); };
+  caja.querySelector('#btnCaosAmigo').onclick = () => { sonido.play('boton'); pedirNombre(menuCaosAmigo); };
+  caja.querySelector('#btnVerMods').onclick = () => { sonido.play('boton'); listaMods(); };
+}
+
+function listaMods() {
+  const l = MODS.map((m) => POTENCIADORES[m]).sort((a, b) => a.r - b.r);
+  const { caja } = modal(`<h2>Potenciadores</h2><div class="lista-mods">${l.map((p) => `<div class="lm r${p.r}"><span>${p.i}</span><div><b>${p.n}</b><small>${p.d}</small></div></div>`).join('')}</div>
+    <div class="botonera fija"><button class="btn-amarillo" id="btnVolverCaos">Volver</button></div>`);
+  caja.querySelector('#btnVolverCaos').onclick = menuCaos;
+}
+
+function menuCaosAmigo() {
+  const { caja } = modal(`<h2>🌪️ Caos con un amigo</h2>
+    <p>Cada uno desde su celular. Cuando se frena la batalla, <b>los dos eligen a la vez</b> y después se ve qué agarró cada uno. Todas las cartas juegan a nivel ${NIVEL_AMISTOSO}.</p>
+    ${PASOS_SALA}
+    <div class="botonera fija"><button class="btn-amarillo" id="btnCrearSala">Crear sala</button><button class="btn-azul" id="btnTengoCodigo">Tengo un código</button></div>`);
+  caja.querySelector('#btnCrearSala').onclick = () => { tipoSala = 'caos'; crearSala(); };
+  caja.querySelector('#btnTengoCodigo').onclick = () => pedirCodigo();
+}
+
+function jugarCaos() {
+  if (pantalla !== 'lobby') return;
+  sonido.play('boton');
+  cerrarSala();
+  modo = 'ia';
+  rival = armarRival();
+  const vs = armarVS({ nombre: rival.nombre, trofeos: rival.trofeos, mazoRival: rival.mazo, buscar: 'Desatando el caos' });
+  setTimeout(() => vs.listo(), 1250);
+  setTimeout(() => {
+    if (pantalla !== 'buscando' || modo !== 'ia') return;
+    empezarBatalla({ modo: 'caos', solo: true, paleta: paletaElegida() });
+    salirVS();
+  }, 3600);
+}
+
+function cerrarCaos() { caosVisto = ''; modsVistos = ''; salidaCaos = false; $('caos').className = 'caos oculto'; $('caos').innerHTML = ''; $('modsRival').innerHTML = ''; $('modsYo').innerHTML = ''; }
+
+// El anfitrión avisó algo del Caos (ofertas, elecciones, potenciadores de cada uno)
+function caosDelAnfitrion(m) {
+  const mods = (l) => (Array.isArray(l) && l.length === 2 ? l.map((x) => Object.fromEntries(Object.entries(x || {}).filter(([c, v]) => CARTAS[c] && Array.isArray(v)).map(([c, v]) => [c, v.filter((k) => POTENCIADORES[k])]))) : [{}, {}]);
+  B.mods = mods(m.mods);
+  B.ronda = m.n | 0;
+  const E = m.E;
+  if (E && Array.isArray(E.ofertas) && E.ofertas.length === 2 && E.ofertas.every((o) => Array.isArray(o) && o.length && o.every((x) => CARTAS[x.carta] && POTENCIADORES[x.mod] && (!x.ya || (Array.isArray(x.ya) && x.ya.every((k) => POTENCIADORES[k])))))) {
+    const mio = B.eligiendo && B.eligiendo.ronda === E.ronda && B.eligiendo.eligio[0] >= 0 && E.eligio[0] < 0 ? B.eligiendo.eligio[0] : E.eligio[0];
+    B.eligiendo = { ronda: E.ronda | 0, queda: +E.queda || 0, ofertas: E.ofertas, eligio: [mio, E.eligio[1]], mostrar: +E.mostrar || 0, llego: performance.now() };
+  } else B.eligiendo = null;
+}
+
+function elegirCaos(i) {
+  const E = B && B.eligiendo;
+  if (!E || E.eligio[0] >= 0 || E.mostrar > 0 || pausado) return;
+  if (modo === 'invitado') {
+    if (!sala || !sala.conectada) { toast('Esperá: se está recuperando la conexión'); return; }
+    E.eligio[0] = i;
+    sala.enviar({ t: 'elige', r: E.ronda, i });
+  } else B.elegir(0, i);
+  sonido.play('boton'); vibrar('fuerte');
+}
+
+const fichaMod = (o, extra = '') => { const p = POTENCIADORES[o.mod]; return `<div class="cm-carta"><div class="carta r-${marco(o.carta)}"><img class="arte" src="${imgCarta(o.carta)}" alt=""></div><span class="cm-ico">${p.i}</span></div><div class="cm-txt"><em>${o.combo ? '¡COMBO!' : RAREZA_MOD[p.r]}</em><b>${p.n}</b><small>${extra || p.d}</small><i>${CARTAS[o.carta].nombre}${o.ya ? ` (ya tiene ${o.ya.map((m) => POTENCIADORES[m].i).join('')})` : ''}</i></div>`; };
+
+// La pantalla de elegir: aparece sola cuando la batalla se frena
+function hudCaos() {
+  const E = B.eligiendo, el = $('caos');
+  const mv = JSON.stringify(B.mods);
+  if (mv !== modsVistos && !(E && E.mostrar > 0)) { modsVistos = mv; pintarMods(); }
+  const est = !E || B.fase === 'fin' ? '' : E.mostrar > 0 ? 'm' + E.ronda : `e${E.ronda}:${E.eligio[0]}:${E.eligio[1] >= 0}`;
+  if (est !== caosVisto) {
+    const antes = caosVisto;
+    caosVisto = est;
+    if (!est) { el.className = 'caos sale'; setTimeout(() => { if (!caosVisto) { el.className = 'caos oculto'; el.innerHTML = ''; } }, 260); if (B.fase !== 'fin' && antes) aviso('¡SIGUE!', 'pelear'); return; }
+    const otro = esc(rival.nombre);
+    if (est[0] === 'm') {
+      const f = (p) => { const o = E.ofertas[p][E.eligio[p]] || E.ofertas[p][0]; return `<div class="cm-op r${POTENCIADORES[o.mod].r} ${p ? 'rojo' : 'azul'}${o.combo ? ' combo' : ''}">${fichaMod(o)}</div>`; };
+      el.className = 'caos muestra';
+      el.innerHTML = `<div class="cm-quien rojo">${otro}</div>${f(1)}<div class="cm-vs">VS</div>${f(0)}<div class="cm-quien azul">Vos</div>`;
+    } else if (antes.startsWith('e' + E.ronda + ':')) {
+      for (const b of el.querySelectorAll('[data-i]')) { b.classList.toggle('si', +b.dataset.i === E.eligio[0]); b.classList.toggle('no', E.eligio[0] >= 0 && +b.dataset.i !== E.eligio[0]); }
+      pieCaos(E, otro);
+    } else {
+      cancelarArrastre(); elegida = null; for (const x of $('mano').children) x.classList.remove('elegida');
+      el.className = 'caos elige';
+      el.innerHTML = `<div class="cm-tit">CAOS<small>Ronda ${E.ronda + 1} de 5 · elegí un potenciador</small></div><div class="cm-reloj"><i></i><b></b></div>
+        <div class="cm-ops">${E.ofertas[0].map((o, i) => `<button data-i="${i}" class="cm-op r${POTENCIADORES[o.mod].r}${o.combo ? ' combo' : ''}${E.eligio[0] === i ? ' si' : ''}">${fichaMod(o)}</button>`).join('')}</div><div class="cm-pie"></div>`;
+      pieCaos(E, otro);
+      vibrar('fuerte');
+      if (locutorActivo()) setTimeout(() => sonido.decir('¡Caos!', { pitch: 0.8, rate: 1, prio: 4 }), 150);
+    }
+  }
+  if (est[0] === 'e') {
+    const queda = Math.max(0, E.queda - (E.llego ? (performance.now() - E.llego) / 1000 : 0)), i = el.querySelector('.cm-reloj i'), b = el.querySelector('.cm-reloj b');
+    if (i) { i.style.width = (queda / TIEMPO_ELEGIR) * 100 + '%'; const t = String(Math.ceil(queda)); if (b.textContent !== t) { b.textContent = t; if (queda <= 3 && E.eligio[0] < 0) sonido.play('tic'); } }
+  }
+}
+
+function pieCaos(E, otro) {
+  const p = $('caos').querySelector('.cm-pie');
+  if (p) p.innerHTML = E.eligio[0] >= 0 ? `<span class="ruedita"></span> Esperando a ${otro}…` : E.eligio[1] >= 0 ? `✅ ${otro} ya eligió` : `${otro} está eligiendo…`;
+}
+
+// Los potenciadores que tiene cada uno: chapitas a los costados, y en las cartas de la mano
+function pintarMods() {
+  for (const [id, p] of [['modsRival', 1], ['modsYo', 0]]) $(id).innerHTML = Object.entries(B.mods[p]).map(([c, l]) => `<button data-c="${c}" data-p="${p}"><img src="${imgCarta(c)}" alt=""><span>${l.map((m) => POTENCIADORES[m].i).join('')}</span></button>`).join('');
+  manoActual = []; cartaHUDSig = null;
+  armarMano();
+}
+
+function ponerMods(el, id) {
+  const l = B.mods[0][id];
+  if (!l || !l.length) return;
+  el.classList.add('con-mod');
+  const s = document.createElement('span'); s.className = 'mod-ico'; s.textContent = l.map((m) => POTENCIADORES[m].i).join(''); el.appendChild(s);
+  const b = el.querySelector('.costo b'), c = B.costoDe(0, id);
+  if (b && c !== CARTAS[id].costo) { b.textContent = c; el.classList.add('barata'); }
+}
+
+function tocarMod(e) {
+  const b = e.target.closest('[data-c]');
+  if (!b || !B || !B.mods) return;
+  const l = B.mods[+b.dataset.p][b.dataset.c] || [];
+  toast(`${CARTAS[b.dataset.c].nombre}: ${l.map((m) => `${POTENCIADORES[m].i} ${POTENCIADORES[m].d}`).join(' + ')}`);
+}
+
 // ---- con un amigo: los dos cargan el mundo 3D detrás del VS y arrancan juntos
 
 async function primeraAmigo(cfg, vs) {
@@ -2285,12 +2443,12 @@ function mostrarResultadoComandante(enPrimera = false) {
   $('btnRevancha').classList.remove('oculto');
   $('btnRevancha').disabled = false;
   $('btnRevancha').textContent = 'Otra vez';
-  $('resEstado').textContent = enPrimera ? `Primera persona · ${DIFICULTAD[dificultadPrimera()][0]} · no suma trofeos` : practicaZombi ? 'Práctica de Zombis · no suma trofeos' : 'Modo Comandante · no suma trofeos';
+  $('resEstado').textContent = enPrimera ? `Primera persona · ${DIFICULTAD[dificultadPrimera()][0]} · no suma trofeos` : practicaZombi ? 'Práctica de Zombis · no suma trofeos' : caos ? 'Modo Caos · no suma trofeos' : 'Modo Comandante · no suma trofeos';
   $('btnAceptar').textContent = 'Aceptar';
   const g = B.ganador;
   const oro = g === 0 ? 8 + B.coronas[0] * 3 : 0;
   if (oro) { perfil.oro += oro; guardar(); }
-  anotarPartida({ modo: enPrimera ? 'primera' : practicaZombi ? 'zombi' : 'comandante', g, rival: rival.nombre, cor: [B.coronas[0], B.coronas[1]] });
+  anotarPartida({ modo: enPrimera ? 'primera' : practicaZombi ? 'zombi' : caos ? 'caos' : 'comandante', g, rival: rival.nombre, cor: [B.coronas[0], B.coronas[1]] });
   mostrar('resultado');
   confeti(g === 0);
   const t = $('resTitulo');
@@ -2303,7 +2461,7 @@ function mostrarResultadoComandante(enPrimera = false) {
   statsResultado(B.stats?.[0], ms + 100, enPrimera ? bajasPrimera : null);
   const salir = () => { limpiarRes(); $('btnRevancha').onclick = null; };
   $('btnAceptar').onclick = () => { salir(); sonido.play('boton'); mostrar('lobby'); irPagina('pagBatalla'); };
-  const otra = enPrimera ? () => jugarPrimera() : practicaZombi ? practicarZombis : jugarComandante;
+  const otra = enPrimera ? () => jugarPrimera() : practicaZombi ? practicarZombis : caos ? jugarCaos : jugarComandante;
   $('btnRevancha').onclick = () => { salir(); mostrar('lobby'); irPagina('pagBatalla'); otra(); };
 }
 
@@ -2466,6 +2624,7 @@ function pedirNombre(seguir, forzar = false) {
 
 // Lo que se puede jugar de a dos
 const DE_A_DOS = {
+  caos: ['🌪️', 'Modo Caos', 'Potenciadores locos al azar durante la batalla'],
   primera: ['👁️', 'Primera persona', 'Uno contra uno en 3D: cada uno es su personaje'],
   duelo: ['⚔️', 'Duelo clásico', 'Cartas y torres, visto desde arriba'],
   zombi: ['🧟', 'Zombis', 'Uno es zombi y el otro humano'],
@@ -2477,7 +2636,7 @@ function menuAmigo() {
   sonido.play('boton');
   pedirNombre(() => {
     let elegido = localStorage.getItem('fortines-a-dos');
-    if (!DE_A_DOS[elegido]) elegido = 'primera';
+    if (!DE_A_DOS[elegido]) elegido = 'caos';
     const { caja } = modal(`<h2>Jugar con un amigo</h2>
       <p>En vivo, cada uno desde su celular. ¿A qué juegan?</p>
       <div class="a-dos">${Object.entries(DE_A_DOS).map(([k, [i, n, d]]) => `<button data-k="${k}"><span>${i}</span><b>${n}</b><small>${d}</small></button>`).join('')}</div>
@@ -2499,7 +2658,7 @@ function menuAmigo() {
 
 // ================================================================ modo Zombis
 
-const fichaCarta = (id) => `<div class="carta r-${CARTAS[id].rareza}"><img class="arte" src="${imgCarta(id)}" alt=""><div class="costo">${ico('elixir')}<b>${CARTAS[id].costo}</b></div></div>`;
+const fichaCarta = (id) => `<div class="carta r-${marco(id)}"><img class="arte" src="${imgCarta(id)}" alt=""><div class="costo">${ico('elixir')}<b>${CARTAS[id].costo}</b></div></div>`;
 
 function menuZombis() {
   if (pantalla !== 'lobby') return;
@@ -2700,7 +2859,7 @@ function mostrarResultadoDefensa() {
 
 // Ganaron la Defensa: cartel con todo lo que se llevan (y las cartas que se desbloquearon)
 function mostrarPremioDefensa(r) {
-  const cartas = r.cartasNuevas.map((id) => `<div class="carta r-${CARTAS[id].rareza}" style="width:64px"><img class="arte" src="${imgCarta(id)}" alt=""></div>`).join('');
+  const cartas = r.cartasNuevas.map((id) => `<div class="carta r-${marco(id)}" style="width:64px"><img class="arte" src="${imgCarta(id)}" alt=""></div>`).join('');
   modal(`<h2>¡Ganaron la Defensa!</h2>
     <p>Aguantaron las ${OLA_FINAL} oleadas. Se llevan <b>${r.trofeos} trofeos</b> y <b>${r.oro} de oro</b>.</p>
     ${r.cartasNuevas.length ? `<p>Cartas desbloqueadas:</p><div class="botonera premio-cartas">${cartas}</div><p>Ya están en tu colección: ponelas en tu mazo cuando quieras.</p>` : '<p>Ya tenías todas las cartas desbloqueadas.</p>'}
@@ -2790,6 +2949,8 @@ async function compartirSala(codigo, caja, copiar = false) {
   const url = linkSala(codigo);
   const texto = tipoSala === 'primera'
     ? `👁️ Te desafío en primera persona en Fortines: vos sos el personaje. Entrá con este link (código ${codigo}):`
+    : tipoSala === 'caos'
+    ? `🌪️ Te desafío al MODO CAOS en Fortines: potenciadores locos al azar en plena batalla. Entrá con este link (código ${codigo}):`
     : tipoSala === 'defensa'
     ? `¡Vení a defender el fortín conmigo en Fortines! Entrá con este link (código ${codigo}):`
     : tipoSala === 'zombi'
@@ -2897,6 +3058,12 @@ function mensajeRed(m) {
     case 'j':
       if (modo === 'anfitrion') jugadaAmigo(m);
       break;
+    case 'caos':
+      if (modo === 'invitado' && caos && vista) caosDelAnfitrion(m);
+      break;
+    case 'elige':
+      if (modo === 'anfitrion' && caos && B && B.eligiendo && B.eligiendo.ronda === m.r) { B.elegir(1, m.i | 0); }
+      break;
     case 'rendirse':
       if (modo === 'anfitrion' && enPelea() && B && B.fase !== 'fin') {
         if (defensa) seguirSolo();
@@ -2943,7 +3110,7 @@ function prepararVS(cfg) {
   const def = cfg.modo === 'defensa', zom = cfg.modo === 'zombi', pri = cfg.modo === 'primera';
   amigo1p = null;
   if (zom && !sala.anfitrion) toast(cfg.zombi === 0 ? '🧟 Te toca ser ZOMBI: jugás con tu mazo zombi' : '🧍 Te toca ser HUMANO: defendete de los zombis');
-  const vs = armarVS({ nombre: amigo.nombre, trofeos: amigo.trofeos, mazoRival: cfg.mazos[1], miMazo: cfg.mazos[0], buscar: def ? 'Defensa' : zom ? 'Zombis' : pri ? 'Primera persona' : 'Amistosa', juntos: def, texto: def ? 'JUNTOS' : 'VS' });
+  const vs = armarVS({ nombre: amigo.nombre, trofeos: amigo.trofeos, mazoRival: cfg.mazos[1], miMazo: cfg.mazos[0], buscar: def ? 'Defensa' : zom ? 'Zombis' : pri ? 'Primera persona' : cfg.modo === 'caos' ? 'Modo Caos' : 'Amistosa', juntos: def, texto: def ? 'JUNTOS' : 'VS' });
   setTimeout(() => vs.listo(), 400);
   if (pri) { primeraAmigo(cfg, vs); return; }
   const s = sala;
@@ -2960,6 +3127,7 @@ function enviarFoto() {
   const f = foto(B, fotoK, [], !defensa);
   if (amigo1p) f.ack = amigo1p.visto;
   // los eventos van por el canal seguro (no se pueden perder); la foto, por el rápido
+  if (salidaCaos) { salidaCaos = false; sala.enviar(estadoCaos(B)); }
   if (salidaEventos.length) { sala.enviar({ t: 'ev', tt: f.tt, ev: salidaEventos }); salidaEventos = []; }
   sala.enviarFoto(fotoBinaria(f, esperandoRed));
 }
@@ -2979,6 +3147,7 @@ function volvioAmigo() {
   caidaDesde = 0;
   if (!enPelea() || !B || B.fase === 'fin') return;
   if (vista) vista.olvidarJugadas();
+  if (caos && modo === 'anfitrion') { salidaCaos = true; }
   if (primera && primera.yo && modo === 'invitado') sala.enviar({ t: 'soy', id: primera.yo.clase === 'torre' ? 0 : primera.yo.id });
   if (estaba) { toast('¡Volvió la conexión!'); sonido.play('boton'); }
 }
@@ -3003,13 +3172,14 @@ function intentarInvitado(slot, x, y) {
   if (!sala || !sala.conectada || vista.pausa) { toast('Esperá: se está recuperando la conexión'); sonido.play('error'); return false; }
   const id = B.jug[0].mano[slot];
   const c = CARTAS[id];
-  if (!c) return false;
+  if (!c || B.eligiendo) return false;
   if (defensa && B.faseOla === 'pausa') { toast('Esperá a que salga la oleada'); sonido.play('error'); return false; }
-  if (B.jug[0].elixir < c.costo) { toast('¡Te falta elixir!'); sonido.play('error'); return false; }
+  const costo = B.costoDe(0, id);
+  if (B.jug[0].elixir < costo) { toast('¡Te falta elixir!'); sonido.play('error'); return false; }
   if (!B.zonaValida(0, id, x, y)) { toast('No podés tirarla ahí'); sonido.play('error'); return false; }
   jugadaN++;
-  statsInv.jugadas++; statsInv.elixirGastado += c.costo;
-  vista.anotarJugada(jugadaN, slot, c.costo, id, x, y);
+  statsInv.jugadas++; statsInv.elixirGastado += costo;
+  vista.anotarJugada(jugadaN, slot, costo, id, x, y);
   sala.enviar({ t: 'j', n: jugadaN, s: slot, c: id, x, y });
   vibrar('toque');
   R.fx.anillo(x, y, c.tipo === 'hechizo' ? c.stats.area : 1, 'rgba(150,200,255,', 0.35, 0.1);
@@ -3229,6 +3399,7 @@ function ajustes() {
       <div class="aj-nota" id="notaGraficos"></div>
       <div class="ajuste"><span>📳 Vibración</span><button class="interruptor ${vibracionActiva() ? 'si' : ''}" id="swVibrar"></button></div>
       <div class="ajuste"><span>🎙️ Locutor</span><button class="interruptor ${locutorActivo() ? 'si' : ''}" id="swLocutor"></button></div>
+      <div class="ajuste"><span>🗣️ Voces de las cartas</span><button class="interruptor ${sonido.vocesActivas ? 'si' : ''}" id="swVoces"></button></div>
       <div class="ajuste"><span>💥 Números de daño</span><button class="interruptor ${numerosActivos() ? 'si' : ''}" id="swNumeros"></button></div>
       <div class="ajuste"><span>✏️ Tu nombre: <b>${esc(perfil.nombre && perfil.nombre !== 'Vos' ? perfil.nombre : 'sin nombre')}</b></span><button class="btn-azul btn-chico" id="btnAjNombre">Cambiar</button></div>
     </div>
@@ -3240,9 +3411,9 @@ function ajustes() {
       <li>Al terminar el tiempo gana el que tiene más coronas. Si hay empate, <b>muerte súbita</b>.</li>
       <li>En <b>Cartas</b>, mantené apretada una carta y arrastrala para armar tu mazo. Tenés <b>3 mazos</b> para guardar.</li>
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
-      <li>Si no te gusta la <b>vibración</b>, el <b>locutor</b> o los <b>números de daño</b>, los apagás acá arriba.</li>
+      <li>Si no te gusta la <b>vibración</b>, el <b>locutor</b>, las <b>voces de las cartas</b> o los <b>números de daño</b>, los apagás acá arriba.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v3.2</div>
+    <div class="ajuste-version">Fortines v3.3</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
@@ -3250,6 +3421,7 @@ function ajustes() {
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
   caja.querySelector('#swVibrar').onclick = (e) => { const si = !vibracionActiva(); ponerVibracion(si); e.currentTarget.classList.toggle('si', si); sonido.play('boton'); vibrar('fuerte'); };
   caja.querySelector('#swLocutor').onclick = (e) => { const si = !locutorActivo(); ponerLocutor(si); e.currentTarget.classList.toggle('si', si); sonido.play('boton'); if (si) sonido.hablar('¡Barrida!', { pitch: 1.05, rate: 1.12 }); };
+  caja.querySelector('#swVoces').onclick = (e) => { const si = sonido.alternarVoces(); e.currentTarget.classList.toggle('si', si); sonido.play('boton'); if (si) sonido.decir('¡Sale choripán!', { pitch: 0.8, prio: 4 }); };
   caja.querySelector('#swNumeros').onclick = (e) => { const si = !numerosActivos(); localStorage.setItem('fortines-numeros', si ? 'si' : 'no'); R.numeros = si; e.currentTarget.classList.toggle('si', si); sonido.play('boton'); };
   caja.querySelector('#swMusica').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternarMusica()); sonido.play('boton'); };
   const fx = caja.querySelector('#volFx'), mus = caja.querySelector('#volMus');
@@ -3376,6 +3548,10 @@ async function iniciar() {
   $('btnAmigo').addEventListener('click', menuAmigo);
   $('btnDefensa').addEventListener('click', menuDefensa);
   $('btnComandante').addEventListener('click', menuComandante);
+  $('btnCaos').addEventListener('click', menuCaos);
+  $('caos').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) elegirCaos(+b.dataset.i); });
+  $('modsRival').addEventListener('click', tocarMod);
+  $('modsYo').addEventListener('click', tocarMod);
   $('btnPrimera').addEventListener('click', menuPrimera);
   $('btnZombis').addEventListener('click', menuZombis);
   for (const [id, m] of [['mapaArena', 'arena'], ['mapaVilla', 'villa']]) {
@@ -3421,6 +3597,7 @@ async function iniciar() {
   // para probar: ?batalla abre directo una partida
   if (q.has('batalla')) { mostrar('lobby'); rival = armarRival(); empezarBatalla(); }
   else if (q.has('defensa')) { mostrar('lobby'); empezarDefensaSolo(); }
+  else if (q.has('caos')) { mostrar('lobby'); rival = armarRival(); empezarBatalla({ modo: 'caos', solo: true, paleta: paletaElegida() }); }
   else if (q.has('comandante')) { mostrar('lobby'); rival = armarRival(); empezarBatalla({ modo: 'comandante', solo: true, paleta: paletaElegida() }); }
   else if (q.has('primera')) { mostrar('lobby'); jugarPrimera({ rapido: true }); }
   else if (q.has('lobby')) { mostrar('lobby'); irPagina(q.get('lobby') || 'pagBatalla'); }

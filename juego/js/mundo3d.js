@@ -8,6 +8,7 @@ import {
 import { RIO_A, RIO_B, PUENTES } from './config.js';
 import { CARTAS } from './cartas.js';
 import { ALTURA_SPRITE, VUELO, EQUIPOS, fondoRetrato, terminarRetrato } from './dibujo.js';
+import { fraseDe } from './voces.js';
 import { modelo, modeloTiro, hayModelo } from './modelos3d.js';
 import { Muneco, pielDe, eqColores } from './taller3d.js';
 import { animar, TORRETAS } from './anima3d.js';
@@ -19,16 +20,16 @@ const TAU = Math.PI * 2;
 const KF = 1.08; // tamaño de los personajes: casillas por cada 32 unidades de los dibujos
 const giro = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const lerp = (a, b, k) => a + (b - a) * k;
-const DAN_VUELTAS = new Set(['piedra', 'roca', 'petardo', 'bomba', 'boleadora', 'hoja', 'semilla']);
-const ARCO = { piedra: 0.7, petardo: 1.6, roca: 3.2, escupida: 0.6, boleadora: 0.5, hoja: 0.3, semilla: 0.3, bomba: 0.3, acido: 0.5 };
+const DAN_VUELTAS = new Set(['piedra', 'roca', 'petardo', 'bomba', 'boleadora', 'hoja', 'semilla', 'chancleta', 'brasa', 'chatarra']);
+const ARCO = { piedra: 0.7, petardo: 1.6, roca: 3.2, escupida: 0.6, boleadora: 0.5, hoja: 0.3, semilla: 0.3, bomba: 0.3, acido: 0.5, chancleta: 0.8, brasa: 0.8, chatarra: 1.0 };
 const DUR_GOLPE = { catapulta: 0.55, globo: 0.45, granadero: 0.32, yaguarete: 0.3 };
 // cómo se acomodan en la foto de la carta los que salen de a varios
 const DE_A_VARIOS = { honderos: 2, enterrados: 2, motochorros: 2, abejas: 4, murcielagos: 3, cuervosZ: 3, ratas: 3, gauchos: 3, pomberitos: 3, vizcachas: 3, caminantes: 3, perrosZ: 3 };
-const DE_CERCA = { condor: 1.75, tucan: 1.55, buho: 1.75, murcielagos: 1.35, cuervosZ: 1.4, helicoptero: 1.4, yacare: 1.35, yarara: 1.2, vampiro: 1.2, perrosZ: 1.15, sapo: 0.86, hormiga: 0.9, patrullero: 0.92 };
+const DE_CERCA = { bondi: 0.95, chatarrero: 1.05, condor: 1.75, tucan: 1.55, buho: 1.75, murcielagos: 1.35, cuervosZ: 1.4, helicoptero: 1.4, yacare: 1.35, yarara: 1.2, vampiro: 1.2, perrosZ: 1.15, sapo: 0.86, hormiga: 0.9, patrullero: 0.92 };
 const LUGARES = [[0, 0, 0.45], [-0.95, 0, -0.6], [0.95, 0, -0.5], [-0.1, 0.75, -0.95]];
-export const alturaDe = (carta) => (ALTURA_SPRITE[carta] || 1.3) * KF;
+export const alturaDe = (carta, tam = 1) => (ALTURA_SPRITE[carta] || 1.3) * KF * tam;
 export const vueloDe = (carta) => (VUELO[carta] || 0) * 1.12;
-export const ojoDe = (carta) => vueloDe(carta) + Math.min(1.75, Math.max(0.52, alturaDe(carta) * 0.8));
+export const ojoDe = (carta, tam = 1) => vueloDe(carta) + Math.min(1.75 * Math.max(1, tam), Math.max(0.52, alturaDe(carta, tam) * 0.8));
 
 const FOTOS = {}; // carta -> su foto en 3D (quedan guardadas para la próxima)
 export const foto3d = (id) => FOTOS[id];
@@ -198,7 +199,7 @@ export class Mundo3D {
       try {
         const mod = modelo(id), n = DE_A_VARIOS[id] || 1; mod.geo.computeBoundingBox();
         const bb = mod.geo.boundingBox, an = Math.max(bb.max.x - bb.min.x, (bb.max.z - bb.min.z) * 0.62), al = bb.max.y - bb.min.y, paso = Math.min(an, al * 0.8) * (n > 3 ? 0.62 : 0.55);
-        fondoRetrato(fx, W, H, CARTAS[id].rareza, false, 0); tela.needsUpdate = true;
+        fondoRetrato(fx, W, H, CARTAS[id].negra ? 'negra' : CARTAS[id].rareza, false, 0); tela.needsUpdate = true;
         for (let i = 0; i < n; i++) {
           const mu = new Muneco(mod, this.comun, this.eq[0]), [x, y, z] = n > 1 ? LUGARES[i] : [0, 0, 0]; usados.push(mu);
           animar(mu, { t: 0.4 + i, sem: i * 2.1, anda: 0.7 + i, mov: 0.25, golpe: 0, alza: 0.35, ap: 0, combo: 0, torreta: 0, corre: 0, quieto: 0 }); mu.aplicar();
@@ -292,14 +293,15 @@ export class Mundo3D {
     let x = wx(lerp(u.px, u.x, alpha)), z = wz(lerp(u.py, u.y, alpha));
     f.g.visible = u !== heroe;
     if (u === heroe) return;
-    const cam = this.cam.position, dx = cam.x - x, dz = cam.z - z, D = Math.hypot(dx, dz) || 1, mod = f.mu.mod, alto = alturaDe(u.carta);
+    const cam = this.cam.position, dx = cam.x - x, dz = cam.z - z, D = Math.hypot(dx, dz) || 1, mod = f.mu.mod, tam = u.tam || 1, alto = alturaDe(u.carta) * tam;
     // cuerpo a cuerpo: el que se te pega se dibuja un poco más atrás, para verlo entero y no una mancha
     const cuerpo = mod.persona ? 0 : u.r * 0.9;
     if (heroe && D < 1.9 + cuerpo) { const m = (1.32 + cuerpo + (D * (0.58)) / (1.9 + cuerpo)) / D; x = cam.x - dx * m; z = cam.z - dz * m; }
     const vuelo = vueloDe(u.carta), tropa = u.clase === 'tropa', duro = u.lentoT > 0 && u.lentoF === 0;
     let caida = 0;
     const edad = u.despliegueTotal - u.desplegando;
-    if (u.desplegando > 0 && edad < 0.28) caida = Math.pow(1 - edad / 0.28, 2) * 5;
+    const sale = u.desplegando > 0 && u.carta === 'pombero' ? 1 - u.desplegando / u.despliegueTotal : 1; let crecio = tam;
+    if (sale < 1) { const k = Math.max(0, (sale - 0.25) / 0.75); z += (u.team === 0 ? 1 : -1) * 1.1 * (1 - k); crecio = tam * (0.5 + 0.5 * k); } else if (u.desplegando > 0 && edad < 0.28) caida = Math.pow(1 - edad / 0.28, 2) * 5;
     // hacia dónde mira (gira de a poco, no de golpe)
     const peleando = u.estado === 'ataque' && u.desplegando <= 0;
     const quiere = !tropa ? (u.team === 0 ? Math.PI : 0) : u.heroe || (peleando && !TORRETAS.has(u.carta)) ? Math.PI / 2 - u.mira : Math.atan2(u.dirX, u.dirY);
@@ -313,16 +315,17 @@ export class Mundo3D {
     if (peleando || (u.heroe && u.tAtk > 0 && u.cargando === undefined)) { const p = u.tAtk / u.cadencia, w = Math.min(0.85, u.carga / u.cadencia + 0.2); if (p > 1 - w) st.alza = Math.min(1, (p - (1 - w)) / w); }
     const mov = tropa && u.estado === 'mover' && u.desplegando <= 0 && !duro ? 1 : 0;
     f.mov += (mov - f.mov) * Math.min(1, dt * 12); f.ap += ((peleando || dg < 1 ? 1 : 0) - f.ap) * Math.min(1, dt * 11);
-    st.mov = f.mov; st.ap = f.ap; st.t = this.t; st.sem = f.sem; st.anda = u.anda; st.combo = f.combo; st.quieto = duro; st.corre = u.cargando || u.vel > 1.7;
+    f.grito = Math.max(0, (f.grito || 0) - dt / 1.5); st.grito = Math.min(1, f.grito * 2.5);
+    st.mov = sale < 1 && sale > 0.25 ? 0.7 : f.mov; st.ap = f.ap; st.t = this.t; st.sem = f.sem; st.anda = sale < 1 ? this.t * 9 : u.anda; st.combo = f.combo; st.quieto = duro; st.corre = u.cargando || u.vel > 1.7;
     st.torreta = TORRETAS.has(u.carta) ? giro(Math.PI / 2 - u.mira - f.rot) : 0;
     // rebote al pegarle, al caer del cielo, y si va por el agua se hunde
     let sx = 1, sy = 1, y = vuelo + caida;
     if (vuelo && !duro) y += Math.sin(this.t * 2.2 + f.sem) * 0.08;
     if (u.flash > 0) { const q = Math.min(1, u.flash / 0.12); sx *= 1 + 0.08 * q; sy *= 1 - 0.08 * q; }
-    if (u.desplegando > 0 && edad >= 0.28 && edad < 0.52) { const q = Math.sin(((edad - 0.28) / 0.24) * Math.PI) * 0.2; sx *= 1 + q; sy *= 1 - q; }
+    if (u.desplegando > 0 && sale >= 1 && edad >= 0.28 && edad < 0.52) { const q = Math.sin(((edad - 0.28) / 0.24) * Math.PI) * 0.2; sx *= 1 + q; sy *= 1 - q; }
     const nada = u.cruzaRio && u.y > RIO_A + 0.1 && u.y < RIO_B - 0.1 && !PUENTES.some((p) => Math.abs(u.x - p.x) < p.w / 2);
     if (nada) { y -= 0.55; if (Math.random() < 0.2) this.part.p(x, -0.2, z, (Math.random() - 0.5), 1, (Math.random() - 0.5), 0.4, 0.14, '#e8fbff', { grav: 5 }); }
-    const G = f.mu.g, K = mod.k * KF;
+    const G = f.mu.g, K = mod.k * KF * crecio;
     G.position.set(x, y, z); G.rotation.y = f.rot; G.scale.set(K * sx, K * sy, K * sx);
     f.x = x; f.y = y; f.z = z;
     G.visible = this.seVe(x, y + alto * 0.5, z, Math.max(alto, u.r * 2) * 0.8);
@@ -382,7 +385,7 @@ export class Mundo3D {
     f.visto = this.k;
     const resto = Math.hypot(p.tx - p.x, p.ty - p.y), k = Math.max(0, Math.min(1, 1 - resto / p.total));
     const o = p.obj;
-    const zFin = o ? (o.clase === 'torre' ? 1.9 : o.aereo ? vueloDe(o.carta) + 0.45 : alturaDe(o.carta) * 0.5) : p.area ? 0.1 : 0.55;
+    const zFin = o ? (o.clase === 'torre' ? 1.9 : o.aereo ? vueloDe(o.carta) + 0.45 : alturaDe(o.carta, o.tam) * 0.5) : p.area ? 0.1 : 0.55;
     const z0 = p.z0 > 1.5 ? p.z0 * 1.45 : p.z0 * 1.3;
     let y = lerp(z0, zFin, k) + (ARCO[p.visual] ? Math.sin(k * Math.PI) * ARCO[p.visual] * Math.min(1.6, p.total / 5) : 0);
     let x = wx(p.x), z = wz(p.y);
@@ -399,6 +402,7 @@ export class Mundo3D {
     const P = this.part;
     if (Math.random() < 0.75) {
       if (p.visual === 'fuego') P.fuego(x, y, z, 1, 0.3, 0.5);
+      else if (p.visual === 'brasa') P.p(x, y, z, 0, 0.6, 0, 0.35, 0.13, '#ff8a3a', { adit: true });
       else if (p.visual === 'hielo' || p.visual === 'lagrima') P.p(x, y, z, 0, -0.3, 0, 0.35, 0.13, '#bdf3ff', { adit: true });
       else if (p.visual === 'calavera') P.p(x, y, z, 0, 0.4, 0, 0.35, 0.18, '#7dff6a', { adit: true });
       else if (p.visual === 'petardo') P.p(x, y, z, 0, 0.5, 0, 0.3, 0.12, '#ffd84a', { adit: true });
@@ -461,9 +465,20 @@ export class Mundo3D {
     switch (e.tipo) {
       case 'jugar': {
         const c = CARTAS[e.carta]; if (c.tipo === 'hechizo') break;
+        if (!e.muda) { const fr = fraseDe(e); if (fr) this.texto(e.x, e.y, alturaDe(e.carta) + 0.9, fr, e.team === 0 ? '#cfe6ff' : '#ffd6d1', 2, 16); }
+        if (e.carta === 'pombero') { P.humo(x, 0.5, z, 10, 1.4, '#1a1026', 0.7); P.cascotes(x, 0.2, z, ['#57506a', '#3a3444'], 14, 4, 0.2); cerca(0.6); break; }
         P.despues(0.27, () => { P.polvo(x, z, '#efe4cc', 14, 2.4, 0.7); this.anillo(x, z, 1.5, EQUIPOS[e.team].l, 0.5); P.chispas(x, 0.3, z, [EQUIPOS[e.team].l, '#ffffff'], 10, 3); cerca(c.costo >= 6 ? 0.7 : 0.25); });
         break;
       }
+      case 'aullido': {
+        const f = this.unidades.get(e.id), k = (e.k || 0) / 100; if (f) f.grito = 1;
+        for (let i = 0; i < 3; i++) P.despues(i * 0.15, () => this.anillo(x, z, 1.8 + k * 2.6 + i * 0.5, i % 2 ? '#7a0a1a' : '#12081c', 0.7, 0.5 + i * 0.35));
+        P.humo(x, 0.8, z, 8, 0.9 + k, '#1a1026', 0.6); this.texto(e.x, e.y, 2 + k * 2.4, e.n % 2 ? '¡UAAAAHHHH!' : fraseDe(e, 'pombero').toUpperCase(), '#ff4a5a', 1.8, 15 + k * 6); cerca(0.5 + k * 0.6); break;
+      }
+      case 'crece': P.humo(x, 0.6, z, 10, 1.2, '#1a1026', 0.6); this.anillo(x, z, 1.5, '#8a4aff', 0.5); this.texto(e.x, e.y, 2.4 + e.k / 45, e.k >= 100 ? '¡GIGANTE!' : '¡CRECE!', '#c78bff', 1.1, 20); break;
+      case 'ataja': P.chispas(x, 1.2, z, ['#ffffff', '#8dff8a'], 14, 4); this.texto(e.x, e.y, 2.1, '¡ATAJÓ!', '#8dff8a', 0.9, 18); break;
+      case 'junta': for (let i = 0; i < 6; i++) { const k = i / 5; P.despues(k * 0.25, () => P.chispas(wx(e.x + (e.tx - e.x) * k), 0.6 + Math.sin(k * 3.1), wz(e.y + (e.ty - e.y) * k), ['#e9a6ff', '#c9d2e6'], 3, 1.4, 0.35, 0.1)); } break;
+      case 'baja1': P.polvo(x, z, '#d8c8a8', 7, 1.4, 0.4); break;
       case 'golpe': {
         if (heroe && Math.abs(e.x - heroe.x) + Math.abs(e.y - heroe.y) < 0.02) break; // el golpe que te dan se muestra en la pantalla
         const y = e.aereo ? 1.5 : 0.8, hx = wx(e.ox), hz = wz(e.oy), D = Math.hypot(hx - x, hz - z) || 1;
@@ -484,6 +499,8 @@ export class Mundo3D {
         else if (v === 'hielo' || v === 'lagrima') { P.cascotes(x, y, z, ['#c8f6ff', '#8fe2ff', '#ffffff'], 12, 3, 0.13); if (e.area) this.anillo(x, z, e.area, '#9fe6ff', 0.4); }
         else if (v === 'calavera') { P.chispas(x, y, z, ['#7dff6a', '#d3ffc0'], 14, 3.4); this.anillo(x, z, e.area || 1, '#7dff6a', 0.4); }
         else if (v === 'bomba' || v === 'obus' || v === 'petardo' || v === 'roca') { if (v === 'roca') { P.cascotes(x, 0.4, z, ['#9a95ab', '#6e6a84'], 14, 4); P.polvo(x, z, '#cfc8b8', 10, 2.4, 0.7); this.anillo(x, z, e.area || 1, '#e8e2d2', 0.4); cerca(0.6); } else { P.fuego(x, y, z, 12, 0.7, 2.6); P.humo(x, y, z, 5, 0.8); this.anillo(x, z, e.area || 1, '#ffb04a', 0.35); this.destello(x, y, z, '#ff9a3a', 18, 0.22); cerca(v === 'petardo' ? 0.25 : 0.6); } }
+        else if (v === 'brasa') { P.fuego(x, y, z, 9, 0.55, 2); this.anillo(x, z, e.area || 1, '#ff9a4a', 0.35); }
+        else if (v === 'chancleta') { P.chispas(x, y, z, ['#ffffff', '#ff9ac0'], 12, 3.6); this.texto(e.x, e.y, 1.6, '¡PLAF!', '#ffb0d0', 0.6, 16); }
         else if (v === 'acido') { for (let i = 0; i < 8; i++) P.p(x, y, z, (Math.random() - 0.5) * 3, Math.random() * 2.5, (Math.random() - 0.5) * 3, 0.5, 0.13, '#b4f04a', { grav: 8, piso: true }); }
         else if (v === 'hoja' || v === 'semilla' || v === 'escupida') P.chispas(x, y, z, ['#b8ff8a', '#ffffff'], 6, 2.4);
         else P.chispas(x, y, z, ['#ffffff', '#ffe08a', '#d8d2e4'], 7, 3, 0.35, 0.1);
@@ -536,7 +553,7 @@ export class Mundo3D {
   dibujar(b, alpha, dt, heroe, { ocultarTorre = null, manos = null } = {}) {
     this.t += dt; this.k = (this.k || 0) + 1;
     // de noche mientras haya un Fisura
-    const quiere = b.ents.some((u) => u.viva && u.carta === 'fisura') ? 1 : 0;
+    const quiere = b.ents.some((u) => u.viva && (u.carta === 'fisura' || u.carta === 'pombero')) ? 1 : 0;
     this.noche += Math.sign(quiere - this.noche) * Math.min(Math.abs(quiere - this.noche), dt * 0.9);
     const N = this.noche, C = this.C;
     if (C.gris && Math.random() < dt * 0.06) { this.rayoCielo = 1; if (this.alTrueno) this.alTrueno(); }

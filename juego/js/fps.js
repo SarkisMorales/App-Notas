@@ -260,7 +260,7 @@ export class PrimeraPersona {
     } else if (this.yo) {
       const u = this.yo, torre = u.clase === 'torre', al = this.alphaYo ?? 1;
       const x = lerp(u.px, u.x, al), y = lerp(u.py, u.y, al);
-      let h = torre ? OJO_TORRE : ojoDe(u.carta);
+      let h = torre ? OJO_TORRE : ojoDe(u.carta, u.tam);
       if (!torre) {
         const a = this.arma;
         h += Math.abs(Math.sin(a.anda * 0.5)) * 0.06 * a.mov + (u.aereo ? Math.sin(this.t * 1.9) * 0.06 : 0);
@@ -404,7 +404,7 @@ export class PrimeraPersona {
       const quieto = this.t - (this.ultimoGiro || -9) > 0.12;
       const f = Math.min(1, dt * (cerca ? 5 : 3.2) * (quieto ? 1 : 0.35));
       this.ang += dif(Math.atan2(o.y - u.y, o.x - u.x), this.ang) * f;
-      const alto = o.clase === 'torre' ? 2 : o.aereo ? vueloDe(o.carta) + 0.4 : alturaDe(o.carta) * 0.5;
+      const alto = o.clase === 'torre' ? 2 : o.aereo ? vueloDe(o.carta) + 0.4 : alturaDe(o.carta, o.tam) * 0.5;
       if (quieto) this.pitch += (lim(Math.atan2(alto - ojo, Math.max(0.9, D)), -0.7, 0.8) - this.pitch) * f * 0.5;
     }
     // empujando contra el río: se cruza por los puentes
@@ -748,7 +748,7 @@ export class PrimeraPersona {
       const D = Math.hypot(e.x - v.x, e.y - v.y), torre = e.clase === 'torre';
       const riv = this.esRival(e);
       if (!torre && D > (riv ? 45 : 17)) continue;
-      const z = torre ? (e.tipoTorre === 'rey' ? 6.9 : 4.9) : (e.aereo ? vueloDe(e.carta) : 0) + alturaDe(e.carta) + 0.22;
+      const z = torre ? (e.tipoTorre === 'rey' ? 6.9 : 4.9) : (e.aereo ? vueloDe(e.carta) : 0) + alturaDe(e.carta, e.tam) + 0.22;
       const p = M.proyectar(e.x, e.y, z);
       if (!p || p.x < -80 || p.x > this.w + 80) continue;
       l.push([p.d, e, p, riv]);

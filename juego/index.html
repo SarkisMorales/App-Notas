@@ -101,7 +101,8 @@
       <div class="botones-batalla">
         <button class="btn-batalla" id="btnBatalla"><span>¡BATALLA!</span><small>1 contra 1 · ganá trofeos</small></button>
         <div class="fila-modos">
-          <button class="btn-modo primera" id="btnPrimera"><span class="escudo">👁️</span><span><b>Primera persona</b><small>Vos sos el personaje, en 3D</small></span><em>NUEVO</em></button>
+          <button class="btn-modo m-caos" id="btnCaos"><span class="escudo">🌪️</span><span><b>Modo Caos</b><small>Potenciadores locos</small></span><em>NUEVO</em></button>
+          <button class="btn-modo primera" id="btnPrimera"><span class="escudo">👁️</span><span><b>1ª persona</b><small>Sos el personaje, 3D</small></span></button>
         </div>
         <div class="fila-modos">
           <button class="btn-modo amigo" id="btnAmigo"><i class="ico" data-ico="amigos"></i><span><b>Con un amigo</b><small>Amistosa online</small></span></button>
@@ -192,6 +193,8 @@
       <div class="coronas azul" id="coronas0"><i></i><i></i><i></i></div>
     </div>
     <button class="btn-pausa" id="btnPausa" aria-label="Pausa"><i></i><i></i></button>
+    <div id="modsRival" class="mods-fila rival"></div>
+    <div id="modsYo" class="mods-fila yo"></div>
     <div id="aviso" class="aviso"></div>
     <div id="cuenta" class="cuenta"></div>
     <div id="anuncio" class="anuncio"></div>
@@ -220,6 +223,7 @@
       </div>
     </div>
     <div id="arrastre" class="carta flotante oculto"></div>
+    <div id="caos" class="caos oculto"></div>
   </section>
 
   <!-- ============ PRIMERA PERSONA (lo arma js/fps.js) ============ -->

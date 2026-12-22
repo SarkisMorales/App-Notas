@@ -1,6 +1,6 @@
 /* Service worker del juego: lo guarda en el celular para jugar sin internet.
    Cambiá VERSION cada vez que publiques cambios. */
-const VERSION = 'fortines-v24';
+const VERSION = 'fortines-v25';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -21,6 +21,8 @@ const ARCHIVOS = [
   './js/arena.js',
   './js/ambiente.js',
   './js/defensa.js',
+  './js/caos.js',
+  './js/voces.js',
   './js/audio.js',
   './js/perfil.js',
   './js/progreso.js',
