@@ -366,6 +366,10 @@ class Sonido {
         this.osc('sawtooth', 42, 55, 1.1, 0.09);
         for (let i = 0; i < 8; i++) this.ruido(0.04, 0.08, 'bandpass', 1800, 1200, 4, 0.1 + i * 0.12);
         break;
+      case 'paso': if (this.limite(nombre, 0.12)) this.ruido(0.05, 0.07, 'lowpass', 420 + Math.random() * 160, 160); break;
+      case 'acierto': if (this.limite(nombre, 0.05)) { this.osc('square', 1500, 1050, 0.04, 0.07); this.ruido(0.03, 0.09, 'highpass', 3500, 5000); } break;
+      case 'acierto-mata': this.osc('triangle', 1175, 1175, 0.07, 0.16); this.osc('triangle', 1760, 1760, 0.14, 0.16, 0.06); break;
+      case 'aire': if (this.limite(nombre, 0.08)) this.ruido(0.14, 0.12, 'bandpass', 900, 2600, 1.4); break;
       case 'motos': this.osc('sawtooth', 70, 160, 0.5, 0.08); this.osc('square', 72, 170, 0.5, 0.06, 0.05); this.osc('sawtooth', 160, 110, 0.4, 0.06, 0.5); break;
       case 'metralla': if (this.limite(nombre, 0.07)) { this.ruido(0.05, 0.16, 'bandpass', 1600, 700, 2); this.osc('square', 220, 90, 0.04, 0.05); } break;
       case 'obus':
@@ -459,6 +463,8 @@ class Sonido {
         else if (e.visual === 'metralla') { if (this.ctx && this.activo && this.limite('chasquido', 0.08)) this.ruido(0.03, 0.08, 'highpass', 3000, 5000); }
         else this.play('impacto');
         break;
+      case 'aire': this.play('aire'); break;
+      case 'esquiva': this.play('woosh'); break;
       case 'explosion': this.play(e.sub === 'bomba' ? 'bomba' : 'explosion'); break;
       case 'rayo': this.play('trueno'); break;
       case 'grito':

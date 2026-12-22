@@ -57,6 +57,8 @@ let iaDemo = null; // con ?demo la computadora juega por vos (para probar)
 let comandante = false;
 let zombiTeam = -1; // en el modo Zombis: qué equipo son los zombis (-1: no es el modo Zombis)
 let practicaZombi = false; // modo Zombis contra la compu
+let primera = null; // modo Primera persona: la partida en 3D que se está jugando
+let bajasPrimera = 0; // cuántos bajaste con tus manos
 let mandoSel = null; // grupos elegidos: Set de ids de grupo, 'todas' o null
 let mandoToque = null; // dedo apoyado sobre una tropa (para arrastrar una orden)
 let mandoAyuda = 0; // cuántas veces se mostró "tocá una tropa"
@@ -112,7 +114,7 @@ function crearCarta(id, { costo = true, clase = '' } = {}) {
 }
 
 function mostrar(id) {
-  for (const s of ['inicio', 'lobby', 'buscando', 'batalla', 'resultado']) $(s).classList.toggle('oculto', s !== id);
+  for (const s of ['inicio', 'lobby', 'buscando', 'batalla', 'fps', 'resultado']) $(s).classList.toggle('oculto', s !== id);
   pantalla = id;
   lienzo.style.visibility = id === 'batalla' ? 'visible' : 'hidden';
   if (id === 'lobby') iniciarRelojLobby(); else detenerRelojLobby();
@@ -738,9 +740,9 @@ function hace(t) {
 function filaHistorial(h) {
   const def = h.modo === 'defensa' || h.modo === 'defensa-duo';
   const clase = def ? (h.g === 0 ? 'gano' : 'olas') : h.g === 0 ? 'gano' : h.g === 1 ? 'perdio' : 'empate';
-  const ico1 = { ia: '⚔️', amigo: '🤝', defensa: '🛡️', 'defensa-duo': '🛡️', comandante: '🎯', zombi: '🧟' }[h.modo] || '⚔️';
+  const ico1 = { ia: '⚔️', amigo: '🤝', defensa: '🛡️', 'defensa-duo': '🛡️', comandante: '🎯', zombi: '🧟', primera: '👁️' }[h.modo] || '⚔️';
   const titulo = def ? (h.g === 0 ? '¡Defensa ganada!' : `${h.olas} oleadas`) : h.g === 0 ? 'Victoria' : h.g === 1 ? 'Derrota' : 'Empate';
-  const sub = def ? (h.modo === 'defensa-duo' ? `Defensa con ${esc(h.rival || 'un amigo')}` : 'Defensa solo') : `${h.modo === 'amigo' ? 'Amistosa con' : h.modo === 'comandante' ? 'Comandante contra' : h.modo === 'zombi' ? 'Zombis contra' : 'contra'} ${esc(h.rival || 'Rival')}`;
+  const sub = def ? (h.modo === 'defensa-duo' ? `Defensa con ${esc(h.rival || 'un amigo')}` : 'Defensa solo') : `${h.modo === 'amigo' ? 'Amistosa con' : h.modo === 'comandante' ? 'Comandante contra' : h.modo === 'zombi' ? 'Zombis contra' : h.modo === 'primera' ? 'Primera persona contra' : 'contra'} ${esc(h.rival || 'Rival')}`;
   const der = def ? '' : `<div class="h-cor"><b class="azul">${h.cor?.[0] ?? 0}</b>-<b class="rojo">${h.cor?.[1] ?? 0}</b></div>`;
   const tro = h.tro ? `<div class="h-tro ${h.tro < 0 ? 'menos' : ''}">${ico('trofeo')}${h.tro > 0 ? '+' : ''}${h.tro}</div>` : '';
   return `<div class="h-fila ${clase}"><div class="h-ico">${ico1}</div><div class="h-txt"><b>${titulo}</b><small>${sub} · ${hace(h.t)}</small></div>${der}${tro}</div>`;
@@ -1875,7 +1877,7 @@ function premiosResultado(lista, desde) {
 }
 
 // Tus números de la partida y la carta que más tiraste
-function statsResultado(s, desde) {
+function statsResultado(s, desde, bajas = null) {
   const cont = $('resStats');
   const ids = Object.keys(usadas).filter((id) => CARTAS[id]);
   const top = ids.sort((a, b) => usadas[b] - usadas[a] || CARTAS[b].costo - CARTAS[a].costo)[0];
@@ -1883,7 +1885,8 @@ function statsResultado(s, desde) {
   if (s) {
     filas.push(['cartas', 'Cartas tiradas', s.jugadas]);
     filas.push(['elixir', 'Elixir gastado', Math.round(s.elixirGastado)]);
-    if (s.danoTorres != null) filas.push(['espadas', 'Daño a torres', Math.round(s.danoTorres)]);
+    if (bajas != null) filas.push(['espadas', 'Bajaste con tus manos', bajas]);
+    else if (s.danoTorres != null) filas.push(['espadas', 'Daño a torres', Math.round(s.danoTorres)]);
   }
   if (!filas.length && !top) { cont.innerHTML = ''; cont.classList.add('oculto'); return; }
   cont.classList.remove('oculto');
@@ -2079,16 +2082,109 @@ function jugarComandante() {
   }, 3600);
 }
 
-function mostrarResultadoComandante() {
+// ---------------------------------------------------------------- modo Primera persona
+
+// nombre, qué tan bien juega el rival, cuánto más rápido junta elixir (manejar un personaje a mano es una ventaja grande)
+const DIFICULTAD = {
+  facil: ['Fácil', 0.3, 1, 'Para agarrarle la mano.'],
+  normal: ['Normal', 0.6, 1.2, 'El rival juega bien y junta elixir un 20% más rápido.'],
+  dificil: ['Difícil', 0.92, 1.4, 'El rival no perdona y junta elixir un 40% más rápido.'],
+};
+function dificultadPrimera() { const d = localStorage.getItem('fortines-fps-dif'); return DIFICULTAD[d] ? d : 'facil'; }
+
+function menuPrimera() {
+  if (pantalla !== 'lobby') return;
+  sonido.play('boton');
+  const tactil = matchMedia('(pointer: coarse)').matches;
+  const { caja } = modal(`<h2>Primera persona</h2>
+    <p>Tirás una tropa y <b>pasás a ser ese personaje</b>: caminás, apuntás y peleás vos, en 3D.</p>
+    <ul class="reglas fps-reglas">${tactil ? `
+      <li>🕹️ <b>Pulgar izquierdo:</b> caminás.</li>
+      <li>👆 <b>Pulgar derecho:</b> mirás para todos lados.</li>
+      <li>⚔️ <b>Mantené apretado</b> para pegar o disparar.</li>
+      <li>💨 <b>Esquivar:</b> un salto en el que no te hacen daño.</li>
+      <li>🔄 <b>Cambiar:</b> vas a otra tropa tuya o a la torre.</li>
+      <li>🃏 <b>Cartas:</b> tocá una y cae donde estás mirando.</li>` : `
+      <li>🖱️ <b>Mouse:</b> tocá la pantalla para apuntar, clic para pegar.</li>
+      <li>⌨️ <b>W A S D</b> caminar · <b>Espacio</b> esquivar · <b>E</b> cambiar de personaje.</li>
+      <li>🃏 <b>1 a 4</b> tirar carta donde estás mirando.</li>`}
+    </ul>
+    <div class="segmentado" id="segDif">${Object.entries(DIFICULTAD).map(([k, [n]]) => `<button data-d="${k}" class="${k === dificultadPrimera() ? 'si' : ''}">${n}</button>`).join('')}</div>
+    <p class="def-nota" id="notaDif">${DIFICULTAD[dificultadPrimera()][3]}</p>
+    <p class="def-nota">No suma ni resta trofeos. También podés jugar con el teléfono acostado.</p>
+    <div class="botonera fija"><button class="btn-amarillo" id="btnPriJugar">¡A jugar!</button></div>`);
+  caja.querySelector('#segDif').onclick = (e) => {
+    const b = e.target.closest('[data-d]');
+    if (!b) return;
+    sonido.play('boton');
+    localStorage.setItem('fortines-fps-dif', b.dataset.d);
+    for (const x of caja.querySelectorAll('#segDif button')) x.classList.toggle('si', x === b);
+    caja.querySelector('#notaDif').textContent = DIFICULTAD[b.dataset.d][3];
+  };
+  caja.querySelector('#btnPriJugar').onclick = () => { cerrarModal(); jugarPrimera(); };
+}
+
+function cerrarPrimera() { if (primera) { primera.soltar(); primera = null; } }
+
+// El 3D se baja recién al entrar a este modo: mientras tanto se ve la pantalla del VS
+async function jugarPrimera({ rapido = false } = {}) {
+  if (pantalla !== 'lobby') return;
+  sonido.play('boton');
+  cerrarSala();
+  cerrarPrimera();
+  modo = 'ia'; defensa = false; comandante = false; practicaZombi = false; zombiTeam = -1; vista = null; amigo = null;
+  rival = armarRival();
+  const vs = armarVS({ nombre: rival.nombre, trofeos: rival.trofeos, mazoRival: rival.mazo, buscar: 'Armando el mundo' });
+  const espera = (ms) => new Promise((r) => setTimeout(r, rapido ? 0 : ms));
+  espera(1250).then(() => vs.listo());
+  const turno = ++bucleId;
+  const sigue = () => pantalla === 'buscando' && turno === bucleId;
+  try {
+    const [{ PrimeraPersona }] = await Promise.all([import('./fps.js'), espera(1900)]);
+    if (!sigue()) return;
+    paletaBatalla = paletaElegida();
+    B = new Batalla({ mazos: [perfil.mazo, rival.mazo], niveles: [nivelesMazo(), rival.niveles] });
+    B.jug[1].ritmo = DIFICULTAD[dificultadPrimera()][2];
+    const ia = new IA(B, 1, { habilidad: DIFICULTAD[dificultadPrimera()][1], semilla: (Math.random() * 1e9) | 0 });
+    const cont = $('fps');
+    cont.classList.remove('oculto'); // tiene que tener tamaño para medir; queda atrás del VS
+    primera = new PrimeraPersona(cont, { B, ia, paleta: paletaBatalla, liviano: graficos() === 'ligera', numeros: numerosActivos(), crearCarta, imgCarta, alTerminar: terminarPrimera });
+    await Promise.all([primera.preparar(), espera(1700)]);
+    if (!sigue()) { cerrarPrimera(); return; }
+  } catch (e) {
+    console.error(e);
+    cerrarPrimera();
+    $('fps').classList.add('oculto');
+    if (turno === bucleId && pantalla === 'buscando') {
+      mostrar('lobby'); irPagina('pagBatalla');
+      modal('<h2>No se pudo abrir el 3D</h2><p>Este modo necesita una versión más nueva del navegador (en iPhone, iOS 15 o más) y conexión la primera vez. Probá de nuevo.</p><div class="botonera"><button class="btn-amarillo" data-cerrar>Bueno</button></div>');
+    }
+    return;
+  }
+  mostrar('fps');
+  salirVS();
+  primera.empezar();
+  sonido.iniciarMusica();
+  sonido.lluvia(paletaBatalla === 'villa');
+}
+
+function terminarPrimera(d) {
+  if (pantalla !== 'fps') return;
+  usadas = d.usadas; bajasPrimera = d.bajas;
+  mostrarResultadoComandante(true);
+  cerrarPrimera();
+}
+
+function mostrarResultadoComandante(enPrimera = false) {
   $('btnRevancha').classList.remove('oculto');
   $('btnRevancha').disabled = false;
   $('btnRevancha').textContent = 'Otra vez';
-  $('resEstado').textContent = practicaZombi ? 'Práctica de Zombis · no suma trofeos' : 'Modo Comandante · no suma trofeos';
+  $('resEstado').textContent = enPrimera ? `Primera persona · ${DIFICULTAD[dificultadPrimera()][0]} · no suma trofeos` : practicaZombi ? 'Práctica de Zombis · no suma trofeos' : 'Modo Comandante · no suma trofeos';
   $('btnAceptar').textContent = 'Aceptar';
   const g = B.ganador;
   const oro = g === 0 ? 8 + B.coronas[0] * 3 : 0;
   if (oro) { perfil.oro += oro; guardar(); }
-  anotarPartida({ modo: practicaZombi ? 'zombi' : 'comandante', g, rival: rival.nombre, cor: [B.coronas[0], B.coronas[1]] });
+  anotarPartida({ modo: enPrimera ? 'primera' : practicaZombi ? 'zombi' : 'comandante', g, rival: rival.nombre, cor: [B.coronas[0], B.coronas[1]] });
   mostrar('resultado');
   confeti(g === 0);
   const t = $('resTitulo');
@@ -2098,10 +2194,10 @@ function mostrarResultadoComandante() {
   limpiarRes();
   let ms = coronasResultado(B.coronas) + 150;
   ms = premiosResultado(oro ? [{ html: `${ico('oro')} <b>0</b>`, cuenta: oro }] : [{ html: 'Sin trofeos en este modo', clase: 'chico' }], ms);
-  statsResultado(B.stats?.[0], ms + 100);
+  statsResultado(B.stats?.[0], ms + 100, enPrimera ? bajasPrimera : null);
   const salir = () => { limpiarRes(); $('btnRevancha').onclick = null; };
   $('btnAceptar').onclick = () => { salir(); sonido.play('boton'); mostrar('lobby'); irPagina('pagBatalla'); };
-  const otra = practicaZombi ? practicarZombis : jugarComandante;
+  const otra = enPrimera ? () => jugarPrimera() : practicaZombi ? practicarZombis : jugarComandante;
   $('btnRevancha').onclick = () => { salir(); mostrar('lobby'); irPagina('pagBatalla'); otra(); };
 }
 
@@ -2967,7 +3063,7 @@ function ajustes() {
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
       <li>Si no te gusta la <b>vibración</b>, el <b>locutor</b> o los <b>números de daño</b>, los apagás acá arriba.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v3.0</div>
+    <div class="ajuste-version">Fortines v3.1</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
@@ -3101,6 +3197,7 @@ async function iniciar() {
   $('btnAmigo').addEventListener('click', menuAmigo);
   $('btnDefensa').addEventListener('click', menuDefensa);
   $('btnComandante').addEventListener('click', menuComandante);
+  $('btnPrimera').addEventListener('click', menuPrimera);
   $('btnZombis').addEventListener('click', menuZombis);
   for (const [id, m] of [['mapaArena', 'arena'], ['mapaVilla', 'villa']]) {
     $(id).addEventListener('click', (e) => {
@@ -3146,9 +3243,10 @@ async function iniciar() {
   if (q.has('batalla')) { mostrar('lobby'); rival = armarRival(); empezarBatalla(); }
   else if (q.has('defensa')) { mostrar('lobby'); empezarDefensaSolo(); }
   else if (q.has('comandante')) { mostrar('lobby'); rival = armarRival(); empezarBatalla({ modo: 'comandante', solo: true, paleta: paletaElegida() }); }
+  else if (q.has('primera')) { mostrar('lobby'); jugarPrimera({ rapido: true }); }
   else if (q.has('lobby')) { mostrar('lobby'); irPagina(q.get('lobby') || 'pagBatalla'); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__juego = { get B() { return B; }, R, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, get mandoSel() { return mandoSel; }, set mandoSel(v) { mandoSel = v; }, ordenarA, tocarMando, detalleCarta, irPagina, repintar, mostrarCofre };
+  window.__juego = { get B() { return B; }, R, get primera() { return primera; }, jugarPrimera, menuPrimera, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, get mandoSel() { return mandoSel; }, set mandoSel(v) { mandoSel = v; }, ordenarA, tocarMando, detalleCarta, irPagina, repintar, mostrarCofre };
 }
 
 iniciar();

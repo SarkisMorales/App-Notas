@@ -31,7 +31,7 @@
     </div>
     <div class="inicio-arte" id="inicioArte"></div>
     <div class="toca" id="toca">Tocá para jugar</div>
-    <div class="version">v3.0</div>
+    <div class="version">v3.1</div>
   </section>
 
   <!-- ============ LOBBY ============ -->
@@ -101,12 +101,15 @@
       <div class="botones-batalla">
         <button class="btn-batalla" id="btnBatalla"><span>¡BATALLA!</span><small>1 contra 1 · ganá trofeos</small></button>
         <div class="fila-modos">
+          <button class="btn-modo primera" id="btnPrimera"><span class="escudo">👁️</span><span><b>Primera persona</b><small>Vos sos el personaje, en 3D</small></span><em>NUEVO</em></button>
+        </div>
+        <div class="fila-modos">
           <button class="btn-modo amigo" id="btnAmigo"><i class="ico" data-ico="amigos"></i><span><b>Con un amigo</b><small>Amistosa online</small></span></button>
           <button class="btn-modo defensa" id="btnDefensa"><span class="escudo">🛡️</span><span><b>Defensa</b><small id="defRecord">Oleadas</small></span></button>
         </div>
         <div class="fila-modos">
           <button class="btn-modo comandante" id="btnComandante"><span class="escudo">🎯</span><span><b>Comandante</b><small>Movés tus tropas</small></span></button>
-          <button class="btn-modo zombis" id="btnZombis"><span class="escudo">🧟</span><span><b>Zombis</b><small>Con un amigo</small></span><em>NUEVO</em></button>
+          <button class="btn-modo zombis" id="btnZombis"><span class="escudo">🧟</span><span><b>Zombis</b><small>Con un amigo</small></span></button>
         </div>
       </div>
       <div class="cofres" id="cofres"></div>
@@ -218,6 +221,9 @@
     </div>
     <div id="arrastre" class="carta flotante oculto"></div>
   </section>
+
+  <!-- ============ PRIMERA PERSONA (lo arma js/fps.js) ============ -->
+  <section id="fps" class="capa oculto"></section>
 
   <!-- ============ RESULTADO ============ -->
   <section id="resultado" class="capa oculto">
