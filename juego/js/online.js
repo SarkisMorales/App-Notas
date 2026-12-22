@@ -1,5 +1,5 @@
 // Sincronización de la batalla online.
-// El anfitrión corre la batalla de verdad y manda "fotos" ~15 veces por segundo.
+// El anfitrión corre la batalla de verdad y manda "fotos" ~20 veces por segundo.
 // El invitado arma con esas fotos una batalla espejada (él abajo, de azul) y la dibuja suavizada.
 // Las fotos viajan en binario compacto (unas 3 veces más chicas que en texto) por un canal que no
 // reenvía lo perdido: si se pierde una, la siguiente ya trae todo y no se frena nada esperándola.
@@ -11,10 +11,10 @@ import { Batalla } from './motor.js';
 import { Defensa } from './defensa.js';
 
 export const NIVEL_AMISTOSO = 3; // en las amistosas todas las cartas juegan a este nivel
-export const PASOS_POR_FOTO = 4; // a 60 pasos por segundo: 15 fotos por segundo
+export const PASOS_POR_FOTO = 3; // a 60 pasos por segundo: 20 fotos por segundo
 // El invitado dibuja un poquito en el pasado para poder suavizar entre fotos.
 // Ese retraso se agranda solo si la conexión llega a los tirones.
-const RETRASO_MIN = 0.1, RETRASO_MAX = 0.4;
+const RETRASO_MIN = 0.08, RETRASO_MAX = 0.4;
 
 const ESTADOS = ['mover', 'ataque', 'quieto'];
 const VISUALES = ['piedra', 'bala', 'virote', 'hielo', 'fuego', 'petardo', 'roca', 'bomba', 'dardo', 'semilla', 'escupida', 'boleadora', 'hoja', 'flecha', 'metralla', 'obus', 'acido', 'calavera', 'lagrima'];
@@ -67,11 +67,12 @@ export function foto(B, k, eventos, esp = true) {
         r2(sg * e.mira), r2(e.anda), r2(Math.max(0, e.lentoT)), r2(Math.max(0, e.flash)), r2(e.ultimoGolpe),
         Math.max(0, EFECTOS.indexOf(e.efecto || '')), e.cargando ? 1 : 0, Math.round(e.hpMax), e.jefe ? 1 : 0,
         Math.round(e.escudo || 0), Math.round(e.escudoMax || 0), e.venT > 0 ? 1 : 0, e.clon ? 1 : 0, e.enFuria ? 1 : 0,
+        e.banda || 0, e.ctrl ? 1 : 0, e.ctrl ? r2(e.ctrl.pitch) : 0,
       ]);
     }
   }
   for (const q of B.proys) {
-    p.push([q.id, tm(q.team), r2(q.x), r2(yy(q.y)), r2(q.tx), r2(yy(q.ty)), r2(q.z0), r2(q.total), VISUALES.indexOf(q.visual), q.aereoObj ? 1 : 0]);
+    p.push([q.id, tm(q.team), r2(q.x), r2(yy(q.y)), r2(q.tx), r2(yy(q.ty)), r2(q.z0), r2(q.total), VISUALES.indexOf(q.visual), q.aereoObj ? 1 : 0, q.heroe ? 1 : 0]);
   }
   for (const s of B.hechizos) {
     h.push([s.id, IDS.indexOf(s.tipo), tm(s.team), r2(s.x), r2(yy(s.y)), r2(s.t), r2(s.dur || 0), r2(s.x0), r2(yy(s.y0))]);
@@ -132,7 +133,7 @@ const ANDA = 65535 / VUELTA_ANDA;
 
 // pausa: el anfitrión tiene la batalla frenada esperando la conexión
 export function fotoBinaria(f, pausa = false) {
-  const w = new Escritor(80 + f.tw.length * 18 + f.u.length * 40 + f.p.length * 18 + f.h.length * 20);
+  const w = new Escritor(90 + f.tw.length * 18 + f.u.length * 46 + f.p.length * 18 + f.h.length * 20);
   w.u8(TIPO_FOTO); w.u32(f.k); w.f64(f.tt); w.f32(f.r); w.u8(f.f); w.u8(f.m * 10); w.f32(f.el);
   for (let i = 0; i < 4; i++) w.u8(ix(f.mn[i]));
   w.u8(ix(f.sg)); w.u8(f.co[0]); w.u8(f.co[1]); w.u8(pausa ? 1 : 0);
@@ -146,16 +147,18 @@ export function fotoBinaria(f, pausa = false) {
     const esc = a[21] > 0 || a[22] > 0;
     const extra = a[14] > 0 || a[15] > 0 || a[17] > 0;
     w.u32(a[0]); w.u8(a[1]); w.u8(a[3]);
-    w.u16(a[2] | (a[7] << 1) | (a[18] ? 8 : 0) | (a[20] ? 16 : 0) | (a[23] ? 32 : 0) | (a[24] ? 64 : 0) | (a[25] ? 128 : 0) | (esc ? 256 : 0) | (extra ? 512 : 0));
+    w.u16(a[2] | (a[7] << 1) | (a[18] ? 8 : 0) | (a[20] ? 16 : 0) | (a[23] ? 32 : 0) | (a[24] ? 64 : 0) | (a[25] ? 128 : 0) | (esc ? 256 : 0) | (extra ? 512 : 0) | (a[26] ? 1024 : 0) | (a[27] ? 2048 : 0));
     w.i16c(a[4]); w.i16c(a[5]);
     w.i32(a[19]); w.u16(a[19] > 0 ? (Math.max(0, a[6]) / a[19]) * 65535 : 0);
     w.u16c(a[8]); w.u16c(a[9]); w.i8c(a[10]); w.i8c(a[11]); w.u8((a[12] + Math.PI) * ANG);
     w.u16((((a[13] % VUELTA_ANDA) + VUELTA_ANDA) % VUELTA_ANDA) * ANDA); w.u16c(tt - a[16]);
     if (extra) { w.u16c(a[14]); w.u8(a[15] * 100); w.u8(a[17]); }
     if (esc) { w.u16(a[21]); w.u16(a[22]); }
+    if (a[26]) w.u32(a[26]);
+    if (a[27]) w.i8c(a[28]);
   }
   for (const q of f.p) {
-    w.u32(q[0]); w.u8(q[1] | (q[9] << 1)); w.i16c(q[2]); w.i16c(q[3]); w.i16c(q[4]); w.i16c(q[5]); w.u8(q[6] * 50); w.u16c(q[7]); w.u8(q[8]);
+    w.u32(q[0]); w.u8(q[1] | (q[9] << 1) | (q[10] << 2)); w.i16c(q[2]); w.i16c(q[3]); w.i16c(q[4]); w.i16c(q[5]); w.u8(q[6] * 50); w.u16c(q[7]); w.u8(q[8]);
   }
   for (const h of f.h) {
     w.u32(h[0]); w.u8(h[1]); w.u8(h[2]); w.i16c(h[3]); w.i16c(h[4]); w.u16c(h[5]); w.u16c(h[6]); w.i16c(h[7]); w.i16c(h[8]);
@@ -163,7 +166,7 @@ export function fotoBinaria(f, pausa = false) {
   if (f.d) {
     const d = f.d;
     w.u8(1); w.u16(d[0]); w.u16(d[1]); w.u8(d[2]); w.f32(d[3]); w.u16(d[4]); w.f32(d[5]); w.u8(d[6]); w.u8(d[7]); w.u8(d[8]);
-  } else w.u8(0);
+  } else if (f.ack !== undefined) { w.u8(2); w.u32(f.ack); } else w.u8(0);
   return w.fin();
 }
 
@@ -192,17 +195,20 @@ export function leerFoto(buf) {
     let lentoT = 0, flash = 0, efecto = 0, esc = 0, escMax = 0;
     if (fl & 512) { lentoT = r.u16c(); flash = r.u8() / 100; efecto = r.u8(); }
     if (fl & 256) { esc = r.u16(); escMax = r.u16(); }
+    const banda = fl & 1024 ? r.u32() : 0, pitch = fl & 2048 ? r.i8c() : 0;
     f.u.push([id, carta, fl & 1, nivel, x, y, hp, (fl >> 1) & 3, tAtk, desp, dirX, dirY, mira, anda, lentoT, flash, ult, efecto,
-      (fl >> 3) & 1, hpMax, (fl >> 4) & 1, esc, escMax, (fl >> 5) & 1, (fl >> 6) & 1, (fl >> 7) & 1]);
+      (fl >> 3) & 1, hpMax, (fl >> 4) & 1, esc, escMax, (fl >> 5) & 1, (fl >> 6) & 1, (fl >> 7) & 1, banda, (fl >> 11) & 1, pitch]);
   }
   for (let i = 0; i < np; i++) {
     const id = r.u32(), b = r.u8();
-    f.p.push([id, b & 1, r.i16c(), r.i16c(), r.i16c(), r.i16c(), r.u8() / 50, r.u16c(), r.u8(), (b >> 1) & 1]);
+    f.p.push([id, b & 1, r.i16c(), r.i16c(), r.i16c(), r.i16c(), r.u8() / 50, r.u16c(), r.u8(), (b >> 1) & 1, (b >> 2) & 1]);
   }
   for (let i = 0; i < nh; i++) {
     f.h.push([r.u32(), r.u8(), r.u8(), r.i16c(), r.i16c(), r.u16c(), r.u16c(), r.i16c(), r.i16c()]);
   }
-  if (r.u8() === 1) f.d = [r.u16(), r.u16(), r.u8(), r.f32(), r.u16(), r.f32(), r.u8(), r.u8(), r.u8()];
+  const cola = r.u8();
+  if (cola === 2) f.ack = r.u32();
+  if (cola === 1) f.d = [r.u16(), r.u16(), r.u8(), r.f32(), r.u16(), r.f32(), r.u8(), r.u8(), r.u8()];
   return f;
 }
 
@@ -225,6 +231,8 @@ export class Vista {
     this.gastoPendiente = []; // jugadas mandadas que todavía no se ven en las fotos
     this.slotsPendientes = new Set();
     this.pausa = false; // el anfitrión frenó la batalla esperando la conexión
+    this.primera = false; // modo Primera persona: hay un personaje que manejo yo
+    this.misTiros = [];
     this.ecos = []; // jugadas ya confirmadas que todavía no llegaron al momento que se dibuja
   }
 
@@ -267,7 +275,14 @@ export class Vista {
   // eventos que llegan aparte (por el canal seguro)
   recibirEventos(tt, ev) {
     if (!Number.isFinite(tt) || !Array.isArray(ev)) return;
-    for (const e of ev) if (e && typeof e === 'object') this.pendEventos.push({ tt, e });
+    for (const e of ev) {
+      if (!e || typeof e !== 'object') continue;
+      if (this.primera && e.team === 0) {
+        if (e.heroe || e.tipo === 'esquiva') continue; // esto ya lo mostré cuando pasó en mi pantalla
+        if (e.tipo === 'acierto') { this.b.eventos.push(e); continue; } // "le pegaste": cuanto antes, mejor
+      }
+      this.pendEventos.push({ tt, e });
+    }
   }
 
   // después de un corte: las jugadas que no tuvieron respuesta se dan por perdidas
@@ -308,7 +323,7 @@ export class Vista {
     const b = this.b;
     const f = this.ultima;
     if (!f) return 1;
-    const retraso = Math.min(RETRASO_MAX, Math.max(RETRASO_MIN, 0.075 + this.tirones));
+    const retraso = Math.min(RETRASO_MAX, Math.max(RETRASO_MIN, 0.058 + this.tirones));
     const rt = ahora / 1000 - this.desfase - retraso;
     this.cuadros++;
     if (rt > this.fotos[this.fotos.length - 1].tt && f.f !== 2) this.hambre++;
@@ -384,35 +399,43 @@ export class Vista {
         u = this.nuevaUnidad(a1);
         this.unidades.set(id, u);
       }
-      u.px = a0[4]; u.py = a0[5]; u.x = a1[4]; u.y = a1[5];
       u.hp = lerp(a0[6], a1[6], k);
+      if (a1[19]) u.hpMax = a1[19];
+      u.banda = a1[26] || 0;
+      u.lentoT = a1[14];
+      u.efecto = EFECTOS[a1[17]] || null;
+      u.lentoF = u.efecto === 'mate' ? 1.4 : u.efecto === 'musica' ? 1.35 : u.efecto === 'helada' || u.efecto === 'aturde' ? 0 : 0.7;
+      u.desplegando = lerp(a0[9], a1[9], k);
+      if (u.desplegando > u.despliegueTotal) u.despliegueTotal = u.desplegando;
+      u.flash = lerp(a0[15], a1[15], k);
+      u.jefe = !!a1[20];
+      u.escudo = a1[21] || 0; u.escudoMax = a1[22] || 0;
+      u.venT = a1[23] ? 1 : 0; u.clon = !!a1[24]; u.enFuria = !!a1[25];
+      u.heroe = !!a1[27]; u.pitch = lerp(a0[28] || 0, a1[28] || 0, k);
+      if (u.ctrl) continue; // el que manejo yo se mueve en mi celular, sin esperar a la red (ver red1p.js)
+      u.px = a0[4]; u.py = a0[5]; u.x = a1[4]; u.y = a1[5];
       u.estado = ESTADOS[(k < 0.5 ? a0 : a1)[7]] || 'mover';
       let ta = a1[8];
       if (a1[8] >= a0[8]) ta = lerp(a0[8], a1[8], k);
       else { ta = a0[8] + k * (a1[8] + u.cadencia - a0[8]); if (ta >= u.cadencia) ta -= u.cadencia; }
       u.tAtk = ta;
-      u.desplegando = lerp(a0[9], a1[9], k);
-      if (u.desplegando > u.despliegueTotal) u.despliegueTotal = u.desplegando;
-      u.dirX = a1[10]; u.dirY = a1[11]; u.mira = a1[12];
+      if (u.heroe) {
+        // al que maneja el amigo se lo ve girar suave
+        const g0 = Math.atan2(a0[11], a0[10]), g = g0 + Math.atan2(Math.sin(Math.atan2(a1[11], a1[10]) - g0), Math.cos(Math.atan2(a1[11], a1[10]) - g0)) * k;
+        u.dirX = Math.cos(g); u.dirY = Math.sin(g); u.mira = g;
+      } else { u.dirX = a1[10]; u.dirY = a1[11]; u.mira = a1[12]; }
       // el paso llega dado vuelta cada 10π: no suavizar "para atrás" cuando pega la vuelta
       u.anda = lerp(a0[13], a1[13] < a0[13] - VUELTA_ANDA / 2 ? a1[13] + VUELTA_ANDA : a1[13], k);
-      u.lentoT = a1[14];
-      u.efecto = EFECTOS[a1[17]] || null;
-      u.lentoF = u.efecto === 'mate' ? 1.4 : u.efecto === 'musica' ? 1.35 : u.efecto === 'helada' || u.efecto === 'aturde' ? 0 : 0.7;
       u.cargando = !!a1[18];
-      u.flash = lerp(a0[15], a1[15], k);
       u.ultimoGolpe = a1[16] <= b.t ? a1[16] : a0[16];
-      if (a1[19]) u.hpMax = a1[19];
-      u.jefe = !!a1[20];
-      u.escudo = a1[21] || 0; u.escudoMax = a1[22] || 0;
-      u.venT = a1[23] ? 1 : 0; u.clon = !!a1[24]; u.enFuria = !!a1[25];
     }
-    for (const id of this.unidades.keys()) if (!vivas.has(id)) this.unidades.delete(id);
+    for (const [id, u] of this.unidades) if (!vivas.has(id)) { u.viva = false; this.unidades.delete(id); }
 
     // proyectiles
     const pAntes = new Map(s0.p.map((x) => [x[0], x]));
     const pVivos = new Set();
     for (const q1 of s1.p) {
+      if (this.primera && q1[10] && q1[1] === 0) continue; // mis tiros ya los dibujé cuando apreté
       const q0 = pAntes.get(q1[0]);
       pVivos.add(q1[0]);
       let p = this.proys.get(q1[0]);
@@ -421,7 +444,7 @@ export class Vista {
       p.x = q0 ? lerp(q0[2], q1[2], k) : q1[2];
       p.y = q0 ? lerp(q0[3], q1[3], k) : q1[3];
       p.tx = q1[4]; p.ty = q1[5]; p.z0 = q1[6]; p.total = q1[7];
-      p.visual = VISUALES[q1[8]]; p.aereoObj = !!q1[9];
+      p.visual = VISUALES[q1[8]]; p.aereoObj = !!q1[9]; p.heroe = !!q1[10];
     }
     for (const id of this.proys.keys()) if (!pVivos.has(id)) this.proys.delete(id);
 
@@ -447,7 +470,7 @@ export class Vista {
     for (const id of this.hechizos.keys()) if (!hVivos.has(id)) this.hechizos.delete(id);
 
     b.ents = [...b.ents.filter((e) => e.clase === 'torre'), ...this.unidades.values()];
-    b.proys = [...this.proys.values()];
+    b.proys = [...this.proys.values(), ...this.misTiros];
     b.hechizos = [...this.hechizos.values()];
     return k;
   }
@@ -459,10 +482,11 @@ export class Vista {
     const desp = s.despliegue ?? 1;
     return {
       id: a[0], team: a[2], clase: c.tipo === 'edificio' ? 'edificio' : 'tropa', carta, nivel: a[3],
-      x: a[4], y: a[5], px: a[4], py: a[5], r: s.radio, aereo: !!s.aereo, cruzaRio: !!s.cruzaRio,
-      hp: a[6], hpMax: s.hp, cadencia: s.cadencia, carga: s.carga, alcance: s.alcance,
+      x: a[4], y: a[5], px: a[4], py: a[5], r: s.radio, masa: s.masa || 5, aereo: !!s.aereo, cruzaRio: !!s.cruzaRio,
+      hp: a[6], hpMax: s.hp, dano: s.dano, cadencia: s.cadencia, carga: s.carga, alcance: s.alcance, vel: s.vel || 0, area: s.area || 0,
+      objetivos: s.objetivos, proyectil: s.proyectil || null, embestida: s.embestida || null, kamikaze: s.kamikaze || null, furia: s.furia || null, alturaVuelo: s.alturaVuelo || 1.1, recorrido: 0,
       desplegando: a[9], despliegueTotal: Math.max(desp, a[9]), estado: 'mover', tAtk: 0,
-      dirX: a[10], dirY: a[11], mira: a[12], anda: a[13], lentoT: 0, flash: 0, ultimoGolpe: -9, viva: true,
+      dirX: a[10], dirY: a[11], mira: a[12], anda: a[13], lentoT: 0, lentoF: 1, flash: 0, ultimoGolpe: -9, viva: true,
     };
   }
 }

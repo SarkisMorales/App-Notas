@@ -3,23 +3,35 @@
 
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Vector2, Vector3, Group, Mesh, LineSegments, BufferGeometry, BufferAttribute, PlaneGeometry, RingGeometry,
-  CylinderGeometry, MeshBasicMaterial, MeshLambertMaterial, ShaderMaterial, CanvasTexture, DirectionalLight, HemisphereLight, PointLight, SRGBColorSpace, NoToneMapping, PCFShadowMap, DoubleSide, DynamicDrawUsage,
+  CylinderGeometry, MeshBasicMaterial, MeshLambertMaterial, CanvasTexture, DirectionalLight, HemisphereLight, PointLight, SRGBColorSpace, NoToneMapping, PCFShadowMap, DoubleSide, DynamicDrawUsage,
 } from './vendor/tres.min.js';
 import { RIO_A, RIO_B, PUENTES } from './config.js';
 import { CARTAS } from './cartas.js';
-import { ALTURA_SPRITE, VUELO, EQUIPOS } from './dibujo.js';
-import { Fotogramas, KF } from './fotogramas.js';
+import { ALTURA_SPRITE, VUELO, EQUIPOS, fondoRetrato, terminarRetrato } from './dibujo.js';
+import { modelo, modeloTiro, hayModelo } from './modelos3d.js';
+import { Muneco, pielDe, eqColores } from './taller3d.js';
+import { animar, TORRETAS } from './anima3d.js';
+import { Manos } from './manos3d.js';
 import { Escenario, Piezas, wx, wz } from './escenario3d.js';
 import { Particulas } from './particulas3d.js';
 
 const TAU = Math.PI * 2;
+const KF = 1.08; // tamaño de los personajes: casillas por cada 32 unidades de los dibujos
+const giro = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const lerp = (a, b, k) => a + (b - a) * k;
-const DIRIGIDOS = new Set(['virote', 'flecha', 'dardo', 'metralla', 'obus', 'lagrima']);
+const DAN_VUELTAS = new Set(['piedra', 'roca', 'petardo', 'bomba', 'boleadora', 'hoja', 'semilla']);
 const ARCO = { piedra: 0.7, petardo: 1.6, roca: 3.2, escupida: 0.6, boleadora: 0.5, hoja: 0.3, semilla: 0.3, bomba: 0.3, acido: 0.5 };
 const DUR_GOLPE = { catapulta: 0.55, globo: 0.45, granadero: 0.32, yaguarete: 0.3 };
+// cómo se acomodan en la foto de la carta los que salen de a varios
+const DE_A_VARIOS = { honderos: 2, enterrados: 2, motochorros: 2, abejas: 4, murcielagos: 3, cuervosZ: 3, ratas: 3, gauchos: 3, pomberitos: 3, vizcachas: 3, caminantes: 3, perrosZ: 3 };
+const DE_CERCA = { condor: 1.75, tucan: 1.55, buho: 1.75, murcielagos: 1.35, cuervosZ: 1.4, helicoptero: 1.4, yacare: 1.35, yarara: 1.2, vampiro: 1.2, perrosZ: 1.15, sapo: 0.86, hormiga: 0.9, patrullero: 0.92 };
+const LUGARES = [[0, 0, 0.45], [-0.95, 0, -0.6], [0.95, 0, -0.5], [-0.1, 0.75, -0.95]];
 export const alturaDe = (carta) => (ALTURA_SPRITE[carta] || 1.3) * KF;
 export const vueloDe = (carta) => (VUELO[carta] || 0) * 1.12;
 export const ojoDe = (carta) => vueloDe(carta) + Math.min(1.75, Math.max(0.52, alturaDe(carta) * 0.8));
+
+const FOTOS = {}; // carta -> su foto en 3D (quedan guardadas para la próxima)
+export const foto3d = (id) => FOTOS[id];
 
 let compartido = null; // el renderer se crea una sola vez: Safari no deja abrir muchos contextos
 function renderer() {
@@ -32,14 +44,6 @@ function renderer() {
   compartido = r;
   return r;
 }
-
-const VS_FICHA = 'varying vec2 vUv; varying float vF; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vF=-mv.z; gl_Position=projectionMatrix*mv; }';
-const FS_FICHA = `uniform sampler2D map; uniform vec3 tinte,luz,niebla; uniform vec2 fnf; uniform float kT,brillo,opac; varying vec2 vUv; varying float vF;
-  void main(){ vec4 t=texture2D(map,vUv); float w=max(fwidth(t.a),.0001); float a=clamp((t.a-.42)/w+.5,0.,1.); if(a<.02) discard;
-    vec3 c=t.rgb*luz; c=mix(c,tinte,kT); c+=brillo; c=mix(c,niebla,clamp((vF-fnf.x)/(fnf.y-fnf.x),0.,1.));
-    gl_FragColor=vec4(c,a*opac);
-    #include <colorspace_fragment>
-  }`;
 
 export class Mundo3D {
   constructor(contenedor, paletaId, { liviano = false } = {}) {
@@ -69,12 +73,15 @@ export class Mundo3D {
     this.foco = new PointLight('#ffb35a', 0, 9, 1.6); this.escena.add(this.foco);
     this.focoT = 0; this.focoK = 0;
     this.part = new Particulas(); this.escena.add(this.part.obj);
-    this.foto = new Fotogramas(this.r);
-    this.unidades = new Map();
+    this.unidades = new Map(); this.caidos = [];
     this.gUn = new Group(); this.escena.add(this.gUn);
+    // la luz de los personajes (de frente a quien mira hacia el rival, para que las caras no queden en sombra)
     this.luzFicha = new Color(1, 1, 1);
+    this.comun = { luz: { value: this.luzFicha }, niebla: { value: this.escena.fog.color }, fnf: { value: new Vector2(this.near, this.far) }, cielo: { value: new Color('#cfdcf6').multiplyScalar(0.66) }, piso: { value: new Color(this.esc.pal.pasto[1]).lerp(new Color('#b8a890'), 0.55).multiplyScalar(0.55) }, sol: { value: new Color('#fff0d6').multiplyScalar(0.74) }, dirSol: { value: new Vector3(-0.42, 0.72, 0.56).normalize() } };
+    this.eq = EQUIPOS.map(eqColores);
+    this.manos = new Manos(this.luzFicha, this.eq[0]);
     this.proys = new Map(); this.libresP = [];
-    this.geoP = new PlaneGeometry(1.42, 1.42);
+    this.pielTiro = this.eq.map((e) => pielDe(this.comun, e, 1));
     this.hech = new Map();
     this.anillos = [];
     this.geoAn = new RingGeometry(0.86, 1, 48); this.geoAn.rotateX(-Math.PI / 2);
@@ -91,10 +98,6 @@ export class Mundo3D {
     this.medir();
     this.r.domElement.addEventListener('webglcontextrestored', this.alVolver = () => {
       // el teléfono tiró todo lo que había en la placa de video (pasa al volver de otra app): se dibuja de nuevo
-      this.foto.soltar();
-      for (const f of this.unidades.values()) f.clave = null;
-      for (const f of this.proys.values()) this.escena.remove(f.m);
-      this.proys.clear(); this.libresP.length = 0;
       this.esc.pintarPiso(); this.esc.texSuelo.needsUpdate = true;
       this.r.shadowMap.needsUpdate = true;
     });
@@ -159,23 +162,60 @@ export class Mundo3D {
     if (Math.abs(this.cam.fov - f) > 0.05 || this._a !== a) { this.cam.fov = f; this._a = a; this.cam.updateProjectionMatrix(); }
   }
 
-  // Va dibujando los personajes de los dos mazos antes de empezar, de a ratitos
+  // Arma los personajes de los dos mazos antes de empezar (y se los pasa a la placa de video), de a ratitos
   async calentar(b, vivo = () => true) {
-    const lista = [];
+    const ids = new Set();
     for (const t of [0, 1]) for (const id of [...b.jug[t].mano, ...b.jug[t].cola]) {
       const c = CARTAS[id];
-      const ids = c.tipo === 'hechizo' ? (c.stats.invoca ? [c.stats.invoca.carta] : []) : [id, c.stats.genera?.carta, c.stats.muerteCrea?.carta, c.stats.bajan?.carta].filter(Boolean);
-      for (const i of ids) for (const esp of CARTAS[i].tipo === 'edificio' ? [false] : t === 0 ? [true] : [false]) {
-        if (CARTAS[i].tipo === 'tropa') for (let k = 0; k < 8; k += 1) lista.push([i, t, esp, 'anda', k]);
-        for (let k = 0; k < 3; k++) lista.push([i, t, esp, 'quieto', k]);
-      }
+      for (const i of c.tipo === 'hechizo' ? (c.stats.invoca ? [c.stats.invoca.carta] : []) : [id, c.stats.genera?.carta, c.stats.muerteCrea?.carta, c.stats.bajan?.carta]) if (i) ids.add(i);
     }
-    let t0 = performance.now();
-    for (const [i, t, esp, p, k] of lista) {
-      if (!vivo()) return;
-      try { this.foto.textura(i, t, esp, p, k, 0); } catch (e) { /* esa pose se dibuja después */ }
-      if (performance.now() - t0 > 7) { await new Promise((r) => requestAnimationFrame(r)); t0 = performance.now(); }
+    const esc = new Scene(), cam = new PerspectiveCamera(40, 1, 0.1, 50);
+    cam.position.z = 9;
+    this.r.setScissorTest(true); this.r.setScissor(0, 0, 2, 2);
+    for (const id of ids) {
+      if (!vivo()) break;
+      try {
+        const mu = new Muneco(modelo(id), this.comun, this.eq[0]); mu.aplicar();
+        esc.add(mu.g); this.r.render(esc, cam);
+        esc.remove(mu.g); (this.guarda = this.guarda || []).push(mu); // se quedan a mano para que no haya que preparar todo otra vez
+      } catch (e) { console.error(id, e); }
+      await new Promise((r) => setTimeout(r));
     }
+    this.r.setScissorTest(false);
+    if (vivo()) await this.fotos([...b.jug[0].mano, ...b.jug[0].cola], vivo);
+  }
+
+  // Las cartas de tu mano, con los personajes en 3D
+  async fotos(ids, vivo) {
+    const W = 240, H = 300, r = this.r, esc = new Scene(), cam = new PerspectiveCamera(24, W / H, 0.1, 100), fondo = document.createElement('canvas'), hoja = document.createElement('canvas');
+    fondo.width = hoja.width = W; fondo.height = hoja.height = H;
+    const fx = fondo.getContext('2d'), hx = hoja.getContext('2d'), tela = new CanvasTexture(fondo); tela.colorSpace = SRGBColorSpace; esc.background = tela;
+    const c = this.comun, antes = { luz: c.luz.value.clone(), fnf: c.fnf.value.clone() };
+    for (const id of ids) {
+      if (!vivo()) break;
+      if (FOTOS[id] || !hayModelo(id)) continue;
+      const usados = [];
+      try {
+        const mod = modelo(id), n = DE_A_VARIOS[id] || 1; mod.geo.computeBoundingBox();
+        const bb = mod.geo.boundingBox, an = Math.max(bb.max.x - bb.min.x, (bb.max.z - bb.min.z) * 0.62), al = bb.max.y - bb.min.y, paso = Math.min(an, al * 0.8) * (n > 3 ? 0.62 : 0.55);
+        fondoRetrato(fx, W, H, CARTAS[id].rareza, false, 0); tela.needsUpdate = true;
+        for (let i = 0; i < n; i++) {
+          const mu = new Muneco(mod, this.comun, this.eq[0]), [x, y, z] = n > 1 ? LUGARES[i] : [0, 0, 0]; usados.push(mu);
+          animar(mu, { t: 0.4 + i, sem: i * 2.1, anda: 0.7 + i, mov: 0.25, golpe: 0, alza: 0.35, ap: 0, combo: 0, torreta: 0, corre: 0, quieto: 0 }); mu.aplicar();
+          mu.g.position.set(x * paso, y * paso, z * paso); mu.g.rotation.y = n > 1 ? -0.3 + x * -0.12 : -0.45; esc.add(mu.g);
+        }
+        const AN = an * 0.92 + (n > 1 ? paso * 1.5 : 0), AL = al + (n > 3 ? paso * 0.7 : 0), d = Math.max(AL / 0.7, (AN / 0.86) * (H / W)) / 2 / Math.tan((12 * Math.PI) / 180) / (DE_CERCA[id] || 1) + (n > 1 ? paso * 0.6 : 0);
+        cam.position.set(0, bb.min.y + AL * 0.5 + d * 0.16, d); cam.lookAt(0, bb.min.y + AL * 0.5, 0); cam.updateMatrixWorld();
+        c.luz.value.setRGB(1, 1, 1); c.fnf.value.set(900, 1000);
+        r.setPixelRatio(1); r.setSize(W, H, false); r.render(esc, cam);
+        hx.drawImage(r.domElement, 0, 0, W, H); terminarRetrato(hx, W, H);
+        FOTOS[id] = hoja.toDataURL('image/jpeg', 0.92);
+      } catch (e) { console.error(id, e); }
+      for (const mu of usados) { esc.remove(mu.g); mu.soltar(); }
+      c.luz.value.copy(antes.luz); c.fnf.value.copy(antes.fnf);
+      await new Promise((r) => setTimeout(r));
+    }
+    tela.dispose(); this.medir();
   }
 
   camara(x, y, alto, ang, pitch, giro = 0) {
@@ -227,109 +267,116 @@ export class Mundo3D {
   // ---------------------------------------------------------------- personajes
 
   nuevaFicha(u) {
-    const g = new Group();
-    const mat = new ShaderMaterial({
-      uniforms: { map: { value: null }, tinte: { value: new Color('#fff') }, kT: { value: 0 }, brillo: { value: 0 }, opac: { value: 1 }, luz: { value: this.luzFicha }, niebla: { value: this.escena.fog.color }, fnf: { value: this.v2f || (this.v2f = new Vector2(this.near, this.far)) } },
-      vertexShader: VS_FICHA, fragmentShader: FS_FICHA, side: DoubleSide, alphaToCoverage: true,
-    });
-    const m = new Mesh(undefined, mat);
-    m.rotation.order = 'YXZ';
+    const g = new Group(), mu = new Muneco(modelo(u.carta), this.comun, this.eq[u.team]);
+    mu.g.rotation.order = 'YXZ';
     const s = new Mesh(this.geoSombra, this.matSombra[u.team]); s.renderOrder = 1;
-    g.add(m, s); this.gUn.add(g);
-    const f = { g, m, mat, s, flip: 1, esp: false, sem: (u.id * 1.37) % 6, visto: 0 };
+    g.add(mu.g, s); this.gUn.add(g);
+    const f = { g, mu, s, sem: (u.id * 1.37) % 6, visto: 0, rot: null, mov: 0, ap: 0, combo: 0, uG: u.ultimoGolpe, u, st: {} };
     this.unidades.set(u.id, f);
     return f;
   }
 
-  unidad(b, u, alpha, heroe) {
+  // Mirando para otro lado o muy lejos en la niebla: no hace falta moverlo ni dibujarlo
+  seVe(x, y, z, r) {
+    const v = this.v.set(x, y, z).applyMatrix4(this.cam.matrixWorldInverse), d = -v.z;
+    if (d < -r || d > this.far + 4) return false;
+    const h = Math.tan((this.cam.fov * Math.PI) / 360) * Math.max(d, 0) + r * 1.4;
+    return Math.abs(v.x) < h * this.cam.aspect + r && Math.abs(v.y) < h + r;
+  }
+
+  unidad(b, u, alpha, heroe, dt) {
     let f = this.unidades.get(u.id);
+    if (f && f.u.carta !== u.carta) { this.gUn.remove(f.g); f.mu.soltar(); f = null; }
     if (!f) f = this.nuevaFicha(u);
-    f.visto = this.k;
+    f.visto = this.k; f.u = u;
     let x = wx(lerp(u.px, u.x, alpha)), z = wz(lerp(u.py, u.y, alpha));
     f.g.visible = u !== heroe;
     if (u === heroe) return;
-    const cam = this.cam.position, dx = cam.x - x, dz = cam.z - z, D = Math.hypot(dx, dz) || 1;
+    const cam = this.cam.position, dx = cam.x - x, dz = cam.z - z, D = Math.hypot(dx, dz) || 1, mod = f.mu.mod, alto = alturaDe(u.carta);
     // cuerpo a cuerpo: el que se te pega se dibuja un poco más atrás, para verlo entero y no una mancha
-    if (heroe && D < 1.9) { const m = (1.32 + D * 0.305) / D; x = cam.x - dx * m; z = cam.z - dz * m; }
-    // ¿va o viene?, ¿para qué lado?
-    const ade = -(u.dirX * dx + u.dirY * dz) / D, lat = (u.dirX * dz - u.dirY * dx) / D; // para adelante y hacia la derecha de quien mira
-    if (u.clase === 'tropa') { if (ade > 0.35) f.esp = true; else if (ade < 0.1) f.esp = false; if (Math.abs(lat) > 0.18) f.flip = lat > 0 ? 1 : -1; } else { f.esp = false; f.flip = 1; }
-    const vuelo = vueloDe(u.carta);
+    const cuerpo = mod.persona ? 0 : u.r * 0.9;
+    if (heroe && D < 1.9 + cuerpo) { const m = (1.32 + cuerpo + (D * (0.58)) / (1.9 + cuerpo)) / D; x = cam.x - dx * m; z = cam.z - dz * m; }
+    const vuelo = vueloDe(u.carta), tropa = u.clase === 'tropa', duro = u.lentoT > 0 && u.lentoF === 0;
     let caida = 0;
     const edad = u.despliegueTotal - u.desplegando;
     if (u.desplegando > 0 && edad < 0.28) caida = Math.pow(1 - edad / 0.28, 2) * 5;
-    // pose
-    const dg = b.t - u.ultimoGolpe, dur = DUR_GOLPE[u.carta] || 0.24;
-    const golpe = dg < dur ? 1 - dg / dur : 0;
-    let alza = 0;
-    if ((u.estado === 'ataque') && u.desplegando <= 0) { const p = u.tAtk / u.cadencia, w = Math.min(0.85, u.carga / u.cadencia + 0.2); if (p > 1 - w) alza = (p - (1 - w)) / w; }
-    const mov = u.estado === 'mover' && u.desplegando <= 0, duro = u.lentoT > 0 && u.lentoF === 0;
-    let pose, k;
-    if (golpe > 0) { pose = 'golpe'; k = Math.min(3, Math.floor((1 - golpe) * 4)); }
-    else if (alza > 0.2) { pose = 'alza'; k = alza > 0.75 ? 2 : alza > 0.45 ? 1 : 0; }
-    else if (mov && !duro) { pose = 'anda'; k = Math.floor((((u.anda % TAU) + TAU) % TAU) / TAU * 8) % 8; }
-    else { pose = 'quieto'; k = vuelo ? Math.floor(this.t * 17 + f.sem * 3) % 6 : Math.floor(this.t * 3 + f.sem) % 3; }
-    let extra = 0;
-    const cf = CARTAS[u.carta]?.stats.furia;
-    if (cf && u.hp < u.hpMax * cf.umbral) extra |= 1;
-    if (u.cargando) extra |= 2;
-    const ficha = this.foto.ficha(u.carta, f.esp);
-    if (ficha.gira) {
-      // el arma del dibujo apunta según desde dónde la mirás
-      const a = u.mira - Math.atan2(-dz, -dx) - Math.PI / 2;
-      extra |= (1 + (((Math.round(a / (TAU / 12)) % 12) + 12) % 12)) << 2;
-    }
-    if (f.m.geometry !== ficha.geo) f.m.geometry = ficha.geo;
-    const clave = `${f.esp}${pose}${k}${extra}`;
-    if (clave !== f.clave && (this.foto.nuevos < 5 || !f.clave)) { f.clave = clave; f.mat.uniforms.map.value = this.foto.textura(u.carta, u.team, f.esp, pose, k, extra); f.gEsp = ficha.geo; } else if (clave !== f.clave && f.gEsp) f.m.geometry = f.gEsp;
-    // rebote al caminar, respiración, inclinarse al pegar
-    let sx = 1, sy = 1, rot = 0, ox = 0, y = vuelo + caida;
-    if (u.clase === 'tropa' && !duro) {
-      if (mov) { const p = Math.cos(u.anda * 2); sy = 1 + p * 0.035; sx = 1 - p * 0.03; rot = f.esp ? 0.02 : 0.05; } else { const p = Math.sin(this.t * 2.4 + f.sem); sy = 1 + p * 0.02; sx = 1 - p * 0.014; }
-      rot += -0.1 * alza + 0.15 * golpe; ox = (golpe * 3.5 - alza * 1.4) / 32;
-      if (vuelo) y += Math.sin(this.t * 2.2 + f.sem) * 0.08;
-    }
+    // hacia dónde mira (gira de a poco, no de golpe)
+    const peleando = u.estado === 'ataque' && u.desplegando <= 0;
+    const quiere = !tropa ? (u.team === 0 ? Math.PI : 0) : u.heroe || (peleando && !TORRETAS.has(u.carta)) ? Math.PI / 2 - u.mira : Math.atan2(u.dirX, u.dirY);
+    if (f.rot === null) f.rot = quiere;
+    f.rot += giro(quiere - f.rot) * Math.min(1, dt * (u.heroe ? 22 : 11));
+    // qué está haciendo
+    if (u.ultimoGolpe !== f.uG) { f.uG = u.ultimoGolpe; f.combo++; }
+    const dg = b.t - u.ultimoGolpe, dur = (DUR_GOLPE[u.carta] || 0.24) * 1.5, st = f.st;
+    st.golpe = dg < dur ? 1 - dg / dur : 0;
+    st.alza = 0;
+    if (peleando || (u.heroe && u.tAtk > 0 && u.cargando === undefined)) { const p = u.tAtk / u.cadencia, w = Math.min(0.85, u.carga / u.cadencia + 0.2); if (p > 1 - w) st.alza = Math.min(1, (p - (1 - w)) / w); }
+    const mov = tropa && u.estado === 'mover' && u.desplegando <= 0 && !duro ? 1 : 0;
+    f.mov += (mov - f.mov) * Math.min(1, dt * 12); f.ap += ((peleando || dg < 1 ? 1 : 0) - f.ap) * Math.min(1, dt * 11);
+    st.mov = f.mov; st.ap = f.ap; st.t = this.t; st.sem = f.sem; st.anda = u.anda; st.combo = f.combo; st.quieto = duro; st.corre = u.cargando || u.vel > 1.7;
+    st.torreta = TORRETAS.has(u.carta) ? giro(Math.PI / 2 - u.mira - f.rot) : 0;
+    // rebote al pegarle, al caer del cielo, y si va por el agua se hunde
+    let sx = 1, sy = 1, y = vuelo + caida;
+    if (vuelo && !duro) y += Math.sin(this.t * 2.2 + f.sem) * 0.08;
     if (u.flash > 0) { const q = Math.min(1, u.flash / 0.12); sx *= 1 + 0.08 * q; sy *= 1 - 0.08 * q; }
     if (u.desplegando > 0 && edad >= 0.28 && edad < 0.52) { const q = Math.sin(((edad - 0.28) / 0.24) * Math.PI) * 0.2; sx *= 1 + q; sy *= 1 - q; }
     const nada = u.cruzaRio && u.y > RIO_A + 0.1 && u.y < RIO_B - 0.1 && !PUENTES.some((p) => Math.abs(u.x - p.x) < p.w / 2);
     if (nada) { y -= 0.55; if (Math.random() < 0.2) this.part.p(x, -0.2, z, (Math.random() - 0.5), 1, (Math.random() - 0.5), 0.4, 0.14, '#e8fbff', { grav: 5 }); }
-    const rY = Math.atan2(dx, dz);
-    f.m.position.set(x + Math.cos(rY) * ox * f.flip, y, z - Math.sin(rY) * ox * f.flip);
-    f.m.rotation.set(0, rY, -rot * f.flip);
-    f.m.scale.set(sx * f.flip, sy, 1);
+    const G = f.mu.g, K = mod.k * KF;
+    G.position.set(x, y, z); G.rotation.y = f.rot; G.scale.set(K * sx, K * sy, K * sx);
     f.x = x; f.y = y; f.z = z;
+    G.visible = this.seVe(x, y + alto * 0.5, z, Math.max(alto, u.r * 2) * 0.8);
+    if (G.visible) { animar(f.mu, st); f.mu.aplicar(); f.mu.contorno(D < (this.liviano ? 11 : 24)); }
     const R = Math.max(u.r * 2.7, 0.9) * (1 - Math.min(0.6, caida * 0.15));
     f.s.visible = !nada; f.s.position.set(x, 0.02 + (u.id % 7) * 0.0015, z); f.s.scale.set(R, 1, R);
     // colores según lo que le pasa
-    const U = f.mat.uniforms;
+    const U = f.mu.piel.u;
     let kT = 0, br = u.flash > 0 ? Math.min(1, u.flash / 0.12) * 0.55 : 0, op = 1;
-    // si se te pone adelante de la cara, se hace transparente para que veas
-    if (heroe && u.team === heroe.team) { const cd = Math.hypot(D, y + 0.6 - cam.y); if (cd < 2.1) op = Math.max(0.16, (cd - 0.7) / 1.4); }
-    if (u.clon) { kT = 0.45; U.tinte.value.set('#a8ecff'); op = Math.min(op, 0.7); }
+    // si uno tuyo se te pone adelante de la cara, se hace transparente para que veas
+    if (heroe && u.team === heroe.team) { const cd = Math.hypot(D, y + 0.6 - cam.y); if (cd < 2.1) op = Math.max(0.2, (cd - 0.7) / 1.4); }
+    if (u.clon) { kT = 0.45; U.tinte.value.set('#a8ecff'); op = Math.min(op, 0.75); }
     if (u.venT > 0) { kT = 0.3; U.tinte.value.set('#6fe03a'); }
+    const furia = CARTAS[u.carta]?.stats.furia, enFuria = furia && u.hp < u.hpMax * furia.umbral;
+    if (enFuria) { kT = 0.16 + Math.sin(this.t * 9) * 0.08; U.tinte.value.set('#ff3a2a'); }
     if (u.lentoT > 0) {
       const ef = u.efecto || (u.lentoF > 1 ? 'mate' : 'lento');
       if (ef === 'helada') { kT = 0.62; U.tinte.value.set('#9fe6ff'); } else if (ef === 'mate') { kT = 0.22 + 0.1 * Math.sin(this.t * 10); U.tinte.value.set('#ffb347'); } else if (ef === 'musica') { kT = 0.2; U.tinte.value.set('#ffd34a'); } else if (ef === 'lento') { kT = 0.38; U.tinte.value.set('#7fd4ff'); }
-      if (ef === 'aturde' && Math.random() < 0.25) { const a = this.t * 6; this.part.p(x + Math.cos(a) * 0.35, y + ficha.alto + 0.1, z + Math.sin(a) * 0.35, 0, 0.2, 0, 0.35, 0.16, '#fff27a', { adit: true }); }
+      if (ef === 'aturde' && Math.random() < 0.25) { const a = this.t * 6; this.part.p(x + Math.cos(a) * 0.35, y + alto + 0.1, z + Math.sin(a) * 0.35, 0, 0.2, 0, 0.35, 0.16, '#fff27a', { adit: true }); }
     }
     if (u.venT > 0 && Math.random() < 0.15) this.part.p(x + (Math.random() - 0.5) * u.r, y + 0.5, z, 0, 1, 0, 0.6, 0.12, '#9bff6a');
-    if ((extra & 1) && Math.random() < 0.3) this.part.p(x + (Math.random() - 0.5) * u.r, y + 0.8, z, 0, 1.2, 0, 0.4, 0.22, '#ff5a3a', { adit: true });
-    if (u.escudo > 0 && Math.random() < 0.4) { const a = Math.random() * TAU; this.part.p(x + Math.cos(a) * (u.r + 0.2), y + Math.random() * ficha.alto, z + Math.sin(a) * (u.r + 0.2), 0, 0.5, 0, 0.4, 0.13, '#ffd66e', { adit: true }); }
-    U.kT.value = kT; U.brillo.value = br;
-    if (U.opac.value !== op) { const tr = op < 1; U.opac.value = op; if (f.mat.transparent !== tr) { f.mat.transparent = tr; f.mat.alphaToCoverage = !tr; f.mat.needsUpdate = true; } }
+    if (enFuria && Math.random() < 0.3) this.part.p(x + (Math.random() - 0.5) * u.r, y + 0.8, z, 0, 1.2, 0, 0.4, 0.22, '#ff5a3a', { adit: true });
+    if (u.escudo > 0 && Math.random() < 0.4) { const a = Math.random() * TAU; this.part.p(x + Math.cos(a) * (u.r + 0.2), y + Math.random() * alto, z + Math.sin(a) * (u.r + 0.2), 0, 0.5, 0, 0.4, 0.13, '#ffd66e', { adit: true }); }
+    if (f.mov > 0.7 && !vuelo && D < 12 && Math.random() < dt * 5) this.part.p(x, 0.08, z, (Math.random() - 0.5) * 0.6, 0.5, (Math.random() - 0.5) * 0.6, 0.45, 0.2, '#d8c8a8', { crece: 0.6, alfa: 0.4 });
+    U.kT.value = kT; U.brillo.value = br; U.opac.value = op;
   }
 
-  // ---------------------------------------------------------------- proyectiles y hechizos
+  // Los que mueren no desaparecen: se caen y se desvanecen
+  cae(f) {
+    f.s.visible = false;
+    if (!f.g.visible || !f.mu.g.visible || f.u.viva || this.caidos.length > 12) { this.gUn.remove(f.g); f.mu.soltar(); return; }
+    f.tC = 0; f.lado = Math.random() < 0.5 ? -1 : 1; f.y0 = f.y;
+    this.caidos.push(f);
+  }
+  pasoCaidos(dt) {
+    for (let i = this.caidos.length - 1; i >= 0; i--) {
+      const f = this.caidos[i], G = f.mu.g, k = (f.tC += dt) / 0.75, tropa = f.u.clase === 'tropa';
+      if (k >= 1) { this.gUn.remove(f.g); f.mu.soltar(); this.caidos.splice(i, 1); continue; }
+      const c = Math.min(1, k * 1.9), e = c * c;
+      if (tropa) { G.position.y = Math.max(0, f.y0 * (1 - e)) + Math.sin(Math.min(1, k * 2.2) * Math.PI) * 0.22 + 0.1 * e; if (f.mu.mod.persona) G.rotation.x = -1.45 * e; else G.rotation.z = 1.4 * e * f.lado; } else G.scale.y = f.mu.mod.k * KF * (1 - e * 0.85);
+      f.mu.piel.u.opac.value = k < 0.55 ? 1 : Math.max(0.02, 1 - (k - 0.55) / 0.45); f.mu.piel.u.brillo.value = Math.max(0, 0.45 - k * 1.6);
+    }
+  }
 
   proyectil(b, p, heroe) {
     let f = this.proys.get(p.id);
     const cam = this.cam;
     if (!f) {
-      const m = this.libresP.pop() || new Mesh(this.geoP, new MeshBasicMaterial({ transparent: true, depthWrite: false }));
-      m.material.map = this.foto.proyectil(p.visual, p.team); m.visible = true; m.renderOrder = 4;
-      this.escena.add(m);
-      f = { m, px: null };
-      if (p.heroe && this.boca) { f.bx = this.boca.x; f.by = this.boca.y; f.bz = this.boca.z; }
+      const g = this.libresP.pop() || new Group();
+      if (!g.children.length) { g.add(new Mesh(), new Mesh()); g.children[0].frustumCulled = g.children[1].frustumCulled = false; }
+      const [a, c] = g.children, piel = this.pielTiro[p.team]; a.geometry = c.geometry = modeloTiro(p.visual); a.material = piel.cuerpo; c.material = piel.borde;
+      g.rotation.order = 'YXZ'; g.scale.setScalar(1); this.escena.add(g);
+      f = { m: g, px: null };
+      if (p.heroe && p.team === 0 && this.boca) { f.bx = this.boca.x; f.by = this.boca.y; f.bz = this.boca.z; }
       this.proys.set(p.id, f);
     }
     f.visto = this.k;
@@ -340,17 +387,14 @@ export class Mundo3D {
     let y = lerp(z0, zFin, k) + (ARCO[p.visual] ? Math.sin(k * Math.PI) * ARCO[p.visual] * Math.min(1.6, p.total / 5) : 0);
     let x = wx(p.x), z = wz(p.y);
     if (f.bx !== undefined) { const q = Math.min(1, k * 1.6 + 0.02); x = lerp(f.bx, x, q); y = lerp(f.by, y, q); z = lerp(f.bz, z, q); }
-    const m = f.m;
-    const vx = x - (f.px ?? x), vy = y - (f.py ?? y), vz = z - (f.pz ?? z);
-    m.position.set(x, y, z); m.quaternion.copy(cam.quaternion);
+    const m = f.m, vx = x - (f.px ?? x), vy = y - (f.py ?? y), vz = z - (f.pz ?? z);
+    m.position.set(x, y, z);
     const cd = Math.hypot(x - cam.position.x, y - cam.position.y, z - cam.position.z);
-    m.material.opacity = Math.min(1, Math.max(0, (cd - 0.5) / 1.2)); m.scale.setScalar(p.heroe ? 0.6 + 0.3 * k : 0.85);
-    if (DIRIGIDOS.has(p.visual)) {
-      // la punta para donde va, visto en la pantalla
-      const rx = Math.cos(cam.rotation.y), rz = -Math.sin(cam.rotation.y);
-      const a = Math.atan2(vy + 0.0001, vx * rx + vz * rz);
-      m.rotateZ(p.visual === 'lagrima' ? a : a);
-    } else if (p.visual !== 'fuego' && p.visual !== 'calavera' && p.visual !== 'bala') m.rotateZ(this.t * 11);
+    // recién salido de tu mano se ve chiquito, para que no te tape
+    m.scale.setScalar(Math.min(1.15, Math.max(0.25, (cd - 0.3) / 1.6)));
+    if (f.px !== null && Math.abs(vx) + Math.abs(vy) + Math.abs(vz) > 1e-4) { m.rotation.y = Math.atan2(vx, vz); f.incl = -Math.atan2(vy, Math.hypot(vx, vz)); }
+    m.rotation.x = DAN_VUELTAS.has(p.visual) ? this.t * (p.visual === 'roca' ? 6 : 13) : f.incl || 0;
+    if (p.visual === 'boleadora') { m.rotation.x = 0.25; m.rotation.y = this.t * 16; }
     f.px = x; f.py = y; f.pz = z;
     const P = this.part;
     if (Math.random() < 0.75) {
@@ -488,9 +532,9 @@ export class Mundo3D {
 
   // ---------------------------------------------------------------- cuadro
 
-  dibujar(b, alpha, dt, heroe, { ocultarTorre = null } = {}) {
+  // manos: { id, a, base, esc } lo que se ve de tu personaje
+  dibujar(b, alpha, dt, heroe, { ocultarTorre = null, manos = null } = {}) {
     this.t += dt; this.k = (this.k || 0) + 1;
-    this.foto.cuadro();
     // de noche mientras haya un Fisura
     const quiere = b.ents.some((u) => u.viva && u.carta === 'fisura') ? 1 : 0;
     this.noche += Math.sign(quiere - this.noche) * Math.min(Math.abs(quiere - this.noche), dt * 0.9);
@@ -524,8 +568,9 @@ export class Mundo3D {
       if (v < 0.5) { o.humo -= dt; if (o.humo <= 0) { o.humo = 0.14 + v * 0.5; this.part.humo(wx(e.x) + (Math.random() - 0.5) * 1.4, o.alto - 0.8, wz(e.y) + (Math.random() - 0.5) * 1.4, 1, 0.9, '#4a434e', 0.55); if (v < 0.25) this.part.fuego(wx(e.x) + (Math.random() - 0.5) * 1.6, o.alto - 1.2, wz(e.y) + (Math.random() - 0.5) * 1.6, 2, 0.6, 0.8); } }
       if (o.rey && Math.random() < 0.35) { const s = e.team === 0 ? -1 : 1, l = Math.random() < 0.5 ? -1 : 1; this.part.p(wx(e.x) + l * 0.78, 1.65, wz(e.y) + s * 1.6, 0, 0.9, 0, 0.35, 0.24, '#ffb04a', { adit: true, crece: -0.6 }); }
     }
-    for (const u of b.ents) if (u.viva && u.clase !== 'torre') this.unidad(b, u, alpha, heroe);
-    for (const [id, f] of this.unidades) if (f.visto !== this.k) { this.gUn.remove(f.g); f.mat.dispose(); this.unidades.delete(id); }
+    for (const u of b.ents) if (u.viva && u.clase !== 'torre') this.unidad(b, u, alpha, heroe, dt);
+    for (const [id, f] of this.unidades) if (f.visto !== this.k) { this.unidades.delete(id); this.cae(f); }
+    this.pasoCaidos(dt);
     for (const p of b.proys) this.proyectil(b, p, heroe);
     for (const [id, f] of this.proys) if (f.visto !== this.k) { this.escena.remove(f.m); this.libresP.push(f.m); this.proys.delete(id); }
     for (const h of b.hechizos) this.hechizo(h);
@@ -542,6 +587,7 @@ export class Mundo3D {
     const esc = (this.h * this.dpr) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     this.part.paso(dt, esc, this.escena.fog.color, this.near, this.far);
     this.r.render(this.escena, this.cam);
+    if (manos) this.manos.dibujar(this.r, manos.id, manos.a, this.w, this.h, manos.base, manos.esc);
   }
 
   clima(dt) {
@@ -570,8 +616,11 @@ export class Mundo3D {
 
   soltar() {
     this.r.domElement.removeEventListener('webglcontextrestored', this.alVolver);
-    this.esc.soltar(); this.foto.soltar();
-    for (const f of this.unidades.values()) f.mat.dispose();
+    this.esc.soltar();
+    for (const f of [...this.unidades.values(), ...this.caidos]) f.mu.soltar();
+    for (const mu of this.guarda || []) mu.soltar();
+    this.manos.soltar();
+    for (const p of this.pielTiro) { p.cuerpo.dispose(); p.borde.dispose(); }
     this.part.geo.dispose(); this.part.mat.dispose();
     this.sol.shadow.dispose?.();
     this.escena.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
