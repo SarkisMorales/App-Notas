@@ -1,6 +1,6 @@
 /* Service worker del juego: lo guarda en el celular para jugar sin internet.
    Cambiá VERSION cada vez que publiques cambios. */
-const VERSION = 'fortines-v22';
+const VERSION = 'fortines-v23';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -30,6 +30,13 @@ const ARCHIVOS = [
   './js/online.js',
   './js/sensacion.js',
   './js/vendor/peerjs.min.js',
+  './js/fps.js',
+  './js/fpsarmas.js',
+  './js/fotogramas.js',
+  './js/mundo3d.js',
+  './js/escenario3d.js',
+  './js/particulas3d.js',
+  './js/vendor/tres.min.js',
 ];
 
 self.addEventListener('install', (e) => {

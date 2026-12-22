@@ -356,6 +356,69 @@ export function pintarArena(ctx, L, pal, semilla = 3) {
   ctx.restore();
 }
 
+// Piso de la arena visto desde adentro (modo Primera persona): solo lo que va pegado al suelo.
+// El río, los puentes, el borde, las matas y las torres se arman en 3D.
+export function pintarSuelo3D(ctx, T, pal, semilla = 3) {
+  const rnd = mulberry32(semilla);
+  const X = (x) => x * T, Y = (y) => y * T;
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    ctx.fillStyle = pal.pasto[(i + j) % 2];
+    ctx.fillRect(X(i), Y(j), T + 0.5, T + 0.5);
+  }
+  for (let i = 0; i < 60; i++) {
+    ctx.fillStyle = i % 3 ? pal.mancha : pal.sombraMancha;
+    ctx.beginPath();
+    ctx.ellipse(X(rnd() * W), Y(rnd() * H), T * (0.6 + rnd() * 2.2), T * (0.5 + rnd() * 1.6), rnd() * 3, 0, TAU);
+    ctx.fill();
+  }
+  textura(ctx, rnd, 0, 0, W * T, H * T, T, pal.pastoO, pal.pastoL, 6000);
+  textura(ctx, rnd, 0, 0, W * T, H * T, T * 0.7, pal.pastoO, pal.pastoL, 6000);
+  for (const cx of CARRILES) {
+    for (const [y0, y1] of [[7.4, RIO_A + 0.3], [RIO_B - 0.3, H - 7.4]]) {
+      const pts = [];
+      for (let y = y0; y <= y1 + 0.01; y += 0.32) pts.push([cx + (rnd() - 0.5) * 0.14, y, 1.06 + (rnd() - 0.5) * 0.14]);
+      camino(ctx, pts, X, Y, T, pal, rnd, true);
+    }
+  }
+  for (const e of [0, 1]) {
+    const yy = e === 0 ? H - 4.2 : 4.2;
+    const pts = [];
+    for (let x = 3.4; x <= 14.6; x += 0.32) pts.push([x, yy + (rnd() - 0.5) * 0.1, 0.66 + (rnd() - 0.5) * 0.1]);
+    camino(ctx, pts, X, Y, T, pal, rnd, false);
+  }
+  const libre = (x, y, m) => {
+    if (y > RIO_A - 0.4 && y < RIO_B + 0.4) return false;
+    if (CARRILES.some((c) => Math.abs(x - c) < 1.3 * m + 0.2) && ((y > 7 && y < RIO_A) || (y > RIO_B && y < H - 7))) return false;
+    for (const e of [0, 1]) for (const p of posicionesTorres(e)) { const mm = TORRES[p.tipo].medio + 0.5; if (Math.abs(x - p.x) < mm && Math.abs(y - p.y) < mm) return false; }
+    return true;
+  };
+  if (pal.basura) basuraVilla(ctx, X, Y, T, rnd, pal, libre);
+  for (const e of [0, 1]) for (const p of posicionesTorres(e)) plataforma(ctx, p, X, Y, T, pal, rnd);
+  // tierra húmeda en las orillas del río y sombra contra el borde de piedra
+  const banda = (x, y, w, h, x1, y1, color) => {
+    const g = ctx.createLinearGradient(x, y, x1, y1);
+    g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(Math.min(x, x + w), Math.min(y, y + h), Math.abs(w), Math.abs(h));
+  };
+  for (const [y, d] of [[RIO_A, -1], [RIO_B, 1]]) {
+    ctx.fillStyle = pal.orilla;
+    ctx.beginPath(); ctx.moveTo(0, Y(y));
+    for (let x = 0; x <= W + 0.01; x += 0.3) ctx.lineTo(X(x), Y(y) + d * T * (0.16 + rnd() * 0.16));
+    ctx.lineTo(X(W), Y(y)); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pal.orillaL;
+    ctx.beginPath(); ctx.moveTo(0, Y(y));
+    for (let x = 0; x <= W + 0.01; x += 0.3) ctx.lineTo(X(x), Y(y) + d * T * (0.06 + rnd() * 0.08));
+    ctx.lineTo(X(W), Y(y)); ctx.closePath(); ctx.fill();
+  }
+  banda(0, 0, T * 0.9, H * T, T * 0.9, 0, 'rgba(0,0,0,0.22)');
+  banda(W * T, 0, -T * 0.9, H * T, W * T - T * 0.9, 0, 'rgba(0,0,0,0.22)');
+  banda(0, 0, W * T, T * 0.9, 0, T * 0.9, 'rgba(0,0,0,0.22)');
+  banda(0, H * T, W * T, -T * 0.9, 0, H * T - T * 0.9, 'rgba(0,0,0,0.22)');
+  ctx.restore();
+}
+
 // puntitos y briznas cortas en dos tonos (en un solo trazo por color, para que sea rápido)
 function textura(ctx, rnd, x0, y0, w, h, T, oscuro, claro, cant) {
   const n = Math.min(6000, Math.round(cant));
