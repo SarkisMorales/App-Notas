@@ -1,16 +1,22 @@
 /* Service worker del juego: lo guarda en el celular para jugar sin internet.
    Cambiá VERSION cada vez que publiques cambios. */
-const VERSION = 'fortines-v27';
+const VERSION = 'fortines-v28';
 const ARCHIVOS = [
   './',
   './index.html',
   './estilos.css',
+  './menus.css',
   './manifest.webmanifest',
   './fuentes/lilita-one.woff2',
+  './fuentes/nunito.woff2',
   './iconos/icono-192.png',
   './iconos/icono-512.png',
   './iconos/apple-touch-icon.png',
   './js/main.js',
+  './js/interfaz.js',
+  './js/portada.js',
+  './js/apertura.js',
+  './js/afiches.js',
   './js/config.js',
   './js/cartas.js',
   './js/motor.js',

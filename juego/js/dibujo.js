@@ -2481,38 +2481,91 @@ export function escombros(ctx, medio, semilla = 1) {
 // ------------------------------------------------------------------ cofres
 
 const COFRES = {
-  madera: { cuerpo: '#a86a36', oscuro: '#7a4520', banda: '#6f7088', bandaL: '#a2a3bb', gema: '#78c6ff' },
-  plata: { cuerpo: '#c4cee0', oscuro: '#8b97b3', banda: '#5a6d9a', bandaL: '#8ea4d6', gema: '#5ee0ff' },
-  oro: { cuerpo: '#ffcf47', oscuro: '#d48d17', banda: '#9b3b1e', bandaL: '#d86a3a', gema: '#ff4d6a' },
+  madera: { claro: '#d99a5c', cuerpo: '#b06f38', oscuro: '#6d3b1a', bandaC: '#b9bdd2', banda: '#767b98', bandaO: '#474b66', gema: '#78c6ff', dentro: '#ffd89a' },
+  plata: { claro: '#f4f8ff', cuerpo: '#b9c6de', oscuro: '#6d7ba0', bandaC: '#8fb4ff', banda: '#4a6cc0', bandaO: '#26397c', gema: '#5ef0ff', dentro: '#cfeeff' },
+  oro: { claro: '#fff3a6', cuerpo: '#ffc62e', oscuro: '#c67608', bandaC: '#ff8a5a', banda: '#c23a2a', bandaO: '#74160f', gema: '#ff4d6a', dentro: '#fff0a0' },
+  embrujado: { claro: '#b46cff', cuerpo: '#6a2ab8', oscuro: '#2c0c62', bandaC: '#8a93b8', banda: '#4a5078', bandaO: '#23264a', gema: '#7dff6a', dentro: '#b8ff8a' },
+  sol: { claro: '#d8f2ff', cuerpo: '#58b2f2', oscuro: '#1c62b8', bandaC: '#fff3a6', banda: '#ffc62e', bandaO: '#c67608', gema: '#fff6c8', dentro: '#fff6b0' },
 };
+
+// El sol con cara de la bandera
+function solDeMayo(x, y, r, t) {
+  C.save(); C.translate(x, y);
+  C.save(); C.rotate(t * 0.25);
+  C.beginPath();
+  for (let i = 0; i < 32; i++) { const a = (i / 32) * TAU, q = i % 2 ? r * 1.02 : r * (i % 4 ? 1.55 : 1.8); C.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
+  C.closePath(); fill('#ffb81f', 1.8);
+  C.restore();
+  ell(0, 0, r, r); fill('#ffd84a', 1.8);
+  ell(-r * 0.25, -r * 0.35, r * 0.5, r * 0.35); luz('rgba(255,255,255,0.45)');
+  for (const s of [-1, 1]) { ell(s * r * 0.36, -r * 0.1, r * 0.11, r * 0.16); luz('#7a3a08'); C.beginPath(); C.arc(s * r * 0.36, -r * 0.22, r * 0.24, Math.PI * 1.15, Math.PI * 1.85); trazo('#a85a10', r * 0.1); }
+  C.beginPath(); C.moveTo(0, -r * 0.1); C.lineTo(r * 0.08, r * 0.22); C.lineTo(-r * 0.05, r * 0.24); trazo('#a85a10', r * 0.09);
+  C.beginPath(); C.arc(0, r * 0.3, r * 0.3, 0.35, Math.PI - 0.35); trazo('#7a3a08', r * 0.12);
+  C.restore();
+}
 
 export function dibujarCofre(ctx, tipo, { abierto = 0, t = 0 } = {}) {
   C = ctx;
-  const k = COFRES[tipo] || COFRES.madera;
-  ell(0, 26, 40, 9); luz('rgba(0,0,0,0.25)');
-  rr(-36, -6, 72, 34, 8); fill(k.cuerpo, 3);
-  rr(-36, 14, 72, 14, 6); fill(k.oscuro, 0);
-  rr(-36, -6, 72, 34, 8); trazo(OL, 3);
-  for (const x of [-24, 18]) { rr(x, -6, 7, 34, 2); fill(k.banda, 2.4); }
-  if (abierto > 0) {
-    if (!TINTE) {
-      const g = C.createRadialGradient(0, -8, 4, 0, -8, 70);
-      g.addColorStop(0, `rgba(255,250,210,${0.95 * abierto})`);
-      g.addColorStop(1, 'rgba(255,240,160,0)');
-      C.fillStyle = g; C.fillRect(-80, -90, 160, 110);
+  const k = COFRES[tipo] || COFRES.madera, bruja = tipo === 'embrujado', sol = tipo === 'sol';
+  const grad = (y0, y1, ...c) => { const g = C.createLinearGradient(0, y0, 0, y1); c.forEach((q, i) => g.addColorStop(i / (c.length - 1), q)); return g; };
+  const metal = (y0, y1) => grad(y0, y1, k.bandaC, k.banda, k.bandaO);
+  const tapa = (e) => { // la tapa cerrada; e la aplasta mientras se abre
+    C.save(); C.translate(0, -7); C.scale(1, e); C.translate(0, 7);
+    if (bruja) for (const s of [-1, 1]) { // cuernos
+      C.beginPath(); C.moveTo(s * 25, -29); C.quadraticCurveTo(s * 36, -36, s * 33, -48); C.quadraticCurveTo(s * 50, -36, s * 37, -20); C.closePath(); fill('#e9dcc0', 2.6);
+      C.beginPath(); C.moveTo(s * 34, -40); C.lineTo(s * 40, -36); C.moveTo(s * 33, -34); C.lineTo(s * 41, -29); trazo('rgba(120,80,60,0.6)', 1.6);
     }
-    rr(-34, -12, 68, 10, 4); fill('#3a2418', 2.4);
-    C.save(); C.translate(0, -8); C.scale(1, 1 - abierto * 1.6);
-    rr(-38, -24, 76, 26, 12); fill(k.cuerpo, 3);
+    const forma = () => { C.beginPath(); C.moveTo(-38, -4); C.lineTo(-38, -15); C.quadraticCurveTo(-38, -34, -19, -34); C.lineTo(19, -34); C.quadraticCurveTo(38, -34, 38, -15); C.lineTo(38, -4); C.closePath(); };
+    forma(); fill(grad(-34, -4, k.claro, k.cuerpo, k.cuerpo, k.oscuro), 3);
+    C.save(); forma(); C.clip();
+    for (const y of [-25, -16]) { C.beginPath(); C.moveTo(-40, y); C.lineTo(40, y); trazo(k.oscuro, 1.3); }
+    rr(-31, -32, 62, 4, 2); luz('rgba(255,255,255,0.5)');
     C.restore();
+    for (const x of [-28, 20]) { rr(x, -34, 8, 30, 2); fill(metal(-34, -4), 2.2); for (const y of [-28, -14]) { ell(x + 4, y, 1.5, 1.5); luz('rgba(255,255,255,0.7)'); } }
+    forma(); trazo(OL, 3);
+    C.restore();
+  };
+
+  ell(0, 27, 42, 8); luz('rgba(0,0,0,0.28)');
+  if (abierto > 0) { // el fondo de la tapa, volcada para atrás
+    const h = 34 * abierto;
+    C.beginPath(); C.moveTo(-36, -6); C.lineTo(-37, -10 - h * 0.55); C.quadraticCurveTo(-34, -10 - h, -18, -10 - h); C.lineTo(18, -10 - h); C.quadraticCurveTo(34, -10 - h, 37, -10 - h * 0.55); C.lineTo(36, -6); C.closePath();
+    fill(grad(-10 - h, -6, k.cuerpo, k.oscuro, '#1a0d22'), 3);
+    rr(-29, -6 - h, 58, h, 8); luz('rgba(10,4,20,0.4)');
+    if (bruja) for (const s of [-1, 1]) { C.beginPath(); C.moveTo(s * 24, -8 - h); C.quadraticCurveTo(s * 36, -14 - h, s * 33, -26 - h); C.quadraticCurveTo(s * 50, -14 - h, s * 36, -2 - h); C.closePath(); fill('#e9dcc0', 2.6); }
+    rr(-36, -12, 72, 14, 5); fill('#1a0d22', 2.6);
+    if (!TINTE) {
+      const g = C.createRadialGradient(0, -8, 3, 0, -8, 62);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, k.dentro); g.addColorStop(1, 'rgba(255,240,160,0)');
+      C.save(); C.globalAlpha *= abierto; C.fillStyle = g; C.fillRect(-33, -11, 66, 10); C.translate(0, -4); C.scale(1, 0.66); C.fillRect(-64, -72, 128, 70); C.restore();
+      if (!bruja) for (let i = 0; i < 9; i++) { ell(-28 + i * 7, -6 - Math.abs(Math.sin(i * 2.4)) * 4, 5, 4); fill(i % 2 ? '#ffd23f' : '#ffe680', 1.5); }
+    }
+  }
+  // cuerpo de tablas
+  rr(-36, -7, 72, 34, 7); fill(grad(-7, 27, k.cuerpo, k.cuerpo, k.oscuro), 3);
+  C.save(); rr(-36, -7, 72, 34, 7); C.clip();
+  for (const y of [3, 14]) { C.beginPath(); C.moveTo(-38, y); C.lineTo(38, y); trazo(k.oscuro, 1.4); C.beginPath(); C.moveTo(-38, y + 1.5); C.lineTo(38, y + 1.5); trazo('rgba(255,255,255,0.16)', 1); }
+  C.restore();
+  for (const x of [-28, 20]) { rr(x, -7, 8, 34, 2); fill(metal(-7, 27), 2.2); for (const y of [4, 20]) { ell(x + 4, y, 1.5, 1.5); luz('rgba(255,255,255,0.7)'); } }
+  for (const s of [-1, 1]) { C.beginPath(); C.moveTo(s * 38, 27.5); C.lineTo(s * 38, 15); C.lineTo(s * 33, 18); C.lineTo(s * 25, 27.5); C.closePath(); fill(metal(15, 28), 2); }
+  rr(-36, -7, 72, 34, 7); trazo(OL, 3);
+  if (abierto < 1) tapa(1 - abierto);
+  if (abierto < 0.4) {
+    rr(-40, -9, 80, 7, 3); fill(metal(-10, -1), 2.4);
+    rr(-37, -8, 74, 2, 1); luz('rgba(255,255,255,0.45)');
+  }
+  // cerradura
+  if (sol) solDeMayo(0, -2, 9.5, t);
+  else if (bruja) {
+    C.beginPath(); C.arc(0, -4, 10.5, Math.PI * 0.86, Math.PI * 0.14); C.lineTo(6, 7); C.lineTo(-6, 7); C.closePath(); fill('#f0e8d8', 2.4);
+    const v = 0.7 + 0.3 * Math.sin(t * 5);
+    for (const s of [-1, 1]) { ell(s * 4.3, -4.5, 3, 3.5); luz('#1a0d22'); ell(s * 4.3, -4.5, 2.2 * v, 2.6 * v); luz(k.gema); }
+    poli([0, -0.5, 1.6, 2.5, -1.6, 2.5]); luz('#1a0d22');
+    for (const x of [-2.6, 0, 2.6]) { C.beginPath(); C.moveTo(x, 4); C.lineTo(x, 7); trazo('#1a0d22', 1); }
   } else {
-    C.beginPath(); C.moveTo(-38, -4); C.lineTo(-38, -16); C.quadraticCurveTo(-38, -34, -20, -34); C.lineTo(20, -34); C.quadraticCurveTo(38, -34, 38, -16); C.lineTo(38, -4); C.closePath();
-    fill(k.cuerpo, 3);
-    rr(-30, -30, 26, 8, 4); luz('rgba(255,255,255,0.3)');
-    for (const x of [-24, 18]) { rr(x, -33, 7, 29, 2); fill(k.banda, 2.4); }
-    rr(-40, -8, 80, 7, 3); fill(k.bandaL, 2.4);
-    rr(-8, -12, 16, 18, 4); fill(k.bandaL, 2.4);
-    poli([0, -8, 4.5, -3, 0, 2, -4.5, -3]); fill(k.gema, 1.6);
+    rr(-9, -13, 18, 20, 5); fill(metal(-13, 7), 2.4);
+    poli([0, -10, 5.5, -3, 0, 4, -5.5, -3]); fill(k.gema, 1.8);
+    poli([0, -8.5, 2.6, -4, -1, -3.5, -3, -5]); luz('rgba(255,255,255,0.65)');
   }
 }
 

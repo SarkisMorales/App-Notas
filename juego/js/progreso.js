@@ -137,7 +137,7 @@ export const REGALOS = [
   { cofre: 'plata' },
   { oro: 140 },
   { cartas: 'especial', cant: 5 },
-  { cofre: 'oro' },
+  { cofre: 'embrujado' },
 ];
 
 export function estadoRegalo() {
@@ -168,8 +168,9 @@ export function cobrarRegalo() {
     const id = cartaAlAzar(premio.cartas);
     const nueva = !perfil.cartas[id];
     if (nueva) perfil.cartas[id] = { nivel: 1, cant: 0 };
+    const { cant: antes, nivel } = perfil.cartas[id];
     perfil.cartas[id].cant += premio.cant;
-    res = { tipo: 'cartas', id, cant: premio.cant, nueva, dia: e.dia };
+    res = { tipo: 'cartas', id, cant: premio.cant, nueva, dia: e.dia, antes, nivel };
   }
   guardar();
   return res;
@@ -182,6 +183,8 @@ export const COFRES_TIENDA = [
   { tipo: 'madera', oro: 50 },
   { tipo: 'plata', oro: 130 },
   { tipo: 'oro', oro: 360 },
+  { tipo: 'embrujado', oro: 750 },
+  { tipo: 'sol', oro: 1600 },
 ];
 
 export function ofertasHoy() {
@@ -208,11 +211,12 @@ export function comprarOferta(id) {
   perfil.oro -= o.oro;
   const nueva = !perfil.cartas[id];
   if (nueva) perfil.cartas[id] = { nivel: 1, cant: 0 };
+  const { cant: antes, nivel } = perfil.cartas[id];
   perfil.cartas[id].cant += o.cant;
   perfil.tienda.compradas.push(id);
   perfil.contadores.compras = (perfil.contadores.compras || 0) + 1;
   guardar();
-  return { ...o, nueva };
+  return { ...o, nueva, antes, nivel };
 }
 
 export function comprarCofre(tipo) {

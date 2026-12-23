@@ -11,9 +11,13 @@ import { Render } from './render.js';
 import { vibrar, vibracionActiva, ponerVibracion, locutorActivo, ponerLocutor } from './sensacion.js';
 import { sonido } from './audio.js';
 import { retrato, animarRetrato, lienzoCofre, dibujarSprite, EQUIPOS, torreLateral, torreRey } from './dibujo.js';
-import { portadaViva, EscenaCofre, TONO, escenaVS } from './escenas.js';
+import { escenaVS } from './escenas.js';
+import { portadaViva } from './portada.js';
+import { abrirPremios } from './apertura.js';
+import { armarToques, Paginador, cortina, contarA, chispear, centroDe } from './interfaz.js';
+import { pintarAfiche, idsZombi, arenaViva } from './afiches.js';
 import { pintarArena, PALETAS } from './arena.js';
-import { ICONOS, ponerIconos, ico } from './iconos.js';
+import { ICONOS, ponerIconos, ico, iconizar } from './iconos.js';
 import {
   perfil, guardar, reiniciarPerfil, ARENAS, arenaActual, siguienteArena, paletaElegida, nivelesMazo, puedeMejorar, mejorar,
   CARTAS_POR_NIVEL, ORO_POR_NIVEL, TIPOS_COFRE, armarRival, registrarResultado, estadoCofre, empezarCofre,
@@ -150,11 +154,16 @@ function toast(txt) {
   toastT = setTimeout(() => t.classList.remove('ver'), 1300);
 }
 
+let modalTurno = 0;
 function modal(html, { cerrable = true, alCerrar = null } = {}) {
   const m = $('modal'), caja = $('modalCaja');
-  caja.innerHTML = (cerrable ? '<button class="modal-cerrar" data-cerrar>✕</button>' : '') + html;
-  m.classList.remove('oculto');
-  const cerrar = () => { m.classList.add('oculto'); if (alCerrar) alCerrar(); };
+  modalTurno++;
+  if (m.classList.contains('oculto')) sonido.play('ventana');
+  caja.innerHTML = (cerrable ? '<button class="modal-cerrar" data-cerrar aria-label="Cerrar">✕</button>' : '') + html;
+  [...caja.children].forEach((el, i) => el.style.setProperty('--n', Math.min(i, 9)));
+  caja.scrollTop = 0;
+  m.classList.remove('oculto', 'cerrando');
+  const cerrar = () => { cerrarModal(); if (alCerrar) alCerrar(); };
   m.onclick = (e) => {
     if (e.target === m && cerrable) cerrar();
     if (e.target.closest('[data-cerrar]')) { sonido.play('boton'); cerrar(); }
@@ -162,7 +171,15 @@ function modal(html, { cerrable = true, alCerrar = null } = {}) {
   return { caja, cerrar };
 }
 
-function cerrarModal() { $('modal').classList.add('oculto'); }
+// Se achica y se va; si en el medio se abre otra ventana, esa queda
+function cerrarModal() {
+  const m = $('modal'), turno = ++modalTurno;
+  if (m.classList.contains('oculto')) return;
+  m.onclick = null;
+  m.classList.add('cerrando');
+  setTimeout(() => { if (turno === modalTurno) { m.classList.add('oculto'); m.classList.remove('cerrando'); } }, 160);
+}
+const modalAbierto = () => !$('modal').classList.contains('oculto') && !$('modal').classList.contains('cerrando');
 
 function seguridad() {
   const cs = getComputedStyle($('medidor'));
@@ -171,40 +188,46 @@ function seguridad() {
 
 // ================================================================ arte del menú
 
-function pintarMiniArena(cv, paletaId, conTropas = true) {
+function pintarMiniArena(cv, paletaId, grande = false) {
   const ctx = cv.getContext('2d');
   const w = cv.width, h = cv.height;
-  const T = w / (conTropas ? 24 : 28.8);
-  const L = { T, ox: (w - W * T) / 2, oy: h / 2 - MEDIO * T, cw: w, ch: h };
+  const T = grande ? Math.max(w / 23, h / 21) : w / 28.8;
+  const L = { T, ox: (w - W * T) / 2, oy: h * (grande ? 0.41 : 0.5) - MEDIO * T, cw: w, ch: h };
   pintarArena(ctx, L, PALETAS[paletaId], 5);
   const X = (x) => L.ox + x * T, Y = (y) => L.oy + y * T;
-  const torre = (x, y, team) => {
+  for (const [x, y, team] of [[3.5, 6.5, 1], [14.5, 6.5, 1], [3.5, 25.5, 0], [14.5, 25.5, 0]]) {
     ctx.save(); ctx.translate(X(x), Y(y)); ctx.scale(T / 32, T / 32);
     torreLateral(ctx, { eq: EQUIPOS[team], t: 0, golpe: 0, ang: team ? Math.PI / 2 : -Math.PI / 2 });
     ctx.restore();
-  };
-  torre(3.5, 6.5, 1); torre(14.5, 6.5, 1);
-  if (conTropas) {
-    const tropa = (id, x, y, team, esp, flip = 1) => {
-      const k = (T / 32) * 1.7;
-      ctx.save(); ctx.translate(X(x), Y(y)); ctx.scale(k * flip, k);
-      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0, 0, 14, 6, 0, 0, 7); ctx.fill();
-      dibujarSprite(ctx, id, { eq: EQUIPOS[team], anda: 1, mov: true, alza: 0, golpe: 0, espalda: esp, t: 1, semilla: x, ang: 0 });
-      ctx.restore();
-    };
-    tropa('gauchos', 13.8, 11.5, 1, false, -1);
-    tropa('ratas', 15.2, 12.2, 1, false, -1);
-    tropa('escudero', 3.5, 18.4, 0, true);
-    tropa('honderos', 2.4, 19.6, 0, true);
-    tropa('honderos', 4.6, 19.9, 0, true);
-    tropa('abejas', 9, 15.2, 0, false);
   }
-  torre(3.5, 25.5, 0); torre(14.5, 25.5, 0);
+  return { T, X, Y };
+}
+
+// La arena del lobby, con tropas peleando. Se rearma si cambia el mapa o el tamaño de la pantalla
+let arenaLobby = null, arenaFirma = '';
+function pintarArenaLobby() {
+  const cv = $('miniArena'), r = cv.parentElement.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const d = Math.min(2, devicePixelRatio || 1), w = Math.round(r.width * d), h = Math.round(r.height * d), pal = paletaElegida(), firma = `${pal}:${w}x${h}`;
+  if (firma === arenaFirma) return;
+  arenaFirma = firma;
+  if (arenaLobby) arenaLobby.parar();
+  const fondo = document.createElement('canvas');
+  fondo.width = cv.width = w; fondo.height = cv.height = h;
+  arenaLobby = arenaViva(cv, { fondo, ...pintarMiniArena(fondo, pal, true), sigue: () => pantalla === 'lobby' && cv.offsetParent !== null && !modalAbierto() });
+}
+
+let afichesListos = false;
+function pintarAfiches() {
+  if (afichesListos) return;
+  afichesListos = true;
+  idsZombi(['gigante', 'caminantes', 'corredor']);
+  for (const b of $('modos').children) pintarAfiche(b.querySelector('canvas'), b.dataset.m);
 }
 
 let portada = null;
 function pintarPortada() {
-  portada = portadaViva($('portada'), $('inicioArte'));
+  portada = portadaViva($('portada'), { alLetra: () => sonido.play('letra') });
 }
 
 // ================================================================ lobby
@@ -215,9 +238,9 @@ const TITULOS = ['Recluta', 'Gaucho', 'Baqueano', 'Soldado', 'Cabo', 'Sargento',
 
 // Barra de arriba (nivel, nombre, trofeos y oro): se ve en todas las páginas del menú
 function actualizarBarra() {
-  $('lobbyTrofeos').textContent = perfil.trofeos;
+  contarA($('lobbyTrofeos'), perfil.trofeos);
   $('lobbyNombre').textContent = perfil.nombre || 'Vos';
-  $('lobbyOro').textContent = perfil.oro;
+  contarA($('lobbyOro'), perfil.oro);
   $('lobbyNivel').textContent = nivelRey();
   $('lobbyXp').style.width = Math.max(4, xpRey() * 100) + '%';
 }
@@ -234,7 +257,6 @@ function actualizarGlobos() {
   }
 }
 
-let miniArenaPintada = null;
 function actualizarLobby() {
   actualizarBarra();
   const a = arenaActual();
@@ -243,8 +265,6 @@ function actualizarLobby() {
   $('arenaNombre').textContent = villa ? 'La Villa' : a.nombre;
   $('mapaArena').classList.toggle('activo', !villa);
   $('mapaVilla').classList.toggle('activo', villa);
-  const pal = paletaElegida();
-  if (miniArenaPintada !== pal) { pintarMiniArena($('miniArena'), pal); miniArenaPintada = pal; }
   const sig = siguienteArena();
   if (sig) {
     const k = (perfil.trofeos - a.desde) / (sig.desde - a.desde);
@@ -254,34 +274,36 @@ function actualizarLobby() {
     $('ctRelleno').style.width = '100%';
     $('ctTexto').innerHTML = `<span>${ico('trofeo')} ${perfil.trofeos}</span><span class="ct-meta">¡Última arena!</span>`;
   }
-  $('defRecord').textContent = `Récord: ${Math.max(perfil.defensa.solo, perfil.defensa.duo)} oleadas`;
+  $('defRecord').textContent = `Récord: ${Math.max(perfil.defensa.solo, perfil.defensa.duo)}`;
   pintarEventos();
   pintarCofres();
+  pintarAfiches();
+  pintarArenaLobby();
   actualizarGlobos();
 }
 
 function pintarEventos() {
   const r = estadoRegalo();
-  $('evRegaloTxt').textContent = r.listo ? `¡Día ${r.dia} listo!` : `En ${textoTiempo(segundosAMañana())}`;
+  $('evRegaloTxt').textContent = r.listo ? '¡Regalo!' : `${Math.max(1, Math.round(segundosAMañana() / 3600))} h`;
   $('evRegaloPunto').classList.toggle('oculto', !r.listo);
   $('evRegalo').classList.toggle('listo', r.listo);
   const ms = misionesHoy();
   const hechas = ms.lista.filter((m) => m.cobrada).length;
   const pend = pendientesMisiones();
-  $('evMisTxt').textContent = pend ? `¡${pend} para cobrar!` : `${hechas}/3 hechas`;
+  $('evMisTxt').textContent = pend ? '¡Cobrá!' : `${hechas}/3`;
   $('evMisPunto').classList.toggle('oculto', !pend);
   $('evMisiones').classList.toggle('listo', !!pend);
 }
 
 const CANVAS_COFRE = {};
 function imgCofre(tipo) {
-  if (!CANVAS_COFRE[tipo]) CANVAS_COFRE[tipo] = lienzoCofre(tipo, 160, 130).toDataURL();
+  if (!CANVAS_COFRE[tipo]) CANVAS_COFRE[tipo] = lienzoCofre(tipo, 300, 244).toDataURL();
   return CANVAS_COFRE[tipo];
 }
 
 let firmaCofres = '';
 function textoCofre(c, est, otroAbriendo) {
-  if (est === 'cerrado') return `${otroAbriendo ? 'Bloqueado' : 'Tocá para abrir'}<br>${textoTiempo(TIPOS_COFRE[c.tipo].seg)}`;
+  if (est === 'cerrado') return `${otroAbriendo ? 'En espera' : 'Tocá'}<br><b>${textoTiempo(TIPOS_COFRE[c.tipo].seg)}</b>`;
   if (est === 'abriendo') return `Abriendo<br><b>${textoTiempo(segundosRestantes(c))}</b>`;
   return '¡ABRIR!';
 }
@@ -307,22 +329,23 @@ function pintarCofres() {
     const el = document.createElement('button');
     if (!c) {
       el.className = 'cofre-slot vacio';
-      el.textContent = 'Espacio para cofre';
+      el.innerHTML = `${ico('cofre')}<span>Ganá para<br>llenarlo</span>`;
+      el.onclick = () => avisito('Ganá una batalla y te llevás un cofre');
       cont.appendChild(el);
       return;
     }
     const est = estadoCofre(c);
     el.className = `cofre-slot ${est}`;
-    el.innerHTML = `<img src="${imgCofre(c.tipo)}" style="width:92%;position:absolute;top:6%" alt=""><div class="cs-txt">${textoCofre(c, est, otroAbriendo)}</div>`;
+    el.innerHTML = `<img src="${imgCofre(c.tipo)}" alt=""><div class="cs-txt">${textoCofre(c, est, otroAbriendo)}</div>`;
     el.onclick = () => {
       sonido.play('boton');
       const e2 = estadoCofre(c);
       if (e2 === 'listo') abrirCofreUI(i);
       else if (e2 === 'cerrado') {
         if (empezarCofre(i)) pintarCofres();
-        else modal(`<h2>${TIPOS_COFRE[c.tipo].nombre}</h2><p>Ya hay un cofre abriéndose. Se abren de a uno: esperá a que termine.</p>`);
+        else modal(`<h2>${TIPOS_COFRE[c.tipo].nombre}</h2>${vitrinaCofre(c.tipo)}<p>Ya hay un cofre abriéndose. Se abren de a uno: esperá a que termine.</p>`);
       } else {
-        modal(`<h2>${TIPOS_COFRE[c.tipo].nombre}</h2><p>Falta <b>${textoTiempo(segundosRestantes(c))}</b> para abrirlo.</p><p>Trae oro y unas ${TIPOS_COFRE[c.tipo].cartas} cartas.</p>`);
+        modal(`<h2>${TIPOS_COFRE[c.tipo].nombre}</h2>${vitrinaCofre(c.tipo)}<p>Falta <b>${textoTiempo(segundosRestantes(c))}</b> para abrirlo.</p>`);
       }
     };
     cont.appendChild(el);
@@ -342,23 +365,48 @@ function detenerRelojLobby() { if (relojLobby) clearInterval(relojLobby); relojL
 
 const PAGINAS = ['pagTienda', 'pagCartas', 'pagBatalla', 'pagMisiones', 'pagPerfil'];
 let paginaActual = 'pagBatalla';
-function irPagina(id) {
-  const antes = PAGINAS.indexOf(paginaActual), ahora = PAGINAS.indexOf(id);
-  for (const p of PAGINAS) $(p).classList.toggle('oculto', p !== id);
-  for (const b of document.querySelectorAll('.nav-abajo button')) b.classList.toggle('activo', b.dataset.pag === id);
-  const pag = $(id);
-  pag.classList.remove('entra-der', 'entra-izq');
-  if (antes !== ahora) { void pag.offsetWidth; pag.classList.add(ahora > antes ? 'entra-der' : 'entra-izq'); pag.scrollTop = 0; }
+let paginador = null;
+function armarPaginas() {
+  paginador = new Paginador({
+    cont: $('paginas'), nav: $('nav'), ids: PAGINAS,
+    pintar: (id) => pintarPagina(id),
+    alIr: (id) => { sonido.play('pestana'); vibrar('toque'); ponerPagina(id); actualizarBarra(); },
+  });
+}
+function ponerPagina(id) {
   paginaActual = id;
+  $('lobby').dataset.pag = id;
   salirModoCambio();
+}
+function irPagina(id) {
+  const antes = paginaActual;
+  ponerPagina(id);
+  paginador.ir(PAGINAS.indexOf(id));
   repintar();
+  if (antes === id) $(id).scrollTop = 0;
+}
+// Volver al menú desde una partida: se cierra el portón, se cambia de pantalla y se abre
+function volverAlLobby(despues = null) {
+  cortina(() => {
+    mostrar('lobby');
+    irPagina('pagBatalla');
+    const p = $('pagBatalla');
+    [...p.children].forEach((el, i) => el.style.setProperty('--n', i + 8));
+    p.classList.remove('fresca'); void p.offsetWidth; p.classList.add('fresca');
+    setTimeout(() => p.classList.remove('fresca'), 1300);
+    if (despues) setTimeout(despues, 620);
+  }, { sonido, alCerrar: () => vibrar('fuerte') });
+}
+
+function pintarPagina(id) {
+  const f = { pagTienda: pintarTienda, pagCartas: pintarCartas, pagBatalla: actualizarLobby, pagMisiones: pintarMisiones, pagPerfil: pintarPerfil }[id];
+  if (f) f();
 }
 
 // Volver a pintar la página que se está viendo (después de cobrar, comprar o abrir algo)
 function repintar() {
   actualizarBarra();
-  const f = { pagTienda: pintarTienda, pagCartas: pintarCartas, pagBatalla: actualizarLobby, pagMisiones: pintarMisiones, pagPerfil: pintarPerfil }[paginaActual];
-  if (f) f();
+  pintarPagina(paginaActual);
   actualizarGlobos();
 }
 
@@ -379,6 +427,7 @@ function volarMonedas(desde, n = 8) {
     ], { duration: 650 + i * 45, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
     anim.onfinish = () => {
       m.remove();
+      chispear(x1, y1, { n: 5, vel: 170, tam: 4, anillo: i === n - 1 ? 44 : 0 });
       if (i === n - 1) { const c = $('chipOro'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); actualizarBarra(); }
     };
   }
@@ -444,6 +493,7 @@ function pintarCartas() {
   perfil.mazo.forEach((id, i) => {
     const el = cartaColeccion(id);
     el.dataset.slot = i;
+    el.style.setProperty('--n', i);
     el.onclick = () => {
       sonido.play('boton');
       if (modoCambio) {
@@ -699,17 +749,17 @@ function detalleCarta(id) {
     const enMazo = perfil.mazo.includes(id);
     if (nivel < MAX_NIVEL) {
       const nec = CARTAS_POR_NIVEL[nivel], oro = ORO_POR_NIVEL[nivel];
-      pie = `Nivel ${nivel} · ${info.cant}/${nec} cartas`;
+      pie = `Nivel ${nivel}<div class="barra-nivel ${info.cant >= nec ? 'llena' : ''}"><i style="width:${Math.min(100, (info.cant / nec) * 100)}%"></i><span>${info.cant}/${nec}</span></div>`;
       const puede = puedeMejorar(id);
       const falta = info.cant < nec ? `Faltan ${nec - info.cant} cartas` : perfil.oro < oro ? `Falta oro` : '';
-      botones += `<button class="btn-verde" id="btnMejorar" ${puede ? '' : 'disabled'}>Mejorar · ${ico('oro')} ${oro}${falta ? `<br><small style="font-size:12px">${falta}</small>` : ''}</button>`;
+      botones += `<button class="btn-verde" id="btnMejorar" ${puede ? '' : 'disabled'}>Mejorar · ${ico('oro')} ${oro}${falta ? `<br><small style="font:800 12px var(--nun)">${falta}</small>` : ''}</button>`;
     } else pie = `Nivel máximo (${nivel})`;
     if (!enMazo) botones += '<button class="btn-azul" id="btnUsar">Usar</button>';
   } else {
     pie = `Se desbloquea en ${ARENAS[c.arena].nombre} (${ARENAS[c.arena].desde} trofeos)`;
   }
   const { caja, cerrar } = modal(`
-    <div class="det-cab"><div class="carta r-${c.negra ? 'negra' : c.rareza}"><img class="arte" src="${imgCarta(id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div>
+    <div class="det-cab t-${marco(id)}"><div class="carta r-${c.negra ? 'negra' : c.rareza}"><img class="arte" src="${imgCarta(id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div>
       <div class="det-info"><div class="det-nombre">${c.nombre}</div><div class="det-rareza" style="color:${rar.color}">${rar.nombre} · ${c.mixta ? 'Mixta' : c.tipo === 'hechizo' ? 'Hechizo' : c.tipo === 'edificio' ? 'Edificio' : 'Tropa'}</div><div class="det-nivel">${pie}</div></div></div>
     <p class="det-desc">${c.desc}</p>
     <div class="tabla-stats">${filas}</div>
@@ -724,7 +774,8 @@ function detalleCarta(id) {
       cerrar();
       repintar();
       detalleCarta(id);
-      caja.ownerDocument.querySelector('#modalCaja .det-cab .carta')?.classList.add('subio');
+      const cd = $('modalCaja').querySelector('.det-cab .carta');
+      if (cd) { cd.classList.add('subio'); vibrar('fuerte'); requestAnimationFrame(() => chispear(...centroDe(cd), { n: 34, vel: 460, tam: 7, anillo: 170, vida: 0.8, colores: ['#e0ffd8', '#7fe07a', '#ffd23f', '#ffffff'] })); }
     }
   };
   const bu = caja.querySelector('#btnUsar');
@@ -758,6 +809,7 @@ function filaHistorial(h) {
   return `<div class="h-fila ${clase}"><div class="h-ico">${ico1}</div><div class="h-txt"><b>${titulo}</b><small>${sub} · ${hace(h.t)}</small></div>${der}${tro}</div>`;
 }
 
+const MINIS = {}; // los dibujos de las arenas, que no cambian
 function pintarPerfil() {
   $('perfilNombre').textContent = perfil.nombre && perfil.nombre !== 'Vos' ? perfil.nombre : 'Sin nombre';
   const nivel = nivelRey();
@@ -786,7 +838,8 @@ function pintarPerfil() {
     fila.className = `arena-fila p-${a.paleta} ${a.id > actual.id ? 'bloq' : ''} ${a.id === actual.id ? 'actual' : ''}`;
     const cv = document.createElement('canvas');
     cv.width = 172; cv.height = 120;
-    pintarMiniArena(cv, a.paleta, false);
+    if (!MINIS[a.paleta]) { const m = document.createElement('canvas'); m.width = 172; m.height = 120; pintarMiniArena(m, a.paleta); MINIS[a.paleta] = m; }
+    cv.getContext('2d').drawImage(MINIS[a.paleta], 0, 0);
     fila.appendChild(cv);
     const cartas = IDS.filter((id) => CARTAS[id].arena === a.id && a.id > 0);
     const marca = a.id === actual.id ? '<em class="af-marca">Estás acá</em>' : a.id > actual.id ? `<em class="af-marca bloq">${ico('candado')}</em>` : '';
@@ -798,16 +851,16 @@ function pintarPerfil() {
 
 // ================================================================ tienda
 
-const NOMBRE_RAREZA = { comun: 'comunes', especial: 'especiales', epica: 'épica' };
 function iconoRegalo(r) {
   if (r.oro) return ico('oro');
   if (r.cofre) return `<img src="${imgCofre(r.cofre)}" alt="">`;
   return `<span class="mini-carta r-${r.cartas}">🃏</span>`;
 }
+const cofreCorto = (tipo) => TIPOS_COFRE[tipo].nombre.replace('Cofre de la ', '').replace('Cofre del ', '').replace('Cofre de ', '');
 function textoRegalo(r) {
   if (r.oro) return `${r.oro}`;
-  if (r.cofre) return r.cofre === 'oro' ? 'Cofre de oro' : 'Cofre de plata';
-  return `x${r.cant} cartas`;
+  if (r.cofre) return cofreCorto(r.cofre).replace(/^./, (x) => x.toUpperCase());
+  return `x${r.cant}`;
 }
 
 function relojesTienda() {
@@ -828,58 +881,98 @@ function pintarTienda() {
   br.disabled = !e.listo;
   br.innerHTML = e.listo ? `¡Reclamar día ${e.dia}!` : 'Volvé mañana por más';
   relojesTienda();
+  const lista = ofertasHoy();
+  // la mejor del día va arriba de todo, en la vitrina
+  const est = [...lista].reverse().find((o) => CARTAS[o.id].rareza === 'epica') || lista[lista.length - 1];
+  const vit = $('destacada');
+  vit.innerHTML = '';
+  if (est) {
+    const c = CARTAS[est.id], el = document.createElement('button');
+    el.className = `destacada r-${marco(est.id)}`;
+    el.appendChild(crearCarta(est.id)).insertAdjacentHTML('beforeend', `<div class="of-cant">x${est.cant}</div>${est.comprada ? '<div class="of-listo">✓</div>' : ''}`);
+    el.insertAdjacentHTML('beforeend', `<div class="de-info"><span class="de-cinta">${c.rareza === 'epica' ? 'Épica del día' : 'Destacada del día'}</span><b class="de-nombre">${c.nombre}</b><span class="de-sub">${perfil.cartas[est.id] ? `La tenés en nivel ${perfil.cartas[est.id].nivel}` : '¡Todavía no la tenés!'}</span>${botonPrecio(est)}</div>`);
+    el.onclick = () => { sonido.play('boton'); if (!est.comprada) confirmarOferta(est); };
+    vit.appendChild(el);
+  }
   const cont = $('ofertas');
   cont.innerHTML = '';
-  for (const o of ofertasHoy()) {
+  const resto = lista.filter((o) => o !== est).sort((a, b) => (CARTAS[b.id].rareza !== 'comun') - (CARTAS[a.id].rareza !== 'comun'));
+  for (const o of resto) {
     const el = document.createElement('button');
-    el.className = `oferta r-${marco(o.id)} ${o.comprada ? 'comprada' : ''}`;
+    el.className = `oferta r-${marco(o.id)} ${CARTAS[o.id].rareza !== 'comun' ? 'ancha' : ''} ${o.comprada ? 'comprada' : ''}`;
     const carta = crearCarta(o.id);
-    carta.insertAdjacentHTML('beforeend', `<div class="of-cant">x${o.cant}</div>${o.comprada ? '<div class="of-listo">✓</div>' : ''}`);
+    carta.insertAdjacentHTML('beforeend', `<div class="of-cant">x${o.cant}</div>${o.comprada ? '<div class="of-listo">✓</div>' : perfil.cartas[o.id] ? '' : '<div class="of-falta">¡Te falta!</div>'}`);
     el.appendChild(carta);
-    el.insertAdjacentHTML('beforeend', `<div class="of-precio ${perfil.oro < o.oro && !o.comprada ? 'caro' : ''}">${o.comprada ? 'Comprada' : `${ico('oro')}${o.oro}`}</div>`);
+    el.insertAdjacentHTML('beforeend', `<div class="of-nombre">${CARTAS[o.id].nombre}</div>${botonPrecio(o)}`);
     el.onclick = () => { sonido.play('boton'); if (!o.comprada) confirmarOferta(o); };
     cont.appendChild(el);
   }
-  const ct = $('cofresTienda');
-  ct.innerHTML = '';
-  for (const c of COFRES_TIENDA) {
-    const el = document.createElement('button');
-    el.className = `cofre-tienda ct-${c.tipo}`;
-    el.innerHTML = `<img src="${imgCofre(c.tipo)}" alt=""><b>${TIPOS_COFRE[c.tipo].nombre.replace('Cofre de ', '')}</b><div class="of-precio ${perfil.oro < c.oro ? 'caro' : ''}">${ico('oro')}${c.oro}</div>`;
+  const ct = $('cofresTienda'), cl = $('cofresLujo');
+  ct.innerHTML = ''; cl.innerHTML = '';
+  for (const c of [...COFRES_TIENDA].reverse()) {
+    const t = TIPOS_COFRE[c.tipo], el = document.createElement('button');
+    if (t.asegura) {
+      el.className = `cofre-lujo ct-${c.tipo}`;
+      el.innerHTML = `<img src="${imgCofre(c.tipo)}" alt=""><div class="de-info"><b class="de-nombre">${t.nombre}</b><span class="de-sub">${cartasDeCofre(t)} cartas · ${textoAsegura(t)}</span>${botonPrecio(c)}</div>`;
+      cl.prepend(el);
+    } else {
+      el.className = `cofre-tienda ct-${c.tipo}`;
+      el.innerHTML = `<img src="${imgCofre(c.tipo)}" alt=""><b>${cofreCorto(c.tipo).replace(/^./, (x) => x.toUpperCase())}</b><small>${cartasDeCofre(t)} cartas</small>${botonPrecio(c)}`;
+      ct.prepend(el);
+    }
     el.onclick = () => { sonido.play('boton'); confirmarCofre(c); };
-    ct.appendChild(el);
   }
 }
 
+const botonPrecio = (o) => (o.comprada ? '<div class="of-boton hecho">Comprada</div>' : `<div class="of-boton ${perfil.oro < o.oro ? 'caro' : ''}">${ico('oro')}${o.oro}</div>`);
+const cartasDeCofre = (t) => Math.round(t.cartas * (1 + arenaActual().id * 0.3));
+const textoAsegura = (t) => `${t.asegura.epica} épica${t.asegura.epica > 1 ? 's' : ''} segura${t.asegura.epica > 1 ? 's' : ''}`;
+
+// El cofre girando en su luz y lo que trae
+function vitrinaCofre(tipo) {
+  const t = TIPOS_COFRE[tipo], k = 1 + arenaActual().id * 0.25;
+  return `<div class="compra-escena t-${tipo === 'plata' ? 'comun' : tipo}"><img class="cofre-grande" src="${imgCofre(tipo)}" alt=""></div>
+    <div class="compra-trae"><span>${ico('cartas')}${cartasDeCofre(t)} cartas de ${t.tipos} tipos</span><span>${ico('oro')}${Math.round(t.oro[0] * k)} a ${Math.round(t.oro[1] * k)}</span>
+    ${t.asegura ? `<span class="seguro">${ico('estrella')}${t.asegura.epica} épica${t.asegura.epica > 1 ? 's' : ''} asegurada${t.asegura.epica > 1 ? 's' : ''}</span><span class="seguro t-especial">${ico('estrella')}${t.asegura.especial} especiales aseguradas</span>` : ''}
+    ${t.adelanta ? `<span>${ico('mapa')}Puede traer cartas de la próxima arena</span>` : ''}</div>`;
+}
+
+// Cuando no alcanza el oro: el botón se niega y dice cuánto falta
+function sinOro(boton, precio) {
+  sonido.play('error'); vibrar('golpe');
+  boton.animate([{ transform: 'none' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-4px)' }, { transform: 'none' }], { duration: 260 });
+  avisito(`Te faltan ${ico('oro')} ${precio - perfil.oro}`);
+}
+
 function confirmarOferta(o) {
-  const c = CARTAS[o.id];
+  const c = CARTAS[o.id], info = perfil.cartas[o.id], nec = info && CARTAS_POR_NIVEL[info.nivel];
+  const barra = info && info.nivel < MAX_NIVEL ? `<div class="barra-nivel ${info.cant + o.cant >= nec ? 'llena' : ''}"><i class="mas" style="width:${Math.min(100, ((info.cant + o.cant) / nec) * 100)}%"></i><i style="width:${Math.min(100, (info.cant / nec) * 100)}%"></i><span>${info.cant} + ${o.cant} de ${nec}</span></div>` : '';
   const { caja, cerrar } = modal(`<h2>${c.nombre}</h2>
-    <div class="compra-cab"><div class="carta r-${c.negra ? 'negra' : c.rareza}"><img class="arte" src="${imgCarta(o.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div>
-    <div><div class="compra-cant">x${o.cant}</div><div class="det-rareza" style="color:${RAREZAS[c.rareza].color}">${RAREZAS[c.rareza].nombre}</div>
-    <div class="compra-tengo">${perfil.cartas[o.id] ? `Tenés ${perfil.cartas[o.id].cant} · Nivel ${perfil.cartas[o.id].nivel}` : '¡No la tenés!'}</div></div></div>
-    <div class="botonera"><button class="btn-verde" id="btnComprar">Comprar · ${ico('oro')} ${o.oro}</button></div>`);
-  cartaViva(caja.querySelector('.compra-cab .carta'), o.id);
+    <div class="compra"><div class="compra-escena t-${marco(o.id)}"></div>
+    <div class="det-rareza" style="color:${RAREZAS[c.rareza].color}">${RAREZAS[c.rareza].nombre} · ${info ? `Nivel ${info.nivel}` : '¡No la tenés!'}</div>${barra}</div>
+    <div class="botonera"><button class="${perfil.oro >= o.oro ? 'btn-verde' : 'btn-gris'}" id="btnComprar">Comprar · ${ico('oro')} ${o.oro}</button></div>`);
+  const carta = crearCarta(o.id);
+  carta.insertAdjacentHTML('beforeend', `<div class="of-cant">x${o.cant}</div>`);
+  caja.querySelector('.compra-escena').appendChild(carta);
+  cartaViva(carta, o.id, 300, 375);
   caja.querySelector('#btnComprar').onclick = (ev) => {
     const r = comprarOferta(o.id);
-    if (r === 'oro') { sonido.play('error'); avisito(`Te faltan ${ico('oro')} ${o.oro - perfil.oro}`); return; }
+    if (r === 'oro') { sinOro(ev.currentTarget, o.oro); return; }
     if (!r || r === 'no') return;
-    sonido.play('mejora');
+    sonido.play('compra');
     cerrar();
-    repintar();
-    avisito(`¡+${r.cant} ${esc(c.nombre)}!`);
+    mostrarCarta(r, '¡Compra lista!');
   };
 }
 
 function confirmarCofre(c) {
-  const t = TIPOS_COFRE[c.tipo];
-  const { caja, cerrar } = modal(`<h2>${t.nombre}</h2>
-    <div class="cofre-compra"><img src="${imgCofre(c.tipo)}" alt=""></div>
-    <p>Trae unas <b>${Math.round(t.cartas * (1 + arenaActual().id * 0.3))} cartas</b> de ${t.tipos} tipos y oro. Se abre en el momento, sin esperar.</p>
-    <div class="botonera"><button class="btn-verde" id="btnComprar">Comprar · ${ico('oro')} ${c.oro}</button></div>`);
-  caja.querySelector('#btnComprar').onclick = () => {
+  const { caja, cerrar } = modal(`<h2>${TIPOS_COFRE[c.tipo].nombre}</h2>${vitrinaCofre(c.tipo)}
+    <div class="botonera"><button class="${perfil.oro >= c.oro ? 'btn-verde' : 'btn-gris'}" id="btnComprar">Abrir ahora · ${ico('oro')} ${c.oro}</button></div>`);
+  caja.querySelector('#btnComprar').onclick = (ev) => {
     const r = comprarCofre(c.tipo);
-    if (r === 'oro') { sonido.play('error'); avisito(`Te faltan ${ico('oro')} ${c.oro - perfil.oro}`); return; }
+    if (r === 'oro') { sinOro(ev.currentTarget, c.oro); return; }
     if (!r || r === 'no') return;
+    sonido.play('compra');
     cerrar();
     actualizarBarra();
     mostrarCofre(r);
@@ -890,14 +983,8 @@ function reclamarRegalo() {
   const r = cobrarRegalo();
   if (!r) return;
   if (r.tipo === 'cofre') { mostrarCofre(r.cofre); return; }
-  if (r.tipo === 'oro') { volarMonedas($('btnRegalo'), 10); repintar(); avisito(`¡Día ${r.dia}! +${r.oro} de oro`); return; }
-  const c = CARTAS[r.id];
-  sonido.play('carta-sale');
-  const { caja } = modal(`<h2>¡Regalo del día ${r.dia}!</h2>
-    <div class="premio-grande"><div class="carta r-${c.negra ? 'negra' : c.rareza}" style="width:150px"><img class="arte" src="${imgCarta(r.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div>${r.nueva ? '<div class="nueva">¡Nueva!</div>' : ''}</div><div class="pg-cant">x${r.cant}</div><div class="pg-nombre">${c.nombre}</div></div>
-    <div class="botonera"><button class="btn-amarillo" data-cerrar>¡Genial!</button></div>`, { alCerrar: repintar });
-  cartaViva(caja.querySelector('.premio-grande .carta'), r.id, 300, 375);
-  repintar();
+  if (r.tipo === 'oro') { volarMonedas($('btnRegalo'), 12); repintar(); avisito(`¡Día ${r.dia}! +${r.oro} de oro`); return; }
+  mostrarCarta(r, `¡Regalo del día ${r.dia}!`);
 }
 
 // ================================================================ misiones y logros
@@ -912,7 +999,7 @@ function pintarMisiones() {
       <button class="m-premio" data-mision="${i}" ${lista && !m.cobrada ? '' : 'disabled'}>${m.cobrada ? '✓' : `${ico('oro')}<b>${m.oro}</b>`}</button></div>`;
   }).join('');
   const hechas = ms.lista.filter((m) => m.cobrada).length;
-  $('bonusMis').innerHTML = `<img src="${imgCofre(PREMIO_MISIONES)}" alt=""><div class="bm-txt"><b>${ms.bonus ? '¡Cofre cobrado!' : 'Cofre de oro'}</b><small>${ms.bonus ? 'Volvé mañana por más misiones' : 'Cobrá las 3 misiones del día'}</small><div class="bm-puntos">${[0, 1, 2].map((i) => `<i class="${i < hechas ? 'si' : ''}"></i>`).join('')}</div></div>` +
+  $('bonusMis').innerHTML = `<img src="${imgCofre(PREMIO_MISIONES)}" alt=""><div class="bm-txt"><b>${ms.bonus ? '¡Cofre cobrado!' : TIPOS_COFRE[PREMIO_MISIONES].nombre}</b><small>${ms.bonus ? 'Volvé mañana por más misiones' : 'Cobrá las 3 misiones del día'}</small><div class="bm-puntos">${[0, 1, 2].map((i) => `<i class="${i < hechas ? 'si' : ''}"></i>`).join('')}</div></div>` +
     (ms.bonus ? '' : `<button class="btn-amarillo btn-chico" id="btnBonus" ${bonusListo() ? '' : 'disabled'}>Abrir</button>`);
   $('bonusMis').classList.toggle('listo', bonusListo());
   let estrellas = 0;
@@ -948,201 +1035,21 @@ function abrirCofreUI(slot) {
   if (res) mostrarCofre(res);
 }
 
-// La escena del cofre abriéndose, premio por premio
-let escenaCofre = null;
-const RANGO_RAREZA = { comun: 0, especial: 1, epica: 2 };
-const PAUSA_RAREZA = { comun: 0.08, especial: 0.5, epica: 1.15 };
-
-// Apertura de cofre: cae, tiembla, revienta en luz y cada premio sale volando del cofre.
-// Las cartas salen boca abajo y se dan vuelta; las especiales y épicas hacen esperar un poquito.
+// Lo que compraste, ganaste o te regalaron, con toda la pompa
 function mostrarCofre(res) {
   if (!res) return;
   anotar('cofre');
-  const capa = $('cofreAbrir'), escena = $('cofreEscena'), pie = $('cofrePie'), titulo = $('cofreTitulo');
-  capa.className = 'capa';
-  capa.dataset.tono = '';
-  titulo.textContent = TIPOS_COFRE[res.tipo].nombre;
-  escena.innerHTML = '';
-  pie.textContent = 'Tocá para abrir';
-  pie.classList.remove('ver'); pie.classList.add('esconder');
-  if (!escenaCofre) escenaCofre = new EscenaCofre($('cofreFx'));
-  const E = escenaCofre;
-  const re = escena.getBoundingClientRect();
-  const W = window.innerHeight;
-  const rp = pie.getBoundingClientRect();
-  E.empezar(res.tipo, {
-    centro: { x: re.left + re.width / 2, y: re.top + re.height * 0.55 },
-    abajo: { x: re.left + re.width / 2, y: Math.min(W - 62 - seguridad().abajo, rp.bottom + 70) },
-    alCaer: () => { sonido.play('cofre-cae'); sacudir(capa, 'chica'); pie.classList.remove('esconder'); pie.classList.add('ver'); },
+  const venta = COFRES_TIENDA.find((c) => c.tipo === res.tipo);
+  abrirPremios(res, {
+    imgCarta, cartaViva, abajo: seguridad().abajo, alCerrar: repintar,
+    otro: venta && paginaActual === 'pagTienda' && perfil.oro >= venta.oro ? {
+      texto: `Otro · ${ico('oro')} ${venta.oro}`,
+      abrir: () => { const r = comprarCofre(res.tipo); if (!r || typeof r === 'string') return; sonido.play('compra'); actualizarBarra(); mostrarCofre(r); },
+    } : null,
   });
-  const premios = [...res.premios].sort((a, b) => RANGO_RAREZA[CARTAS[a.id].rareza] - RANGO_RAREZA[CARTAS[b.id].rareza]);
-  const items = [{ oro: res.oro }, ...premios];
-  let i = -1, ocupado = false, apurar = null;
-  E.ponerQuedan(items.length);
-
-  capa.onclick = () => {
-    if (apurar) { apurar(); return; }
-    if (ocupado) return;
-    if (i === -1) {
-      i = 0;
-      ocupado = true;
-      pie.classList.remove('ver'); pie.classList.add('esconder');
-      sonido.play('cofre-carga');
-      capa.classList.add('cargando');
-      E.abrir(() => {
-        sonido.play('cofre');
-        sonido.play('estallido');
-        capa.classList.remove('cargando');
-        destello();
-        sacudir(capa, 'grande');
-      }, () => { ocupado = false; siguiente(); });
-      return;
-    }
-    siguiente();
-  };
-
-  function siguiente() {
-    if (i < items.length) { revelar(items[i++]); return; }
-    if (i === items.length) { i++; resumen(); return; }
-    cerrar();
-  }
-
-  function sacar() {
-    const viejo = escena.firstElementChild;
-    if (!viejo) return;
-    viejo.classList.add('se-va');
-    setTimeout(() => viejo.remove(), 260);
-  }
-
-  function revelar(it) {
-    sacar();
-    E.ponerQuedan(items.length - i);
-    pie.classList.remove('ver'); pie.classList.add('esconder');
-    const boca = E.boca();
-    if (it.oro !== undefined) {
-      capa.dataset.tono = 'oro';
-      E.ponerTono(TONO.oro);
-      const el = document.createElement('div');
-      el.className = 'premio-grande pg-oro';
-      el.innerHTML = `<div class="pg-moneda">${ico('oro')}</div><div class="pg-cant">+0</div><div class="pg-nombre">Oro</div>`;
-      escena.appendChild(el);
-      const m = el.querySelector('.pg-moneda').getBoundingClientRect();
-      el.style.setProperty('--dx', `${boca.x - (m.left + m.width / 2)}px`);
-      el.style.setProperty('--dy', `${boca.y - (m.top + m.height / 2)}px`);
-      el.classList.add('sale');
-      sonido.play('woosh');
-      E.monedas(m.left + m.width / 2, m.top + m.height / 2, 16);
-      const cant = el.querySelector('.pg-cant');
-      const t0 = performance.now();
-      let ultimoTic = 0;
-      const contar = (ahora) => {
-        if (!el.isConnected) return;
-        const p = Math.min(1, (ahora - t0 - 250) / 650);
-        cant.textContent = '+' + Math.round(it.oro * Math.max(0, 1 - Math.pow(1 - Math.max(0, p), 3)));
-        if (p > 0 && ahora - ultimoTic > 85 && p < 1) { ultimoTic = ahora; sonido.play('moneda'); }
-        if (p < 1) requestAnimationFrame(contar);
-        else { cant.classList.add('listo'); verPie(); }
-      };
-      requestAnimationFrame(contar);
-      return;
-    }
-    const c = CARTAS[it.id];
-    const el = document.createElement('div');
-    el.className = `premio-grande pg-carta pr-${c.negra ? 'negra' : c.rareza}`;
-    el.innerHTML = `<div class="vuelo"><div class="giro"><div class="dorso"><i></i></div>` +
-      `<div class="carta r-${c.negra ? 'negra' : c.rareza}"><img class="arte" src="${imgCarta(it.id)}" alt=""><div class="costo">${ico('elixir')}<b>${c.costo}</b></div></div></div></div>` +
-      `<div class="pg-info"><div class="pg-cant">x${it.cant}</div><div class="pg-nombre">${c.nombre}</div><div class="pg-rareza">${RAREZA_TITULO[c.rareza] || ''}</div></div>` +
-      (it.nueva ? '<div class="sello">¡Nueva!</div>' : '');
-    escena.appendChild(el);
-    const vuelo = el.querySelector('.vuelo');
-    const r = vuelo.getBoundingClientRect();
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    vuelo.style.setProperty('--dx', `${boca.x - cx}px`);
-    vuelo.style.setProperty('--dy', `${boca.y - cy}px`);
-    el.classList.add('sale');
-    sonido.play('woosh');
-    const pausa = PAUSA_RAREZA[c.rareza] || 0;
-    const timers = [setTimeout(() => el.classList.remove('sale'), 520)]; // si no, al sacar 'suspenso' vuelve a volar desde el cofre
-    if (c.rareza !== 'comun') {
-      timers.push(setTimeout(() => {
-        el.classList.add('suspenso');
-        capa.dataset.tono = c.rareza;
-        E.ponerTono(TONO[c.rareza]);
-        E.remolino(cx, cy, c.rareza, pausa);
-        sonido.play(c.rareza === 'epica' ? 'suspenso-largo' : 'suspenso');
-      }, 530));
-    } else {
-      capa.dataset.tono = '';
-      E.ponerTono(TONO.comun);
-    }
-    let dada = false;
-    const darVuelta = () => {
-      if (dada) return;
-      dada = true;
-      timers.forEach(clearTimeout);
-      apurar = null;
-      el.classList.remove('suspenso');
-      el.classList.add('abierta');
-      capa.dataset.tono = c.rareza === 'comun' ? '' : c.rareza;
-      E.ponerTono(TONO[c.rareza]);
-      E.revelar(cx, cy, c.rareza);
-      sonido.play(c.rareza === 'epica' ? 'revela-epica' : c.rareza === 'especial' ? 'revela-especial' : 'carta-sale');
-      if (c.rareza === 'epica') sacudir(capa, 'grande');
-      cartaViva(el.querySelector('.carta'), it.id, 300, 375);
-      const cant = el.querySelector('.pg-cant');
-      const t0 = performance.now();
-      const contar = (ahora) => {
-        if (!el.isConnected) return;
-        const p = Math.min(1, (ahora - t0) / 450);
-        cant.textContent = 'x' + Math.max(1, Math.round(it.cant * p));
-        if (p < 1) requestAnimationFrame(contar);
-      };
-      requestAnimationFrame(contar);
-      verPie();
-    };
-    apurar = darVuelta;
-    timers.push(setTimeout(darVuelta, (0.53 + pausa) * 1000));
-  }
-
-  function verPie() {
-    pie.textContent = i < items.length ? 'Tocá para seguir' : 'Tocá para ver todo';
-    pie.classList.remove('esconder'); pie.classList.add('ver');
-  }
-
-  function resumen() {
-    sacar();
-    E.irse();
-    capa.dataset.tono = '';
-    sonido.play('resumen');
-    const fichas = res.premios.map((p) => `<div class="rc"><div class="carta r-${marco(p.id)}"><img class="arte" src="${imgCarta(p.id)}" alt=""></div><span>x${p.cant}</span>${p.nueva ? '<em>¡Nueva!</em>' : ''}</div>`);
-    fichas.push(`<div class="rc rc-oro">${ico('oro')}<span>${res.oro}</span></div>`);
-    setTimeout(() => {
-      escena.innerHTML = `<div class="resumen-cofre">${fichas.map((f, k) => f.replace('class="rc', `style="--k:${k}" class="rc`)).join('')}</div>`;
-    }, 200);
-    pie.textContent = 'Tocá para seguir';
-    pie.classList.remove('ver'); pie.classList.add('esconder');
-    setTimeout(() => { pie.classList.remove('esconder'); pie.classList.add('ver'); }, 200 + fichas.length * 90);
-  }
-
-  function cerrar() {
-    capa.onclick = null;
-    capa.classList.add('cerrando');
-    sonido.play('boton');
-    setTimeout(() => {
-      capa.classList.add('oculto');
-      capa.classList.remove('cerrando');
-      E.parar();
-      escena.innerHTML = '';
-      repintar();
-    }, 260);
-  }
 }
-
-const RAREZA_TITULO = { comun: 'Común', especial: 'Especial', epica: 'Épica' };
-
-function destello() {
-  const f = $('cofreFlash');
-  f.classList.remove('ya'); void f.offsetWidth; f.classList.add('ya');
+function mostrarCarta({ id, cant, nueva, antes, nivel }, titulo) {
+  abrirPremios({ carta: { id, cant, nueva, antes, nivel }, titulo }, { imgCarta, cartaViva, abajo: seguridad().abajo, alCerrar: repintar });
 }
 
 function sacudir(el, fuerza) {
@@ -1957,17 +1864,16 @@ function mostrarResultado() {
   ms = premiosResultado(prem, ms);
   statsResultado(B.stats?.[0], ms + 100);
   $('btnAceptar').onclick = () => {
-    limpiarRes();
+    $('btnAceptar').onclick = null;
     sonido.play('boton');
-    mostrar('lobby');
-    irPagina('pagBatalla');
-    if (r.arenaNueva) {
+    volverAlLobby(r.arenaNueva && (() => {
       modal(`<h2>¡Arena nueva!</h2><canvas id="cvArenaNueva" width="360" height="250" style="width:100%;border-radius:14px;border:3px solid #1b1030"></canvas>
         <p>Llegaste a <b>${r.arenaNueva.nombre}</b>.</p>${r.cartasNuevas.length ? `<p>Cartas nuevas desbloqueadas:</p><div class="botonera">${r.cartasNuevas.map((id) => `<div class="carta r-${marco(id)}" style="width:80px"><img class="arte" src="${imgCarta(id)}" alt=""></div>`).join('')}</div><p>Ya las podés poner en tu mazo y te pueden salir en los cofres.</p>` : ''}
-        <div class="botonera"><button class="btn-amarillo" data-cerrar>¡Vamos!</button></div>`);
-      pintarMiniArena($('cvArenaNueva'), r.arenaNueva.paleta);
+        <div class="botonera fija"><button class="btn-amarillo" data-cerrar>¡Vamos!</button></div>`);
+      pintarMiniArena($('cvArenaNueva'), r.arenaNueva.paleta, true);
       sonido.play('mejora');
-    }
+    }));
+    limpiarRes();
   };
 }
 
@@ -2529,7 +2435,7 @@ function mostrarResultadoComandante(enPrimera = false) {
   if (enPrimera && marcaPrimera) medallasResultado(marcaPrimera, ms + 700);
   const eraCaos = caos;
   const salir = () => { limpiarRes(); $('resMisiones').innerHTML = ''; $('btnRevancha').onclick = null; };
-  $('btnAceptar').onclick = () => { salir(); sonido.play('boton'); mostrar('lobby'); irPagina('pagBatalla'); };
+  $('btnAceptar').onclick = () => { $('btnAceptar').onclick = null; sonido.play('boton'); volverAlLobby(); salir(); };
   const otra = enPrimera ? () => jugarPrimera({ conCaos: eraCaos }) : practicaZombi ? practicarZombis : caos ? jugarCaos : jugarComandante;
   $('btnRevancha').onclick = () => { salir(); mostrar('lobby'); irPagina('pagBatalla'); otra(); };
 }
@@ -2904,9 +2810,8 @@ function mostrarResultadoDefensa() {
     modo = 'ia';
     defensa = false;
     $('btnRevancha').classList.add('oculto');
-    $('btnAceptar').textContent = 'Aceptar';
-    mostrar('lobby');
-    irPagina('pagBatalla');
+    $('btnAceptar').onclick = null;
+    volverAlLobby(() => { $('btnAceptar').textContent = 'Aceptar'; });
   };
   const online = !!sala;
   $('btnRevancha').onclick = () => {
@@ -3328,7 +3233,7 @@ function seCorto(definitivo = false) {
     modal('<h2>Se cortó</h2><p>Se perdió la conexión con tu amigo antes de empezar.</p>');
     return;
   }
-  if (pantalla === 'lobby' && !$('modal').classList.contains('oculto') && $('modalCaja').querySelector('[data-sala]')) {
+  if (pantalla === 'lobby' && modalAbierto() && $('modalCaja').querySelector('[data-sala]')) {
     modal('<h2>Se cortó</h2><p>Tu amigo se fue de la sala.</p><div class="botonera"><button class="btn-amarillo" data-cerrar>Bueno</button></div>');
   }
 }
@@ -3422,9 +3327,8 @@ function mostrarResultadoAmistoso(enPrimera = false) {
     cerrarSala(true);
     modo = 'ia';
     $('btnRevancha').classList.add('oculto');
-    $('btnAceptar').textContent = 'Aceptar';
-    mostrar('lobby');
-    irPagina('pagBatalla');
+    $('btnAceptar').onclick = null;
+    volverAlLobby(() => { $('btnAceptar').textContent = 'Aceptar'; });
   };
   $('btnRevancha').onclick = () => {
     if (!sala || !sala.conectada || revancha.yo) return;
@@ -3486,7 +3390,7 @@ function ajustes() {
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
       <li>Si no te gusta la <b>vibración</b>, el <b>locutor</b>, las <b>voces de las cartas</b> o los <b>números de daño</b>, los apagás acá arriba.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v3.4.1</div>
+    <div class="ajuste-version">Fortines v3.5</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
@@ -3515,7 +3419,7 @@ function ajustes() {
   caja.querySelector('#btnReiniciar').onclick = () => {
     const { caja: c2 } = modal(`<h2>¿Borrar todo?</h2><p>Se pierden los trofeos, el oro, las cartas y los cofres. No se puede deshacer.</p>
       <div class="botonera"><button class="btn-gris" data-cerrar>Cancelar</button><button class="btn-rojo" id="btnBorrarSi">Borrar</button></div>`);
-    c2.querySelector('#btnBorrarSi').onclick = () => { reiniciarPerfil(); cerrarModal(); miniArenaPintada = null; irPagina('pagBatalla'); };
+    c2.querySelector('#btnBorrarSi').onclick = () => { reiniciarPerfil(); cerrarModal(); irPagina('pagBatalla'); };
   };
 }
 
@@ -3583,10 +3487,37 @@ function bloquearZoom() {
 }
 bloquearZoom();
 
+// Mientras se ve la portada se dejan pintadas todas las cartas: después los menús abren sin tirones
+const FRASES_CARGA = ['Afilando los facones…', 'Calentando el agua para el mate…', 'Ensillando los caballos…', 'Cargando el meteorito…', 'Despertando a los zombis…', 'Prendiendo el fuego…'];
+async function precargar() {
+  const faltan = [...new Set([...perfil.mazo, ...IDS])], total = faltan.length, t0 = performance.now(), minimo = 1500;
+  $('cargaTxt').textContent = FRASES_CARGA[(Math.random() * FRASES_CARGA.length) | 0];
+  await new Promise((r) => setTimeout(r, 250));
+  let k = 0;
+  while (pantalla === 'inicio') {
+    const fin = performance.now() + 7;
+    while (k < total && performance.now() < fin) imgCarta(faltan[k++]);
+    const p = Math.min(k / total, (performance.now() - t0) / minimo);
+    $('cargaRelleno').style.width = `${Math.min(100, p * 100)}%`;
+    if (p >= 1) break;
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  }
+  for (const t of Object.keys(TIPOS_COFRE)) imgCofre(t);
+  $('arranque').classList.add('lista');
+}
+
 async function iniciar() {
   ponerIconos();
+  armarPaginas();
+  ponerPagina(paginaActual);
+  paginador.ir(PAGINAS.indexOf(paginaActual));
+  armarToques({ vibrar, enMenu: () => !['batalla', 'fps', 'buscando'].includes(pantalla) });
+  // los emojis que aparezcan en los menús se cambian solos por los íconos del juego
+  const ojo = new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) { if (n.nodeType === 1) iconizar(n); else if (n.nodeType === 3 && n.isConnected) iconizar(n.parentElement); } });
+  for (const id of ['modalCaja', 'lobby', 'resultado', 'toast']) ojo.observe($(id), { childList: true, subtree: true });
+  addEventListener('resize', () => { if (pantalla === 'lobby') pintarArenaLobby(); });
   for (const id of document.querySelectorAll('.coronas i')) id.innerHTML = ICONOS.corona;
-  try { await Promise.race([document.fonts.load('20px Lilita'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* sin fuente */ }
+  try { await Promise.race([Promise.all([document.fonts.load('20px Lilita'), document.fonts.load('800 14px Nunito')]), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* sin fuente */ }
   desbloquearPorArena();
   misionesHoy();
   pintarPortada();
@@ -3595,28 +3526,30 @@ async function iniciar() {
   const q = new URLSearchParams(location.search);
   let salaLink = normalizarCodigo(q.get('sala'));
   if (salaLink) {
-    $('toca').textContent = 'Tocá para entrar a la sala de tu amigo';
+    $('tocaTxt').textContent = 'Entrar a la sala';
     history.replaceState(null, '', location.pathname);
   }
   let entrando = false;
-  $('inicio').addEventListener('click', async () => {
+  $('inicio').addEventListener('click', (e) => {
     if (entrando) return;
     entrando = true;
     sonido.desbloquear();
     sonido.play('entrar');
+    vibrar('golpe');
+    chispear(e.clientX || innerWidth / 2, e.clientY || innerHeight * 0.85, { n: 24, vel: 420, tam: 7, anillo: 130, colores: ['#fff6c8', '#ffb43a', '#ffffff'] });
     $('inicio').classList.add('saliendo');
     if (portada) portada.salir();
-    await new Promise((r) => setTimeout(r, 340));
-    if (portada) portada.parar();
-    mostrar('lobby');
-    irPagina('pagBatalla');
-    if (salaLink) {
-      const c = salaLink;
-      salaLink = null;
-      pedirNombre(() => unirseSala(c));
-    } else if (perfil.tutorial && !perfil.stats.victorias && !perfil.stats.derrotas) bienvenida();
+    setTimeout(() => volverAlLobby(() => {
+      if (portada) portada.parar();
+      if (salaLink) {
+        const c = salaLink;
+        salaLink = null;
+        pedirNombre(() => unirseSala(c));
+      } else if (perfil.tutorial && !perfil.stats.victorias && !perfil.stats.derrotas) bienvenida();
+    }), 160);
   });
-  for (const b of document.querySelectorAll('.nav-abajo button')) b.addEventListener('click', () => { sonido.play('boton'); irPagina(b.dataset.pag); });
+  precargar();
+  for (const b of document.querySelectorAll('.nav-abajo button')) b.addEventListener('click', () => { if (b.dataset.pag === paginaActual) { $(paginaActual).scrollTo({ top: 0, behavior: 'smooth' }); return; } sonido.play('pestana'); irPagina(b.dataset.pag); });
   $('btnBatalla').addEventListener('click', buscarRival);
   $('btnAmigo').addEventListener('click', menuAmigo);
   $('btnDefensa').addEventListener('click', menuDefensa);
