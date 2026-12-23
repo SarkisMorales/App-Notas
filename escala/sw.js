@@ -1,7 +1,8 @@
 /* Escala · service worker: guarda la app en el iPhone para que funcione sin internet.
-   Cambiá CACHE cada vez que publiques cambios importantes. */
-const CACHE = 'escala-v7';
-const FUENTES = 'escala-fuentes-v1';
+   OJO: hay que cambiar CACHE en CADA publicación. Los archivos de una versión se guardan todos juntos y no se
+   actualizan sueltos (si no, podían quedar mezclados archivos de dos versiones y la app no abría). */
+const CACHE = 'escala-v8';
+const FUENTES = 'escala-fuentes-v2';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -16,7 +17,7 @@ const ARCHIVOS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS.map((a) => new Request(a, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
@@ -42,7 +43,7 @@ self.addEventListener('fetch', (event) => {
         if (hit) return hit;
         try {
           const res = await fetch(req);
-          if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
+          if (res && res.ok) cache.put(req, res.clone());
           return res;
         } catch (e) {
           return Response.error();
@@ -61,12 +62,8 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const hit = await cache.match(clave, { ignoreSearch: true });
-      const red = fetch(req)
-        .then((res) => { if (res && res.ok) cache.put(clave, res.clone()); return res; })
-        .catch(() => undefined);
-      if (hit) { event.waitUntil(red); return hit; }
-      const res = await red;
-      return res || (await cache.match('./index.html')) || Response.error();
+      if (hit) return hit;
+      try { return await fetch(req); } catch (e) { return (req.mode === 'navigate' && (await cache.match('./index.html'))) || Response.error(); }
     })
   );
 });

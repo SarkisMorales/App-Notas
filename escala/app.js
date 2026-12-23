@@ -57,7 +57,8 @@
     const s = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
     return s.charAt(0).toUpperCase() + s.slice(1);
   };
-  const fmt = (n) => Number(n).toLocaleString('es-AR');
+  const NUM = new Intl.NumberFormat('es-AR'); // uno solo: toLocaleString arma uno nuevo cada vez y es lento
+  const fmt = (n) => NUM.format(Number(n));
   const SUP = '⁻⁰¹²³⁴⁵⁶⁷⁸⁹';
   const sup = (n) => String(n).replace(/[-0-9]/g, (ch) => SUP['-0123456789'.indexOf(ch)]);
   // Pasa los superíndices Unicode a <sup> (en la fuente mono se ven mejor así)
@@ -114,10 +115,47 @@
 
   /* ---------- Color de acento: el de lo que estás mirando ---------- */
   let acentoActual = GLOW;
+  const PIEZAS = $$('.progreso, .tabs, .barra-tit, .esc-top, .esc-bottom, .ejemplo, .toast');
+  // La luz de fondo se pinta en un lienzo de 64 px de ancho estirado a toda la pantalla: es un degradé, no se nota,
+  // y cambiar de color cuesta casi nada.
+  const Nebulosa = (() => {
+    const cv = $('#nebulosa'), x = cv.getContext('2d');
+    let desde = hexRgb(GLOW), hasta = desde, ahora = desde, t0 = 0, raf = 0;
+    function luz(cx, cy, r, f) {
+      const g = x.createRadialGradient(cx, cy, 0, cx, cy, r), c = ahora.map(Math.round).join(',');
+      g.addColorStop(0, `rgba(${c},${0.3 * f})`); g.addColorStop(0.55, `rgba(${c},${0.09 * f})`); g.addColorStop(1, `rgba(${c},0)`);
+      x.fillStyle = g; x.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    }
+    function pintar() {
+      const W = window.innerWidth || 1, H = window.innerHeight || 1, u = Math.max(W, H) / 100;
+      const h = Math.max(1, Math.round(64 * H / W));
+      if (cv.width !== 64 || cv.height !== h) { cv.width = 64; cv.height = h; }
+      x.setTransform(64 / W, 0, 0, h / H, 0, 0);
+      x.clearRect(0, 0, W, H);
+      luz(W - 5 * u, -3 * u, 75 * u, 1);
+      luz(-8.5 * u, H + 12.5 * u, 57.5 * u, 0.5);
+    }
+    function paso(t) {
+      const k = Math.min(1, Math.max(0, (t - t0) / 1000)), e = k * k * (3 - 2 * k);
+      ahora = desde.map((v, i) => v + (hasta[i] - v) * e);
+      pintar();
+      raf = k < 1 ? requestAnimationFrame(paso) : 0;
+    }
+    window.addEventListener('resize', pintar);
+    pintar();
+    return {
+      color(hex) {
+        desde = ahora; hasta = hexRgb(hex); t0 = performance.now();
+        if (menosMov) { ahora = hasta; pintar(); } else if (!raf) raf = requestAnimationFrame(paso);
+      }
+    };
+  })();
   function acento(hex) {
     if (!hex || hex === acentoActual) return;
     acentoActual = hex;
-    document.body.style.setProperty('--acento', hex);
+    // Solo en las piezas que lo usan: puesto en el body, cada cuadro del cambio de color recalculaba la página entera
+    PIEZAS.forEach((el) => el.style.setProperty('--acento', hex));
+    Nebulosa.color(hex);
   }
 
   /* ---------- Vibración corta (en iPhone usa el truco del interruptor de iOS 18) ---------- */
@@ -183,7 +221,7 @@
     const x = cv.getContext('2d');
     let W = 0, H = 0, dpr = 1, estrellas = [];
     let desp = 0, despObj = 0, brillo = 1, brilloObj = 1, flash = 0;
-    let corriendo = false, ultimo = 0, fugaz = null, proxFugaz = performance.now() + 6000, fugaces = true;
+    let corriendo = false, tapado = false, ritmo = 42, toque = performance.now(), ultimo = 0, fugaz = null, proxFugaz = performance.now() + 6000, fugaces = true;
     const TINTES = ['#eef1fb', '#cfe0ff', '#ffe6c7'];
 
     const sprite = (() => {
@@ -270,27 +308,33 @@
     }
 
     function bucle(ahora) {
-      if (document.hidden) { corriendo = false; return; }
+      // Si no se ve, o si nadie toca la app en un minuto y medio, descansa (cuida la batería)
+      if (document.hidden || tapado || performance.now() - toque > 90000) { corriendo = false; return; }
       requestAnimationFrame(bucle);
       const moviendo = Math.abs(despObj - desp) > 0.3 || Math.abs(brilloObj - brillo) > 0.01 || flash > 0.01 || fugaz;
       // Quieto, alcanza con ~24 cuadros por segundo para el titileo. En movimiento, todos.
-      if (!moviendo && ahora - ultimo < 42) return;
+      if (!moviendo && ahora - ultimo < ritmo) return;
+      const dt = Math.min(3, (ahora - ultimo) / 16.7); // cuadros de 60 Hz que pasaron
       ultimo = ahora;
-      desp += (despObj - desp) * 0.3;
-      brillo += (brilloObj - brillo) * 0.08;
-      flash *= 0.93;
+      desp += (despObj - desp) * (1 - Math.pow(0.7, dt));
+      brillo += (brilloObj - brillo) * (1 - Math.pow(0.92, dt));
+      flash *= Math.pow(0.93, dt);
       if (fugaces && !fugaz && ahora > proxFugaz) { lanzarFugaz(ahora); proxFugaz = ahora + 9000 + Math.random() * 12000; }
       dibujar(ahora);
     }
     function arrancar() {
+      toque = performance.now();
       if (menosMov) { desp = despObj; brillo = brilloObj; flash = 0; dibujar(performance.now()); return; }
-      if (!corriendo) { corriendo = true; requestAnimationFrame(bucle); }
+      if (!corriendo && !tapado) { corriendo = true; requestAnimationFrame(bucle); }
     }
     window.addEventListener('resize', medir);
+    if (!menosMov) document.addEventListener('pointerdown', arrancar, { passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) arrancar(); });
     medir(); arrancar();
     return {
-      desplazar(px) { despObj = px; if (menosMov) arrancar(); },
+      desplazar(px) { if (px === despObj) return; despObj = px; arrancar(); },
+      ritmo(ms) { ritmo = ms; },
+      tapar(v) { tapado = v; if (!v) arrancar(); },
       brillo(v) { brilloObj = v; arrancar(); },
       fugaces(v) { fugaces = v; },
       pulso() { flash = 1; arrancar(); }
@@ -336,16 +380,23 @@
     const cont = $('#hoja-cont');
     const panel = $('.hoja', fondo);
     const btnCerrar = $('.hoja-cerrar', fondo);
-    let foco = null, alCerrar = null, tCierre = 0;
+    const app = $('#app');
+    let foco = null, alCerrar = null, tCierre = 0, pendiente = null;
 
-    function abrir(html, cuandoCierre) {
+    // Lo que tenía que pasar al terminar de cerrarse, pasa siempre (aunque abras otra hoja enseguida)
+    function rematar() {
       clearTimeout(tCierre);
-      if (fondo.hidden) foco = document.activeElement;
+      const fn = pendiente; pendiente = null;
+      if (fn) fn();
+    }
+    function soltarEstilos() { panel.style.transform = ''; app.style.transform = app.style.opacity = ''; fondo.style.backgroundColor = ''; }
+    function abrir(html, cuandoCierre) {
+      rematar();
+      if (!fondo.classList.contains('abierto')) foco = document.activeElement;
       else if (alCerrar) { const fn = alCerrar; alCerrar = null; fn(); }
       alCerrar = cuandoCierre || null;
       cont.innerHTML = html;
-      panel.style.removeProperty('--arrastre');
-      fondo.style.backgroundColor = '';
+      soltarEstilos();
       fondo.hidden = false;
       panel.scrollTop = 0;
       reflow(fondo);
@@ -357,19 +408,22 @@
     function cerrar() {
       if (fondo.hidden || !fondo.classList.contains('abierto')) return;
       fondo.classList.remove('abierto');
-      fondo.style.backgroundColor = '';
+      soltarEstilos();
       document.body.classList.remove('con-hoja');
       fondoInerte(false);
-      const fn = alCerrar; alCerrar = null;
-      tCierre = setTimeout(() => { fondo.hidden = true; cont.innerHTML = ''; panel.style.removeProperty('--arrastre'); if (fn) fn(); }, menosMov ? 0 : 520);
+      pendiente = alCerrar; alCerrar = null;
+      tCierre = setTimeout(() => { fondo.hidden = true; cont.innerHTML = ''; rematar(); }, menosMov ? 0 : 520);
       if (foco && foco.isConnected && foco.focus) foco.focus({ preventScroll: true });
     }
 
     // Arrastrar para cerrar
-    let y0 = null, dy = 0, yAnt = 0, tAnt = 0, vel = 0, arrastrando = false;
+    let y0 = null, dy = 0, yAnt = 0, tAnt = 0, vel = 0, arrastrando = false, alto = 1;
     panel.addEventListener('touchstart', (e) => {
       if (e.touches.length !== 1) { y0 = null; return; }
       if (!e.target.closest('.hoja-cab') && panel.scrollTop > 0) { y0 = null; return; }
+      // Dentro de un texto largo, el dedo mueve el texto y no la hoja
+      const ta = e.target.closest('textarea');
+      if (ta && ta.scrollHeight > ta.clientHeight + 1) { y0 = null; return; }
       y0 = yAnt = e.touches[0].clientY; tAnt = performance.now(); dy = 0; vel = 0; arrastrando = false;
     }, { passive: true });
     panel.addEventListener('touchmove', (e) => {
@@ -377,7 +431,7 @@
       const y = e.touches[0].clientY;
       const d = y - y0;
       if (!arrastrando) {
-        if (d > 6 && panel.scrollTop <= 0) { arrastrando = true; panel.classList.add('arrastrando'); document.body.classList.add('hoja-arrastre'); }
+        if (d > 6 && panel.scrollTop <= 0) { arrastrando = true; alto = panel.offsetHeight || 1; panel.classList.add('arrastrando'); document.body.classList.add('hoja-arrastre'); }
         else if (d < -6) { y0 = null; return; }
         else return;
       }
@@ -386,10 +440,12 @@
       vel = 0.7 * vel + 0.3 * ((y - yAnt) / Math.max(1, ahora - tAnt));
       yAnt = y; tAnt = ahora;
       dy = Math.max(0, d - 6);
-      panel.style.setProperty('--arrastre', dy + 'px');
-      const prog = Math.min(1, dy / (panel.offsetHeight || 1));
+      // Directo en cada pieza (una variable en el body obligaba a recalcular toda la página en cada movimiento)
+      panel.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0)`;
+      const prog = Math.min(1, dy / alto);
       fondo.style.backgroundColor = `rgba(2,3,8,${(0.5 * (1 - prog)).toFixed(3)})`;
-      document.body.style.setProperty('--hp', prog.toFixed(3));
+      app.style.transform = `scale(${(0.93 + 0.07 * prog).toFixed(4)}) translateY(${(10 - 10 * prog).toFixed(2)}px)`;
+      app.style.opacity = (0.45 + 0.55 * prog).toFixed(3);
     }, { passive: false });
     const soltar = () => {
       if (y0 === null) return;
@@ -398,9 +454,7 @@
       arrastrando = false;
       panel.classList.remove('arrastrando');
       document.body.classList.remove('hoja-arrastre');
-      document.body.style.removeProperty('--hp');
-      if (dy > Math.min(150, panel.offsetHeight * 0.28) || vel > 0.5) cerrar();
-      else { panel.style.setProperty('--arrastre', '0px'); fondo.style.backgroundColor = ''; }
+      if (dy > Math.min(150, alto * 0.28) || vel > 0.5) cerrar(); else soltarEstilos();
     };
     panel.addEventListener('touchend', soltar);
     panel.addEventListener('touchcancel', soltar);
@@ -532,7 +586,7 @@
     const esHoy = (t) => t && numDia(new Date(t)) === numDia(new Date());
     const llenaHoy = esHoy(Astro.proxFase(ahora - 1.5 * 864e5, 180));
     const nuevaHoy = esHoy(Astro.proxFase(ahora - 1.5 * 864e5, 0));
-    const objetivo = L.e < 6 || L.e < 174 ? 180 : 0;
+    const objetivo = L.e < 180 ? 180 : 0;
     const tProx = Astro.proxFase(ahora, objetivo);
     const titulo = llenaHoy ? 'Luna llena' : nuevaHoy ? 'Luna nueva' : fase[1];
     const dato = `Iluminada al ${pct}%. ` + (llenaHoy ? 'Hoy es luna llena.' : nuevaHoy ? 'Hoy es luna nueva.' : tProx ? `${objetivo === 180 ? 'Luna llena' : 'Luna nueva'} ${cuando(tProx)}.` : '');
@@ -784,15 +838,46 @@
   function medirEncabezado() {
     if (hoyTop.offsetHeight) feed.style.setProperty('--hdr', (hoyTop.offsetHeight + 14) + 'px');
   }
-  function ajustarTodas() {
-    medirEncabezado();
-    let pend = $$('.card', feed);
+  function ajustarTodas() { medirEncabezado(); ajustar($$('.card', feed).filter((c) => c._armada)); }
+  function ajustar(pend) {
     pend.forEach((c) => c.classList.remove('c1', 'c2', 'c3', 'c4'));
     for (const cls of ['c1', 'c2', 'c3', 'c4']) {
       pend = pend.filter(sobra);          // primero se mide todo…
       pend.forEach((c) => c.classList.add(cls)); // …después se cambia (un solo recálculo por ronda)
       if (!pend.length) break;
     }
+  }
+
+  /* Solo están armadas las tarjetas que podés alcanzar con un par de deslizadas; las demás son un marco vacío.
+     Con las 130 armadas, el teléfono sostenía más de mil capas de dibujo a la vez. */
+  let fabrica = [];
+  function armar(i) {
+    const c = feed.children[i];
+    if (!c || c._armada) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = fabrica[i]();
+    c.append(...tmp.firstElementChild.childNodes);
+    c._armada = true;
+    if (feed.clientHeight) ajustar([c]);
+  }
+  function vaciar(c) {
+    if (!c._armada) return;
+    c.textContent = ''; c._armada = false;
+    c.classList.remove('c1', 'c2', 'c3', 'c4');
+  }
+  function ventana() {
+    const H = feed.clientHeight;
+    if (!H) return;
+    const i0 = Math.round(feed.scrollTop / H);
+    for (let k = i0 - 1; k <= i0 + 2; k++) armar(k);
+    Array.from(feed.children).forEach((c, k) => { if (k < i0 - 3 || k > i0 + 4) vaciar(c); });
+    paralaje();
+  }
+  // Volver al principio: si estás lejos, salta cerca y desliza el último tramo (no hace pasar cien tarjetas)
+  function feedArriba() {
+    const H = feed.clientHeight;
+    if (!menosMov && feed.scrollTop > 3 * H) { feed.scrollTop = 2 * H; for (let k = 0; k < 4; k++) armar(k); paralaje(); }
+    feed.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' });
   }
 
   function renderFeed() {
@@ -802,17 +887,20 @@
     const todo = filtro === 'todo';
     const conIntro = !estado.vioIntro && todo;
     // Si todavía hay tarjetas sin ver, se marcan; si ya viste todas, nada dice «Nueva»
-    const partes = lista.map((t, i) => tarjetaHTML(t, i, lista.length, i === 0 && todo, orden.nuevas.has(t.id) && orden.nuevas.size < TARJETAS.length));
+    const partes = lista.map((t, i) => () => tarjetaHTML(t, i, lista.length, i === 0 && todo, orden.nuevas.has(t.id) && orden.nuevas.size < TARJETAS.length));
     nuevasHoy = orden.nuevas.size;
     // Lo que cambia cada día: la efeméride va segunda y el cielo, un poco después
     if (todo) {
       const ef = efemerideHoy();
-      if (ef) partes.splice(1, 0, efemerideHTML(ef));
-      partes.splice(Math.min(partes.length, ef ? 4 : 3), 0, cieloHTML());
+      if (ef) partes.splice(1, 0, () => efemerideHTML(ef));
+      partes.splice(Math.min(partes.length, ef ? 4 : 3), 0, cieloHTML);
     }
-    partes.push(finHTML());
-    feed.innerHTML = (conIntro ? introHTML() : '') + partes.join('');
-    feed.scrollTop = 0;
+    partes.push(finHTML);
+    if (conIntro) partes.unshift(introHTML);
+    fabrica = partes;
+    feed.innerHTML = partes.map((f) => f().match(/<article[^>]*>/)[0] + '</article>').join('');
+    for (let k = 0; k < 3; k++) armar(k);
+    feed.scrollTop = 0; ultScroll = 0;
     tarjetaActiva = null;
     Cielo.desplazar(0);
     if (feed.clientHeight) ajustarTodas(); else ajustePendiente = true;
@@ -851,22 +939,36 @@
   }
 
   // Profundidad: el contenido se mueve un poco más lento que la tarjeta
-  let rafScroll = 0;
+  let rafScroll = 0, tVentana = 0, tSig = 0, ultScroll = 0;
   function paralaje() {
     rafScroll = 0;
-    const H = feed.clientHeight || 1, st = feed.scrollTop;
+    const H = feed.clientHeight, st = feed.scrollTop;
+    if (!H) return;
+    ultScroll = st;
     Cielo.desplazar(st);
-    if (menosMov) return;
     const i0 = Math.floor(st / H);
+    armar(i0); if (st > i0 * H + 1) armar(i0 + 1);
+    // La que sigue se prepara apenas termina este cuadro, por si venís deslizando rápido
+    const sig = feed.children[i0 + 2];
+    if (sig && !sig._armada && !tSig) tSig = setTimeout(() => { tSig = 0; armar(i0 + 2); }, 0);
+    if (menosMov) return;
+    // Primero se lee todo, después se escribe (así el navegador calcula una sola vez)
+    const cerca = [];
     for (let k = i0 - 1; k <= i0 + 2; k++) {
       const c = feed.children[k];
-      if (!c) continue;
-      const p = Math.max(-1, Math.min(1, (c.offsetTop - st) / H));
-      c.style.setProperty('--p', p.toFixed(4));
-      c.style.setProperty('--ap', Math.abs(p).toFixed(4));
+      if (c && c._armada) cerca.push([c, Math.max(-1, Math.min(1, (c.offsetTop - st) / H))]);
+    }
+    for (const [c, p] of cerca) {
+      const q = Math.abs(p), quieta = q < 0.002;
+      const tr = quieta ? '' : `translate(0, ${(p * -56).toFixed(2)}px) scale(${(1 - q * 0.05).toFixed(4)})`;
+      for (const el of c.children) { el.style.transform = tr; el.style.opacity = quieta ? '' : (1 - q * 0.75).toFixed(3); }
     }
   }
-  feed.addEventListener('scroll', () => { if (!rafScroll) rafScroll = requestAnimationFrame(paralaje); }, { passive: true });
+  feed.addEventListener('scroll', () => {
+    if (!rafScroll) rafScroll = requestAnimationFrame(paralaje);
+    // Las vecinas se preparan cuando la pantalla ya frenó, para no robarle cuadros a la deslizada
+    clearTimeout(tVentana); tVentana = setTimeout(ventana, 110);
+  }, { passive: true });
 
   function alternarGuardada(id, boton) {
     const i = estado.guardadas.indexOf(id);
@@ -935,7 +1037,7 @@
     if (acc === 'share-nativo') return Compartir.nativo();
     if (acc === 'copiar') return Compartir.copiar(b);
     if (acc === 'guardar-img') return Compartir.guardarImg();
-    if (acc === 'arriba') { feed.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' }); return; }
+    if (acc === 'arriba') { feedArriba(); return; }
     if (acc === 'ver-todo') { const chip = $('#filtros [data-f="todo"]'); if (chip) chip.click(); return; }
     if (acc === 'ir-cielo') { irA('guardados'); return; }
     if (acc === 'cerrar-hoja') { Hoja.cerrar(); return; }
@@ -991,7 +1093,7 @@
     const b = e.target.closest('[data-f]');
     if (!b) return;
     try { b.scrollIntoView({ behavior: menosMov ? 'auto' : 'smooth', block: 'nearest', inline: 'center' }); } catch (err) { /* nada */ }
-    if (b.dataset.f === filtro) { feed.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' }); return; }
+    if (b.dataset.f === filtro) { feedArriba(); return; }
     filtro = b.dataset.f;
     vibrar();
     $$('#filtros .chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.f === filtro));
@@ -1164,7 +1266,6 @@
     }
 
     async function abrir(t) {
-      tarjeta = t;
       Hoja.abrir(`
         <div class="compartir" data-id="${t.id}">
           <span class="lbl">Compartir</span>
@@ -1176,6 +1277,7 @@
             <button class="accion" type="button" data-acc="copiar">${ICON.copiar}<span>Copiar texto</span></button>
           </div>
         </div>`, limpiar);
+      tarjeta = t;
       try {
         const blob = await dibujar(t);
         if (tarjeta !== t) return;
@@ -1270,8 +1372,9 @@
     chips.innerHTML = OBJ.map((o, i) => `<button class="esc-obj" type="button" data-i="${i}" style="--c:${COL[o.g]}" aria-pressed="false">${esc(o.n)}</button>`).join('');
     if (estado.escPista) $('#esc-pista').classList.add('oculta');
 
+    const DEC = [0, 1, 2].map((p) => new Intl.NumberFormat('es-AR', { maximumFractionDigits: p }));
     function medida(m) {
-      const sig = (v) => { const p = v >= 100 ? 0 : v >= 10 ? 1 : 2; return Number(v.toFixed(p)).toLocaleString('es-AR', { maximumFractionDigits: p }); };
+      const sig = (v) => { const p = v >= 100 ? 0 : v >= 10 ? 1 : 2; return DEC[p].format(Number(v.toFixed(p))); };
       const sig3 = (v) => (v >= 1000 ? fmt(Number(v.toPrecision(3))) : sig(v));
       const con = (v, u, uSing) => {
         if (v >= 1e12) return `${sig3(v / 1e12)} billones de ${u}`;
@@ -1313,7 +1416,7 @@
     }
 
     function medir() {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      dpr = Math.min(2, window.devicePixelRatio || 1) * calidad;
       W = window.innerWidth; H = window.innerHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       if (!polvoListo) { const lim = Math.hypot(W, H) / 2; polvo.forEach((p) => { p.r = 6 + Math.random() * lim; }); polvoListo = true; }
@@ -1464,8 +1567,24 @@
     // en un minuto y medio se queda en la última imagen hasta el próximo toque.
     const QUIETA = 2500, DORMIR = 90000;
     let enMarcha = false, ultimoMov = 0, ultimoCuadro = 0;
+    // Si el teléfono no llega a dibujar a tiempo, baja un poco la resolución (en movimiento no se nota).
+    // Si bajarla no ayuda (por ejemplo, en ahorro de batería), vuelve a la nitidez completa y no insiste.
+    let calidad = 1, muestras = [], antesDe = 0, fija = false, rafAnt = 0;
+    function vigilar(ahora) {
+      const d = ahora - rafAnt; rafAnt = ahora;
+      if (fija || performance.now() - ultimoMov > 60 || d > 120 || d <= 0) return;
+      muestras.push(d);
+      if (muestras.length < 24) return;
+      const m = muestras.sort((a, b) => a - b)[12]; muestras = [];
+      if (antesDe) {
+        if (m > antesDe * 0.88) { calidad = Math.min(1, calidad / 0.75); fija = true; medir(); return; }
+        antesDe = 0;
+      }
+      if (m > 23) { if (calidad > 0.6) { antesDe = m; calidad *= 0.75; medir(); } else fija = true; }
+    }
     function bucle(ahora) {
       if (!activa || menosMov) { enMarcha = false; return; }
+      vigilar(ahora);
       const quieta = performance.now() - ultimoMov;
       if (quieta > DORMIR) { enMarcha = false; return; }
       if (quieta < QUIETA || ahora - ultimoCuadro > 30) { ultimoCuadro = ahora; dibujar(ahora); }
@@ -1478,21 +1597,23 @@
       requestAnimationFrame(bucle);
     }
 
+    // Escribir el mismo texto otra vez igual obliga a recalcular la pantalla: solo si cambió
+    const poner = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
+    const eExp = $('#esc-exp'), eMed = $('#esc-med'), rel = $('#esc-rel'), botones = $$('.esc-obj', chips);
     function hud() {
       const e = Math.round(z);
-      $('#esc-exp').innerHTML = `10<sup>${e < 0 ? '−' + -e : e}</sup><small>m</small>`;
+      poner(eExp, `10<sup>${e < 0 ? '−' + -e : e}</sup><small>m</small>`);
       const { idx, dmin } = cercano();
       const o = OBJ[idx];
       const primero = OBJ[0], ultimo = OBJ[OBJ.length - 1];
       let titulo, texto, grupo = GRUPO[o.g];
-      const rel = $('#esc-rel');
       if (dmin < 0.6) {
-        $('#esc-med').innerHTML = supHTML('≈ ' + medida(o.s));
-        rel.innerHTML = supHTML(vecesVos(o.s));
+        poner(eMed, supHTML('≈ ' + medida(o.s)));
+        poner(rel, supHTML(vecesVos(o.s)));
         rel.classList.add('ver');
         titulo = o.n; texto = o.txt;
       } else {
-        $('#esc-med').innerHTML = supHTML('Escala: ' + medida(Math.pow(10, z)));
+        poner(eMed, supHTML('Escala: ' + medida(Math.pow(10, z))));
         rel.classList.remove('ver');
         if (z < primero.l) {
           titulo = 'Más chico que todo';
@@ -1526,7 +1647,7 @@
       const marcado = dmin < 0.6 ? idx : -1;
       if (marcado !== ultimoIdx) {
         if (marcado >= 0 && conDedo) vibrar();
-        $$('.esc-obj', chips).forEach((b, i) => b.setAttribute('aria-pressed', i === marcado));
+        botones.forEach((b, i) => { if ((b.getAttribute('aria-pressed') === 'true') !== (i === marcado)) b.setAttribute('aria-pressed', i === marcado); });
         if (marcado >= 0) {
           const b = chips.children[marcado];
           const destino = b.offsetLeft - (chips.clientWidth - b.offsetWidth) / 2;
@@ -1670,6 +1791,8 @@
       recorrer();
     });
     window.addEventListener('resize', () => { if (activa) medir(); });
+    // Al volver a la app, los dibujos arrancan de nuevo (quedaban congelados hasta el primer toque)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && activa) { arrancar(); pedir(); } });
 
     return {
       activar() { clearTimeout(tCv); cv.classList.remove('sale'); activa = true; cv.hidden = false; medir(); ultimoTitulo = ''; fijar(z); arrancar(); },
@@ -1713,7 +1836,10 @@
     let animId = 0;
     nac.max = hoyISO(); nac.min = '1900-01-01';
     nac.addEventListener('change', () => {
-      if (nac.value && deISO(nac.value) <= new Date()) {
+      if (nac.value && nac.value < nac.min) {
+        nac.value = estado.nacimiento || '';
+        aviso('Revisá el año', 'info');
+      } else if (nac.value && deISO(nac.value) <= new Date()) {
         estado.nacimiento = nac.value; guardar();
       } else if (!nac.value) {
         estado.nacimiento = ''; guardar();
@@ -1723,11 +1849,17 @@
       }
       render(true);
     });
-    anios.addEventListener('input', () => { estado.anios = Number(anios.value); guardar(); render(false); });
+    let rafAnios = 0;
+    anios.addEventListener('input', () => {
+      estado.anios = Number(anios.value);
+      if (!rafAnios) rafAnios = requestAnimationFrame(() => { rafAnios = 0; render(false); });
+    });
+    anios.addEventListener('change', guardar);
     let tRes = 0;
     window.addEventListener('resize', () => { clearTimeout(tRes); tRes = setTimeout(() => { if (vistaActual === 'semanas') render(false); }, 120); });
 
     function render(animar) {
+      const ancho = cv.parentElement.clientWidth || 320; // se mide antes de escribir nada, para no forzar otro cálculo
       if (document.activeElement !== nac) nac.value = estado.nacimiento || '';
       $('#fecha-campo').classList.toggle('vacia', !nac.value);
       anios.value = estado.anios; out.textContent = estado.anios;
@@ -1761,7 +1893,7 @@
         ? `Ya pasaste los ${estado.anios}. Cada semana de acá en adelante es un regalo.`
         : `Eso es más o menos ${fmt(estado.anios - edad)} veranos y ${fmt(quedan)} fines de semana. No es para asustarte: es para que elijas.`;
 
-      dibujarGrilla(idx, estado.anios, animar);
+      dibujarGrilla(idx, estado.anios, animar, ancho);
       nacido = new Date(n.getFullYear(), n.getMonth(), n.getDate(), 12).getTime();
       $('#vv-dias').textContent = fmt(Math.max(0, dias));
       vivo();
@@ -1771,9 +1903,14 @@
     const NF = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
     const NF4 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
     const vv = { sol: $('#vv-sol'), lat: $('#vv-lat'), gal: $('#vv-gal'), vuel: $('#vv-vuel'), txt: $('#vv-txt') };
-    let nacido = 0, rafVivo = 0, vueltaAnt = -1;
-    function cuadroVivo() {
+    let nacido = 0, rafVivo = 0, vueltaAnt = -1, tVivo = 0, aLaVista = true;
+    if ('IntersectionObserver' in window) new IntersectionObserver((es) => { aLaVista = es[es.length - 1].isIntersecting; if (aLaVista) vivo(); }, { root: $('#v-semanas') }).observe($('#sem-vivo'));
+    // Corre a 15 cuadros por segundo (a la vista es igual de vivo) y solo cuando está en pantalla
+    function cuadroVivo(t) {
       rafVivo = 0;
+      if (vistaActual === 'semanas' && !document.hidden && aLaVista) rafVivo = requestAnimationFrame(cuadroVivo);
+      if (t && t - tVivo < 62) return;
+      tVivo = t || 0;
       const seg = Math.max(0, (Date.now() - nacido) / 1000);
       vv.sol.textContent = NF.format(seg * 29.78);
       vv.lat.textContent = NF.format(seg * 70 / 60);
@@ -1782,13 +1919,11 @@
       vv.vuel.textContent = NF4.format(vueltas);
       const n = Math.floor(vueltas) + 1;
       if (n !== vueltaAnt) { vueltaAnt = n; vv.txt.textContent = `recorriste con la Tierra alrededor del Sol desde que naciste. Vas por tu vuelta número ${fmt(n)}.`; }
-      if (vistaActual === 'semanas' && !document.hidden) rafVivo = requestAnimationFrame(cuadroVivo);
     }
     function vivo() { if (!rafVivo && nacido) cuadroVivo(); }
     document.addEventListener('visibilitychange', () => { if (!document.hidden && vistaActual === 'semanas') vivo(); });
 
-    function dibujarGrilla(idx, filas, animar) {
-      const ancho = cv.parentElement.clientWidth || 320;
+    function dibujarGrilla(idx, filas, animar, ancho) {
       const etiqueta = 24, cols = 52;
       const paso = (ancho - etiqueta) / cols;
       const gap = paso > 8 ? 1.6 : 1;
@@ -1805,26 +1940,34 @@
         const k = Math.min(1, f / filaHoy);
         return `rgba(${Math.round(167 + 88 * k)},${Math.round(144 + 82 * k)},${Math.round(255 - 75 * k)},${(0.5 + 0.42 * k).toFixed(3)})`;
       });
+      // Mientras se llena, solo se repintan los cuadraditos que cambian (son más de 4.000)
+      const avanzar = (de, hasta) => {
+        for (let i = Math.max(0, de - 31); i < hasta; i++) {
+          const f = Math.floor(i / cols), px = etiqueta + (i % cols) * paso, py = f * paso;
+          x.clearRect(px, py, lado, lado);
+          x.fillStyle = i >= hasta - 30 ? 'rgba(255,236,200,0.98)' : colorFila[f];
+          x.fillRect(px, py, lado, lado);
+        }
+      };
       const pintar = (hasta) => {
         x.setTransform(dpr, 0, 0, dpr, 0, 0);
         x.clearRect(0, 0, ancho, alto);
         x.font = '500 9px "IBM Plex Mono", ui-monospace, monospace';
         x.textBaseline = 'top';
+        // Cada fila es una o dos franjas y después se recortan las columnas: unas 150 operaciones en vez de 4.000
+        const largo = (n) => n * paso - gap;
         for (let f = 0; f < filas; f++) {
           const py = f * paso;
           if (f % 10 === 0) { x.fillStyle = 'rgba(141,150,178,0.8)'; x.fillText(String(f), 0, py - 1); }
-          for (let c = 0; c < cols; c++) {
-            const i = f * cols + c;
-            const px = etiqueta + c * paso;
-            if (i === idx && hasta >= idx) {
-              x.save(); x.shadowColor = GLOW; x.shadowBlur = 8; x.fillStyle = GLOW;
-              x.fillRect(px - 0.5, py - 0.5, lado + 1, lado + 1); x.restore();
-              continue;
-            }
-            if (i < hasta) x.fillStyle = i >= hasta - 30 && hasta < idx ? 'rgba(255,236,200,0.98)' : colorFila[f];
-            else x.fillStyle = 'rgba(141,150,178,0.16)';
-            x.fillRect(px, py, lado, lado);
-          }
+          const n = Math.max(0, Math.min(cols, hasta - f * cols));
+          if (n) { x.fillStyle = colorFila[f]; x.fillRect(etiqueta, py, largo(n), lado); }
+          if (n < cols) { x.fillStyle = 'rgba(141,150,178,0.16)'; x.fillRect(etiqueta + n * paso, py, largo(cols - n), lado); }
+        }
+        for (let c = 1; c < cols; c++) x.clearRect(etiqueta + c * paso - gap, 0, gap, alto);
+        if (hasta >= idx && idx < filas * cols) {
+          const px = etiqueta + (idx % cols) * paso, py = Math.floor(idx / cols) * paso;
+          x.save(); x.shadowColor = GLOW; x.shadowBlur = 8; x.fillStyle = GLOW;
+          x.clearRect(px, py, lado, lado); x.fillRect(px - 0.5, py - 0.5, lado + 1, lado + 1); x.restore();
         }
       };
       const ubicarPulso = () => {
@@ -1837,11 +1980,13 @@
       };
       if (!animar || menosMov) { pintar(idx); ubicarPulso(); return; }
       pulso.classList.remove('ver');
-      const t0 = performance.now(), dur = 1200;
+      const t0 = performance.now(), dur = 1200, tope = Math.min(idx, filas * cols);
+      let lleva = 0;
+      pintar(0);
       const cuadro = (ahora) => {
         if (id !== animId) return;
-        const k = Math.min(1, (ahora - t0) / dur);
-        pintar(k < 1 ? Math.floor(idx * easeOut3(k)) : idx);
+        const k = Math.min(1, Math.max(0, (ahora - t0) / dur));
+        if (k < 1) { const h = Math.floor(tope * easeOut3(k)); if (h > lleva) { avanzar(lleva, h); lleva = h; } } else pintar(idx);
         if (k < 1) requestAnimationFrame(cuadro); else ubicarPulso();
       };
       requestAnimationFrame(cuadro);
@@ -1856,7 +2001,23 @@
     const P = C.preguntas;
     const ta = $('#respuesta');
     const btn = $('#guardar-resp');
-    let confirmar = null, tConf = 0, tBorr = 0, tBtn = 0;
+    let confirmar = null, tConf = 0, tBorr = 0, tBtn = 0, tOtra = 0, enLista = [];
+    // La respuesta que estás escribiendo conserva su pregunta y su fecha, aunque pase la medianoche
+    let sesion = null;
+    const escribiendo = () => !!sesion && document.activeElement === ta && !!ta.value.trim();
+    const entradaDe = (fecha, q) => estado.diario.find((e) => e.fecha === fecha && e.q === q);
+    function anotar(fecha, q, a) {
+      const e = entradaDe(fecha, q);
+      if (e) e.a = a; else estado.diario.push({ fecha, q, a });
+    }
+    // Un borrador de otro día que quedó sin guardar pasa solo al Diario, con su fecha
+    function rescatar() {
+      const b = estado.borrador;
+      if (!b || typeof b.a !== 'string' || !(b.fecha < hoyISO()) || escribiendo()) return;
+      estado.borrador = null;
+      if (b.a.trim()) anotar(b.fecha, b.q, b.a.trim());
+      guardar();
+    }
 
     const indiceHoy = () => (estado.pregunta && estado.pregunta.fecha === hoyISO() ? estado.pregunta.i : numDia(new Date()) % P.length);
     const preguntaHoy = () => P[indiceHoy() % P.length];
@@ -2047,15 +2208,18 @@
       $('#semana-racha').innerHTML = dias.join('');
     }
 
-    function render(nuevo) {
-      $('#diario-fecha').textContent = `Pregunta de hoy · ${fechaLarga(new Date())}`;
-      const q = preguntaHoy();
+    function render(nuevo, entrando) {
+      rescatar();
+      const viva = escribiendo();
+      if (!viva) sesion = null;
+      const hoy = viva ? sesion.fecha : hoyISO();
+      const q = viva ? sesion.q : preguntaHoy();
+      $('#diario-fecha').textContent = `Pregunta de hoy · ${fechaLarga(deISO(hoy))}`;
       $('#pregunta').textContent = q;
-      const hoy = hoyISO();
-      const ent = estado.diario.find((e) => e.fecha === hoy);
+      const ent = entradaDe(hoy, q);
       const b = estado.borrador;
-      if (document.activeElement !== ta) {
-        ta.value = b && b.fecha === hoy && b.q === q ? b.a : ent && ent.q === q ? ent.a : '';
+      if (!viva) {
+        ta.value = b && b.fecha === hoy && b.q === q ? b.a : ent ? ent.a : '';
       }
       const n = racha();
       const total = estado.diario.length;
@@ -2070,22 +2234,26 @@
       rc.hidden = !rec;
       if (rec) rc.innerHTML = `<span class="lbl">Un recuerdo · ${esc(rec.txt)}</span><p class="e-q">${esc(rec.e.q)}</p><p class="e-a">${esc(rec.e.a)}</p>`;
       renderCapsula(false);
-      const lista = estado.diario.map((e) => ({ fecha: e.fecha, e }))
-        .concat(estado.cartas.filter((c) => c.abierta).map((c) => ({ fecha: c.abierta, c })))
-        .sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : a.c ? -1 : 1));
+      const lista = estado.diario.map((e, n) => ({ fecha: e.fecha, e, n }))
+        .concat(estado.cartas.filter((c) => c.abierta).map((c, n) => ({ fecha: c.abierta, c, n: 1e6 + n })))
+        .sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : b.n - a.n));
+      enLista = lista.map(({ e, c }) => e || c);
+      // La lista entra animada solo cuando llegás a la pestaña; al guardar, se mueve la nueva y el resto queda quieto
+      $('#entradas').classList.toggle('quieta', !entrando);
+      const ultima = nuevo ? estado.diario[estado.diario.length - 1] : null;
       $('#entradas').innerHTML = lista.length
         ? lista.map(({ e, c }, i) => (c ? `
           <article class="entrada carta" style="--i:${Math.min(i, 8)}">
             <span class="lbl">Carta de tu yo del pasado · abierta el ${esc(fechaLarga(deISO(c.abierta)).toLowerCase())}</span>
             <p class="e-q">Escrita el ${esc(conAnio(deISO(c.escrita)))}</p>
             <p class="e-a">${esc(c.texto)}</p>
-            <button class="mini" type="button" data-borrar="c:${esc(c.id)}">Borrar</button>
+            <button class="mini" type="button" data-borrar="${i}">Borrar</button>
           </article>` : `
-          <article class="entrada" style="--i:${Math.min(i, 8)}">
+          <article class="entrada${e === ultima ? ' nueva' : ''}" style="--i:${Math.min(i, 8)}">
             <span class="lbl">${esc(fechaLarga(deISO(e.fecha)))}</span>
             <p class="e-q">${esc(e.q)}</p>
             <p class="e-a">${esc(e.a)}</p>
-            <button class="mini" type="button" data-borrar="d:${e.fecha}">Borrar</button>
+            <button class="mini" type="button" data-borrar="${i}">Borrar</button>
           </article>`)).join('')
         : '<p class="vacio">Tus respuestas van a quedar acá, con su fecha. Con el tiempo se arma tu diario.</p>';
       confirmar = null;
@@ -2094,7 +2262,8 @@
 
     // Lo que escribís no se pierde si cambiás de pestaña o cerrás la app
     ta.addEventListener('input', () => {
-      estado.borrador = { fecha: hoyISO(), q: preguntaHoy(), a: ta.value };
+      if (!sesion) sesion = { fecha: hoyISO(), q: preguntaHoy() };
+      estado.borrador = { fecha: sesion.fecha, q: sesion.q, a: ta.value };
       clearTimeout(tBorr);
       tBorr = setTimeout(() => {
         guardar();
@@ -2108,10 +2277,9 @@
     btn.addEventListener('click', () => {
       const a = ta.value.trim();
       if (!a) { aviso('Escribí aunque sea una línea', 'info'); ta.focus(); return; }
-      const f = hoyISO();
-      estado.diario = estado.diario.filter((e) => e.fecha !== f);
-      estado.diario.push({ fecha: f, q: preguntaHoy(), a });
-      estado.borrador = null;
+      const s = sesion || { fecha: hoyISO(), q: preguntaHoy() };
+      anotar(s.fecha, s.q, a);
+      estado.borrador = null; sesion = null;
       clearTimeout(tBorr);
       guardar();
       ta.blur();
@@ -2125,9 +2293,18 @@
     });
     $('#otra-preg').addEventListener('click', () => {
       vibrar();
+      const ent = entradaDe(hoyISO(), preguntaHoy());
+      const sinGuardar = ta.value.trim() && ta.value.trim() !== (ent ? ent.a : '');
+      if (sinGuardar && performance.now() > tOtra) {
+        tOtra = performance.now() + 3500;
+        aviso('Tocá de nuevo: se borra lo que escribiste', 'info');
+        return;
+      }
+      tOtra = 0; estado.borrador = null; sesion = null;
+      clearTimeout(tBorr);
       estado.pregunta = { fecha: hoyISO(), i: (indiceHoy() + 1) % P.length };
       guardar();
-      ta.value = '';
+      ta.value = ''; ta.blur();
       render();
       if (!menosMov) reanimar($('#pregunta'), 'cambia');
     });
@@ -2143,16 +2320,16 @@
         return;
       }
       confirmar = null;
-      const [tipo, clave] = [b.dataset.borrar.slice(0, 1), b.dataset.borrar.slice(2)];
+      const cual = enLista[Number(b.dataset.borrar)], esCarta = !!cual && 'texto' in cual;
       const art = b.closest('.entrada');
       const fin = () => {
-        if (tipo === 'c') estado.cartas = estado.cartas.filter((x) => x.id !== clave);
-        else estado.diario = estado.diario.filter((x) => x.fecha !== clave);
-        guardar(); render(); aviso(tipo === 'c' ? 'Carta borrada' : 'Respuesta borrada', 'borrar');
+        if (esCarta) estado.cartas = estado.cartas.filter((x) => x !== cual);
+        else estado.diario = estado.diario.filter((x) => x !== cual);
+        guardar(); render(); aviso(esCarta ? 'Carta borrada' : 'Respuesta borrada', 'borrar');
       };
       if (art && !menosMov) { art.classList.add('sale'); setTimeout(fin, 300); } else fin();
     });
-    return { render, revisarCartas, avisoDiario };
+    return { render, revisarCartas, avisoDiario, rescatar };
   })();
 
   /* =====================================================================
@@ -2324,6 +2501,7 @@
 
     function render(animar) {
       dibujarCielo(animar);
+      lista.classList.toggle('quieta', !animar);
       const ids = estado.guardadas.filter((id) => POR_ID[id]);
       const hechas = estado.log.filter((e) => POR_ID[e.id]).length;
       const cont = $('#guard-stats');
@@ -2360,16 +2538,19 @@
     const el = $('#persp');
     const pasos = $$('.paso', el);
     const FASES = [['Inhalá', 4000, 1, 1], ['Sostené', 4000, 1, 0.85], ['Exhalá', 6000, 0.55, 0.45]];
-    let timer = 0, tick = 0, gen = 0, foco = null, tCierre = 0, tAbierto = 0, ultCierre = -1;
+    let timer = 0, tick = 0, gen = 0, foco = null, tCierre = 0, tAbierto = 0, tTapa = 0, ultCierre = -1;
     // Mientras leés, la Tierra sigue andando: casi 30 km por segundo
     function kmVivo() {
       const g = gen, el = $('#persp-km');
       const paso = () => {
         if (g !== gen) return;
-        const km = Math.round(((performance.now() - tAbierto) / 1000) * 29.78);
-        el.innerHTML = `Desde que abriste esto, la Tierra te llevó <b>${fmt(km)} km</b> alrededor del Sol.`;
         requestAnimationFrame(paso);
+        if (performance.now() - ant < 62) return;
+        ant = performance.now();
+        num.textContent = fmt(Math.round(((ant - tAbierto) / 1000) * 29.78)) + ' km';
       };
+      el.innerHTML = 'Desde que abriste esto, la Tierra te llevó <b></b> alrededor del Sol.';
+      const num = $('b', el); let ant = 0;
       paso();
     }
     function ponerCierre() {
@@ -2394,14 +2575,16 @@
       el.classList.add('abierto');
       fondoInerte(true);
       Cielo.fugaces(false);
+      tTapa = setTimeout(() => Cielo.tapar(true), 900); // Perspectiva tapa todo: el cielo de atrás descansa
       ir(0);
     }
     function cerrar() {
-      if (el.hidden) return;
+      if (el.hidden || !el.classList.contains('abierto')) return;
       gen++; clearTimeout(timer); clearInterval(tick);
       el.classList.remove('abierto');
       fondoInerte(false);
       Cielo.fugaces(true);
+      clearTimeout(tTapa); Cielo.tapar(false);
       tCierre = setTimeout(() => { el.hidden = true; pasos.forEach((p) => p.classList.remove('activa')); }, menosMov ? 0 : 820);
       if (foco && foco.isConnected && foco.focus) foco.focus({ preventScroll: true });
     }
@@ -2513,9 +2696,10 @@
     if (animar) { vista.style.setProperty('--dir', dir); reflow(vista); vista.classList.add('entra'); }
     const ind = $('.tab-ind');
     ind.style.setProperty('--i', i);
+    ind.style.transformOrigin = dir > 0 ? '100% 50%' : '0% 50%'; // la cola se estira hacia atrás, como una gota
     if (animar && iAntes >= 0) {
       // El indicador se estira mientras viaja, más cuanto más lejos va
-      ind.style.setProperty('--estira', (1 + Math.min(0.55, 0.16 * Math.abs(i - iAntes))).toFixed(2));
+      ind.style.setProperty('--estira', (1 + Math.min(0.36, 0.14 * Math.abs(i - iAntes))).toFixed(2));
       reanimar(ind, 'viaja');
     }
     $$('.tab').forEach((b) => {
@@ -2525,13 +2709,17 @@
     });
     if (v === 'escala') Escala.activar(); else Escala.pausar();
     if (v === 'semanas') Semanas.render(true);
-    if (v === 'diario') Diario.render();
+    if (v === 'diario') { Diario.render(false, true); if (!inicial) setTimeout(Diario.revisarCartas, 700); }
     if (v === 'guardados') Guardados.render(true);
     if (v === 'hoy') {
-      if (ajustePendiente) { ajustePendiente = false; ajustarTodas(); paralaje(); }
+      if (Math.abs(feed.scrollTop - ultScroll) > 2) feed.scrollTop = ultScroll; // algunos navegadores lo pierden al ocultarla
+      if (ajustePendiente) { ajustePendiente = false; ajustarTodas(); }
+      ventana();
+      marcarVista(tarjetaActiva);
       acento((tarjetaActiva && tarjetaActiva.dataset.col) || GLOW);
     } else if (v !== 'escala') acento(LUZ[v] || GLOW);
     Cielo.brillo(v === 'hoy' ? 1 : v === 'escala' ? 0.45 : 0.7);
+    Cielo.ritmo(v === 'escala' ? 95 : 42); // en Escala, el primer plano es el zoom
   }
   function irA(v) {
     if (location.hash === '#' + v) mostrar(v);
@@ -2539,7 +2727,8 @@
   }
   // Tocar la pestaña en la que ya estás te lleva al principio (como en iOS)
   function alPrincipio(v) {
-    const el = v === 'hoy' ? feed : $('#v-' + v);
+    if (v === 'hoy') { feedArriba(); return; }
+    const el = $('#v-' + v);
     if (el && el.scrollTop > 0) el.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' });
   }
   $$('.tab').forEach((b) => b.addEventListener('click', () => {
@@ -2586,7 +2775,8 @@
     Diario.avisoDiario();
     Diario.revisarCartas();
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarDia(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarDia(); else guardar(); });
+  window.addEventListener('pagehide', guardar); // lo último que escribiste, aunque cierres la app al instante
   setInterval(revisarDia, 60000);
 
   // Al escribir, las pestañas se esconden (con el teclado abierto solo estorban) y vuelven al terminar
@@ -2600,18 +2790,18 @@
   document.addEventListener('touchstart', () => {}, { passive: true });
 
   /* ---------- Arranque ---------- */
-  // Sin movimiento: el planeta del botón Perspectiva queda quieto en su órbita
-  if (menosMov) $$('animateMotion').forEach((a) => { const c = a.parentNode; c.removeChild(a); c.setAttribute('cx', '22'); c.setAttribute('cy', '12'); });
   $('#fecha').textContent = fechaLarga(new Date());
   renderFiltros();
   renderFeed();
   mostrar(location.hash.slice(1) || 'hoy');
+  Diario.rescatar();
   Diario.avisoDiario();
   // Las tarjetas se miden solo cuando Hoy está a la vista; si no, quedan pendientes
   function reajustar() {
     if (vistaActual === 'hoy') { ajustarTodas(); paralaje(); } else ajustePendiente = true;
   }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { reajustar(); if (vistaActual === 'semanas') Semanas.render(false); });
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', reajustar);
   let tAjuste = 0;
   window.addEventListener('resize', () => { clearTimeout(tAjuste); tAjuste = setTimeout(reajustar, 150); });
 
@@ -2642,7 +2832,16 @@
       // eso no cuenta como «había una versión de Escala».
       const c0 = navigator.serviceWorker.controller;
       const yaHabia = !!(c0 && /\/escala\/sw\.js$/.test(c0.scriptURL));
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.register('sw.js').then((reg) => {
+        // La app instalada puede quedar abierta días: al volver, se fija si hay una versión nueva (una vez por hora)
+        let ult = Date.now();
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden || Date.now() - ult < 36e5) return;
+          ult = Date.now(); reg.update().catch(() => {});
+        });
+      }).catch(() => {});
+      // Le pide al teléfono que no borre tu diario si necesita espacio
+      if (navigator.standalone && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!yaHabia) return;
         const b = $('#nueva-version');

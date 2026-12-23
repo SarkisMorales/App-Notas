@@ -85,7 +85,7 @@ En el iPhone: abrila en **Safari** → **Compartir** → **Agregar a pantalla de
 | `contenido.js` | Todas las tarjetas, preguntas y objetos de la escala |
 | `dibujos.js` | Los dibujos de cada objeto de la escala, hechos con código (sin imágenes) |
 | `app.js` | Lógica: tarjetas, escala, semanas, diario, guardados, perspectiva, imagen para compartir |
-| `sw.js` | Service worker: permite usarla sin internet (subí `CACHE` en cada cambio importante) |
+| `sw.js` | Service worker: permite usarla sin internet (**subí `CACHE` en cada publicación**: si no, los teléfonos que ya la tienen no se enteran) |
 | `manifest.webmanifest` | Nombre, ícono y modo pantalla completa |
 | `icons/` | Íconos |
 
