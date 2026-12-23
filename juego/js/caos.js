@@ -77,13 +77,37 @@ export const POTENCIADORES = {
   demoledor: { n: 'Demoledor', i: '🏚️', r: 2, d: 'El hechizo les pega fuerte a las torres', va: (c) => esH(c) && c.stats.dano > 0 },
   heladera: { n: 'Heladera', i: '🐧', r: 2, d: 'El hechizo congela lo que toca', va: (c) => esH(c) && c.stats.dano > 0 },
   sanguijuela: { n: 'Sanguijuela', i: '🩸', r: 1, d: 'Lo que pega el hechizo cura tus torres', va: (c) => esH(c) && c.stats.dano > 0 },
+  // solo en primera persona (p1): cambian cómo se maneja el personaje
+  resorte: { n: 'Patas de resorte', i: '🦘', r: 2, p1: true, d: 'Esquivás casi sin esperar', va: esT },
+  sinrespiro: { n: 'Sin respiro', i: '⏱️', r: 2, p1: true, d: 'Tu especial carga más del doble de rápido', va: esT },
+  repetido: { n: 'Dos al hilo', i: '✌️', r: 3, p1: true, d: 'Tu especial sale dos veces', va: esT },
+  cowboy: { n: 'Puntería de cowboy', i: '🤠', r: 3, p1: true, d: 'Todos tus golpes son críticos', va: (c) => esT(c) && pega(c) },
+  cazador: { n: 'Cazador', i: '🏹', r: 1, p1: true, d: 'Cada baja te devuelve un tercio de la vida', va: esT },
+  airepuro: { n: 'Aire puro', i: '🍃', r: 1, p1: true, d: 'Cada vez que esquivás te curás', va: esT },
+  bombitas: { n: 'Regalito', i: '🧨', r: 2, p1: true, d: 'Al esquivar dejás una explosión', va: esT },
 };
+// en primera persona algunos se sienten distinto cuando el personaje sos vos
+const EN_PRIMERA = { teleport: 'Al esquivar, te teletransportás', fantasma: 'No te ven hasta que pegás el primer golpe', dios: 'Los primeros 5 segundos no te entra nada', alas: 'Le salen alas: volás', segunda: 'La primera vez que muere, se levanta y seguís vos' };
+export const textoMod = (m, primera) => (primera && EN_PRIMERA[m]) || POTENCIADORES[m].d;
 export const MODS = Object.keys(POTENCIADORES);
 const NUMERO = Object.fromEntries(MODS.map((m, i) => [m, i + 1]));
 export const potenciadorN = (n) => POTENCIADORES[MODS[n - 1]] || null;
 export const RAREZA_MOD = ['', 'Común', 'Rara', 'Épica', 'Legendaria'];
 
 // Lo que cambia del lado del que juega (también lo usa el invitado, que solo recibe fotos)
+// La lista de potenciadores de una tropa → lo que cambia en sus números (también lo usa el invitado con las fotos)
+export function numerosConMods(u, md) {
+  if (md.doblegolpe) { u.cadencia /= 2; u.carga /= 2; }
+  if (md.binoculares) { u.alcance = u.alcance * 1.35 + 0.4; u.vision = Math.max(u.vision || 0, u.alcance + 0.5); }
+  if (md.infinito) { u.alcance = u.vision = 60; if (u.proyectil) u.proyectil = { ...u.proyectil, vel: Math.max(16, u.proyectil.vel), fijo: false }; }
+  if (md.gigante) u.vel *= 0.85;
+  if (md.ojotas) { u.cruzaRio = true; u.vel *= 1.4; }
+  if (md.barrido) u.area = 1.7;
+  if (md.engranaje) u.cadBase = u.cadencia;
+}
+// "Se va calentando": cada golpe al mismo sale más rápido
+export function calentar(u, id) { u.racha = u.ultBlanco === id ? (u.racha || 0) + 1 : Math.floor((u.racha || 0) / 2); u.ultBlanco = id; u.cadencia = u.cadBase * Math.max(0.28, 1 - 0.11 * u.racha); }
+
 export const costoCaos = (mods, id) => (mods?.[id]?.includes('liquidacion') ? Math.ceil(CARTAS[id].costo / 2) : CARTAS[id].costo);
 export const caeDondeSea = (mods, id) => !!mods?.[id]?.includes('paracaidas');
 
@@ -119,7 +143,7 @@ export class BatallaCaos extends Batalla {
     // desde la cuarta ronda, la primera carta que potenciaste puede llevarse un segundo potenciador
     const primera = this.mazos[p].filter((c) => mios[c]?.length === 1).sort((a, b) => mios[a].orden - mios[b].orden)[0];
     if (r >= 3 && primera) {
-      const m = this.sortear(primera, 3, mios[primera]) || this.sortear(primera, 2, mios[primera]);
+      const m = this.sortear(p, primera, 3, mios[primera]) || this.sortear(p, primera, 2, mios[primera]);
       if (m) op.push({ carta: primera, mod: m, combo: true, ya: [...mios[primera]] });
     }
     let vueltas = 0;
@@ -129,15 +153,15 @@ export class BatallaCaos extends Batalla {
       if (op.some((o) => o.carta === carta) && bolsa.length > 1) continue;
       let q = this.rng(), rar = 1;
       for (const k of SUERTE[r]) { if (q < k) break; q -= k; rar++; }
-      const m = this.sortear(carta, Math.min(3, rar), [...(mios[carta] || []), ...op.map((o) => o.mod)]);
+      const m = this.sortear(p, carta, Math.min(3, rar), [...(mios[carta] || []), ...op.map((o) => o.mod)]);
       if (m) op.push({ carta, mod: m });
     }
     return op;
   }
 
-  sortear(carta, rar, fuera) {
+  sortear(p, carta, rar, fuera) {
     const c = CARTAS[carta];
-    let l = MODS.filter((m) => POTENCIADORES[m].r === rar && !fuera.includes(m) && POTENCIADORES[m].va(c));
+    let l = MODS.filter((m) => POTENCIADORES[m].r === rar && !fuera.includes(m) && (!POTENCIADORES[m].p1 || this.primera[p]) && POTENCIADORES[m].va(c));
     if (fuera.length && fuera.includes('gigante')) l = l.filter((m) => m !== 'enanitos' && m !== 'bolaNieve');
     return l.length ? l[Math.floor(this.rng() * l.length)] : null;
   }
@@ -210,6 +234,7 @@ export class BatallaCaos extends Batalla {
     return !this.ents.some((t) => t.clase === 'torre' && t.viva && Math.abs(x - t.x) < t.medio && Math.abs(y - t.y) < t.medio);
   }
 
+  numeroMod(m) { return NUMERO[m]; }
   fx(mod, x, y, team, extra) { this.ev('caosFx', { mod: NUMERO[mod], x, y, team, ...extra }); }
 
   jugar(team, slot, x, y, quien = team) {
@@ -227,6 +252,8 @@ export class BatallaCaos extends Batalla {
       for (const o of [u, otra(u, -0.9, 0.3, { demora: 0.06 }), otra(u, 0.9, 0.3, { demora: 0.12 })]) this.achicar(o);
     }
     if (md.includes('colado')) otra(nuevos[0], nuevos.length > 1 ? 0 : 0.9, team === 0 ? 1 : -1, { demora: 0.15 });
+    // en primera persona, los que caen juntos te siguen
+    if (nuevos[0] && nuevos[0].banda) for (const u of this.ents) if (u.id >= sig && u.carta === id) u.banda = nuevos[0].banda;
     if (md.includes('mellizos')) {
       const lista = this.ents.filter((u) => u.id >= sig && u.carta === id);
       for (const u of lista) { const o = otra(u, W - 2 * u.x, 0, { demora: 0.2 }); if (md.includes('enanitos')) this.achicar(o); if (c.stats.casa) this.hacerCasa(o, c.stats.casa); }
@@ -284,23 +311,19 @@ export class BatallaCaos extends Batalla {
     for (const m of l) md[m] = true;
     u.modN = NUMERO[l[l.length - 1]];
     u.nivelCaos = multNivel(nivel);
-    if (md.doblegolpe) { u.cadencia /= 2; u.carga /= 2; }
-    if (md.binoculares) { u.alcance = u.alcance * 1.35 + 0.4; u.vision = Math.max(u.vision, u.alcance + 0.5); }
-    if (md.infinito) { u.alcance = u.vision = 60; mul('dano', 0.42); if (u.proyectil) u.proyectil = { ...u.proyectil, vel: Math.max(16, u.proyectil.vel), fijo: false }; }
+    numerosConMods(u, md);
+    if (md.infinito) mul('dano', 0.42);
     if (md.bestia) { mul('dano', 2); mul('hp', 0.85); }
-    if (md.gigante) { u.tam = 1.5; u.r *= 1.4; u.masa *= 3; mul('hp', 1.55); mul('dano', 1.2); u.vel *= 0.85; }
+    if (md.gigante) { u.tam = 1.5; u.r *= 1.4; u.masa *= 3; mul('hp', 1.55); mul('dano', 1.2); }
     if (md.blindaje) u.escudo = u.escudoMax = Math.round(Math.max(150, u.hpMax * 0.6));
     if (md.alas) { u.aereo = u.vuela = true; }
-    if (md.ojotas) { u.cruzaRio = true; u.vel *= 1.4; }
     if (md.fantasma) u.oculto = true;
-    if (md.barrido) u.area = 1.7;
     if (md.dios) u.inmune = 5 + u.despliegueTotal;
     if (md.eterno) u.vida = 1e9;
     if (md.fabrica && u.genera) u.genera = { ...u.genera, cada: u.genera.cada / 2 };
     if (md.tresTiros) mul('dano', 0.8);
     if (md.iman) mul('hp', 1.4);
     if (md.pina) mul('dano', 1.15);
-    if (md.engranaje) u.cadBase = u.cadencia;
     if (md.bolaNieve) { u.nieve = 0; u.base0 = { dano: u.dano, r: u.r }; }
     if (md.patas) { u.vel = 0.75; }
     u.tMod = 1.5;
@@ -308,8 +331,6 @@ export class BatallaCaos extends Batalla {
   }
 
   // ---------------------------------------------------------------- mientras pelea
-
-  puedeAtacar(u, e) { return !e.oculto && super.puedeAtacar(u, e); }
 
   actTropa(u, dt) {
     super.actTropa(u, dt);
@@ -338,7 +359,7 @@ export class BatallaCaos extends Batalla {
         if (!e.viva || e.team === u.team || e.clase !== 'tropa') continue;
         const dx = u.x - e.x, dy = u.y - e.y, d = Math.hypot(dx, dy);
         if (d - e.r > 4.2 || d < u.r + e.r + 0.15) continue;
-        const k = Math.min(d, (2.0 * dt) / Math.sqrt(Math.max(1, e.masa / 6)));
+        const k = Math.min(d, ((e.ctrl ? 0.8 : 2.0) * dt) / Math.sqrt(Math.max(1, e.masa / 6)));
         e.x += (dx / d) * k; e.y += (dy / d) * k;
         if (!e.aereo && !e.cruzaRio) this.salirDelRio(e);
       }
@@ -368,8 +389,8 @@ export class BatallaCaos extends Batalla {
     if (md.parturienta) {
       u.tMod = 5;
       const a = this.rng() * 6.28, c = this.nace(u.team, 'pomberitos', u.nivel, u.x + Math.cos(a) * (u.r + 0.4), u.y + Math.sin(a) * (u.r + 0.4));
-      if (c) { c.quien = u.quien; this.fx('parturienta', u.x, u.y, u.team); }
-    } else if (md.teleport) {
+      if (c) { c.quien = u.quien; if (u.ctrl) c.banda = u.banda || (u.banda = this.sigId++); this.fx('parturienta', u.x, u.y, u.team); }
+    } else if (md.teleport && !u.ctrl) {
       u.tMod = 0.3;
       if (u.estado === 'mover' && f > 0) {
         u.tMod = 3;
@@ -389,7 +410,7 @@ export class BatallaCaos extends Batalla {
     this.autor = u;
     if (md) {
       u.nGolpe = (u.nGolpe || 0) + 1;
-      if (md.engranaje) { u.racha = u.ultBlanco === o.id ? (u.racha || 0) + 1 : Math.floor((u.racha || 0) / 2); u.ultBlanco = o.id; u.cadencia = u.cadBase * Math.max(0.28, 1 - 0.11 * u.racha); }
+      if (md.engranaje) calentar(u, o.id);
     }
     super.atacar(u, o);
     if (md && md.tresTiros && u.proyectil) {
@@ -461,7 +482,7 @@ export class BatallaCaos extends Batalla {
     if (fijo) return;
     if (md.fotocopia && u.viva && (u.copias || 0) < 4) {
       const c = this.nace(u.team, u.carta, u.nivel, u.x + (this.rng() - 0.5) * 1.6, u.y + (u.team === 0 ? 0.8 : -0.8));
-      if (c) { u.copias = (u.copias || 0) + 1; c.quien = u.quien; this.fx('fotocopia', c.x, c.y, u.team); }
+      if (c) { u.copias = (u.copias || 0) + 1; c.quien = u.quien; if (u.ctrl) c.banda = u.banda || (u.banda = this.sigId++); this.fx('fotocopia', c.x, c.y, u.team); }
     }
     if (md.zombifica && tropa) { const c = this.nace(u.team, 'caminantes', u.nivel, v.x, v.y, 0.6); if (c) { c.quien = u.quien; this.fx('zombifica', v.x, v.y, u.team); } }
   }
@@ -481,7 +502,7 @@ export class BatallaCaos extends Batalla {
       for (const u of l) {
         const md = u.md;
         if (md.segunda && !u.revivio && !u.clon) {
-          u.revivio = true; u.hp = Math.round(u.hpMax * 0.55); u.venT = 0; u.desplegando = u.despliegueTotal = 0.7; u.aparecio = true;
+          u.revivio = true; u.caido = false; u.hp = Math.round(u.hpMax * 0.55); u.venT = 0; u.desplegando = u.despliegueTotal = 0.7; u.aparecio = true;
           this.fx('segunda', u.x, u.y, u.team);
           continue;
         }

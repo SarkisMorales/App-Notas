@@ -9,7 +9,7 @@ import { H, ELIXIR_MAX, SEG_ELIXIR } from './config.js';
 import { CARTAS, TODAS as IDS, statsCarta } from './cartas.js';
 import { Batalla } from './motor.js';
 import { Defensa } from './defensa.js';
-import { BatallaCaos, MODS } from './caos.js';
+import { BatallaCaos, MODS, numerosConMods } from './caos.js';
 
 export const NIVEL_AMISTOSO = 3; // en las amistosas todas las cartas juegan a este nivel
 export const PASOS_POR_FOTO = 3; // a 60 pasos por segundo: 20 fotos por segundo
@@ -38,6 +38,9 @@ export function mazoValido(m) {
   return Array.isArray(m) && m.length === 8 && new Set(m).size === 8 && m.every((id) => typeof id === 'string' && Object.hasOwn(CARTAS, id));
 }
 
+// oculto, vuela, no le entra nada · y del que se maneja a mano: con furia, con mate, con filo, con el escudo que rebota, girando o en ráfaga
+const marcasUnidad = (B, e) => (e.oculto ? 1 : 0) | (e.vuela ? 2 : 0) | (e.inmune > 0 ? 4 : 0) | ((e.furiaHasta || 0) > B.t ? 8 : 0) | ((e.mateHasta || 0) > B.t ? 16 : 0) | ((e.filoHasta || 0) > B.t ? 32 : 0) | ((e.reflejoHasta || 0) > B.t ? 64 : 0) | (e.ctrl && (e.ctrl.torb || e.ctrl.raf) ? 128 : 0);
+
 // Lo que ve el otro: equipos cambiados y arena dada vuelta (arriba ↔ abajo).
 export function espejarEvento(e) {
   const o = { ...e };
@@ -45,6 +48,7 @@ export function espejarEvento(e) {
   if ('y' in o) o.y = H - o.y;
   if ('oy' in o) o.oy = H - o.oy;
   if ('ty' in o) o.ty = H - o.ty;
+  if ('ang' in o) o.ang = -o.ang;
   if ('p' in o) o.p = 1 - o.p;
   if ('mira' in o) o.mira = -o.mira;
   if (Array.isArray(o.pts)) o.pts = o.pts.map(([x, y]) => [x, H - y]);
@@ -71,12 +75,13 @@ export function foto(B, k, eventos, esp = true) {
         Math.max(0, EFECTOS.indexOf(e.efecto || '')), e.cargando ? 1 : 0, Math.round(e.hpMax), e.jefe ? 1 : 0,
         Math.round(e.escudo || 0), Math.round(e.escudoMax || 0), e.venT > 0 ? 1 : 0, e.clon ? 1 : 0, e.enFuria ? 1 : 0,
         e.banda || 0, e.ctrl ? 1 : 0, e.ctrl ? r2(e.ctrl.pitch) : 0,
-        r2(e.tam || 1), (e.oculto ? 1 : 0) | (e.vuela ? 2 : 0) | (e.inmune > 0 ? 4 : 0), e.modN || 0,
+        r2(e.tam || 1), marcasUnidad(B, e), e.modN || 0,
+        e.ctrl ? r2(e.alto || 0) : 0, e.ctrl ? r2(Math.max(0, (e.espListo || 0) - B.t)) : 0,
       ]);
     }
   }
   for (const q of B.proys) {
-    p.push([q.id, tm(q.team), r2(q.x), r2(yy(q.y)), r2(q.tx), r2(yy(q.ty)), r2(q.z0), r2(q.total), VISUALES.indexOf(q.visual), q.aereoObj ? 1 : 0, q.heroe ? 1 : 0]);
+    p.push([q.id, tm(q.team), r2(q.x), r2(yy(q.y)), r2(q.tx), r2(yy(q.ty)), r2(q.z0), r2(q.total), VISUALES.indexOf(q.visual), q.aereoObj ? 1 : 0, q.heroe ? 1 : 0, q.gran ? 1 : 0]);
   }
   for (const s of B.hechizos) {
     h.push([s.id, IDS.indexOf(s.tipo), tm(s.team), r2(s.x), r2(yy(s.y)), r2(s.t), r2(s.dur || 0), r2(s.x0), r2(yy(s.y0))]);
@@ -137,7 +142,7 @@ const ANDA = 65535 / VUELTA_ANDA;
 
 // pausa: el anfitrión tiene la batalla frenada esperando la conexión
 export function fotoBinaria(f, pausa = false) {
-  const w = new Escritor(90 + f.tw.length * 18 + f.u.length * 50 + f.p.length * 18 + f.h.length * 20);
+  const w = new Escritor(90 + f.tw.length * 18 + f.u.length * 53 + f.p.length * 18 + f.h.length * 20);
   w.u8(TIPO_FOTO); w.u32(f.k); w.f64(f.tt); w.f32(f.r); w.u8(f.f); w.u8(f.m * 10); w.f32(f.el);
   for (let i = 0; i < 4; i++) w.u8(ix(f.mn[i]));
   w.u8(ix(f.sg)); w.u8(f.co[0]); w.u8(f.co[1]); w.u8(pausa ? 1 : 0);
@@ -160,11 +165,11 @@ export function fotoBinaria(f, pausa = false) {
     if (extra) { w.u16c(a[14]); w.u8(a[15] * 100); w.u8(a[17]); }
     if (esc) { w.u16(a[21]); w.u16(a[22]); }
     if (a[26]) w.u32(a[26]);
-    if (a[27]) w.i8c(a[28]);
+    if (a[27]) { w.i8c(a[28]); w.u8(a[32] * 50); w.u8(a[33] * 10); }
     if (raro) { w.u8(a[29] * 40); w.u8(a[30]); w.u8(a[31]); }
   }
   for (const q of f.p) {
-    w.u32(q[0]); w.u8(q[1] | (q[9] << 1) | (q[10] << 2)); w.i16c(q[2]); w.i16c(q[3]); w.i16c(q[4]); w.i16c(q[5]); w.u8(q[6] * 50); w.u16c(q[7]); w.u8(q[8]);
+    w.u32(q[0]); w.u8(q[1] | (q[9] << 1) | (q[10] << 2) | (q[11] << 3)); w.i16c(q[2]); w.i16c(q[3]); w.i16c(q[4]); w.i16c(q[5]); w.u8(q[6] * 50); w.u16c(q[7]); w.u8(q[8]);
   }
   for (const h of f.h) {
     w.u32(h[0]); w.u8(h[1]); w.u8(h[2]); w.i16c(h[3]); w.i16c(h[4]); w.u16c(h[5]); w.u16c(h[6]); w.i16c(h[7]); w.i16c(h[8]);
@@ -201,14 +206,14 @@ export function leerFoto(buf) {
     let lentoT = 0, flash = 0, efecto = 0, esc = 0, escMax = 0;
     if (fl & 512) { lentoT = r.u16c(); flash = r.u8() / 100; efecto = r.u8(); }
     if (fl & 256) { esc = r.u16(); escMax = r.u16(); }
-    const banda = fl & 1024 ? r.u32() : 0, pitch = fl & 2048 ? r.i8c() : 0;
+    const banda = fl & 1024 ? r.u32() : 0, hero = fl & 2048, pitch = hero ? r.i8c() : 0, alto = hero ? r.u8() / 50 : 0, esp = hero ? r.u8() / 10 : 0;
     const tam = fl & 4096 ? r.u8() / 40 : 1, marcas = fl & 4096 ? r.u8() : 0, modN = fl & 4096 ? r.u8() : 0;
     f.u.push([id, carta, fl & 1, nivel, x, y, hp, (fl >> 1) & 3, tAtk, desp, dirX, dirY, mira, anda, lentoT, flash, ult, efecto,
-      (fl >> 3) & 1, hpMax, (fl >> 4) & 1, esc, escMax, (fl >> 5) & 1, (fl >> 6) & 1, (fl >> 7) & 1, banda, (fl >> 11) & 1, pitch, tam, marcas, modN]);
+      (fl >> 3) & 1, hpMax, (fl >> 4) & 1, esc, escMax, (fl >> 5) & 1, (fl >> 6) & 1, (fl >> 7) & 1, banda, (fl >> 11) & 1, pitch, tam, marcas, modN, alto, esp]);
   }
   for (let i = 0; i < np; i++) {
     const id = r.u32(), b = r.u8();
-    f.p.push([id, b & 1, r.i16c(), r.i16c(), r.i16c(), r.i16c(), r.u8() / 50, r.u16c(), r.u8(), (b >> 1) & 1, (b >> 2) & 1]);
+    f.p.push([id, b & 1, r.i16c(), r.i16c(), r.i16c(), r.i16c(), r.u8() / 50, r.u16c(), r.u8(), (b >> 1) & 1, (b >> 2) & 1, (b >> 3) & 1]);
   }
   for (let i = 0; i < nh; i++) {
     f.h.push([r.u32(), r.u8(), r.u8(), r.i16c(), r.i16c(), r.u16c(), r.u16c(), r.i16c(), r.i16c()]);
@@ -238,6 +243,7 @@ export class Vista {
     this.gastoPendiente = []; // jugadas mandadas que todavía no se ven en las fotos
     this.slotsPendientes = new Set();
     this.pausa = false; // el anfitrión frenó la batalla esperando la conexión
+    this.b.espejo = true;
     this.primera = false; // modo Primera persona: hay un personaje que manejo yo
     this.misTiros = [];
     this.rtPrev = -Infinity;
@@ -426,10 +432,14 @@ export class Vista {
       u.venT = a1[23] ? 1 : 0; u.clon = !!a1[24]; u.enFuria = !!a1[25];
       u.heroe = !!a1[27]; u.pitch = lerp(a0[28] || 0, a1[28] || 0, k);
       u.tam = lerp(a0[29] || 1, a1[29] || 1, k); u.r = u.r0 * u.tam;
-      u.oculto = !!(a1[30] & 1); u.inmune = a1[30] & 4 ? 1 : 0; u.modN = a1[31] || 0;
-      if (u.modN && MODS[u.modN - 1] === 'doblegolpe') u.cadencia = u.cad0 / 2;
-      u.aereo = u.aereo0 || !!(a1[30] & 2);
+      const mc = a1[30];
+      u.oculto = !!(mc & 1); u.inmune = mc & 4 ? 1 : 0;
+      if (a1[31] && !u.modN) this.ponerMods(u, a1[31], u.tam < 0.7);
+      u.aereo = u.aereo0 || !!(mc & 2);
+      u.reflejoHasta = mc & 64 ? b.t + 0.2 : 0;
       if (u.ctrl) continue; // el que manejo yo se mueve en mi celular, sin esperar a la red (ver red1p.js)
+      u.furiaHasta = mc & 8 ? b.t + 0.2 : 0; u.mateHasta = mc & 16 ? b.t + 0.2 : 0; u.filoHasta = mc & 32 ? b.t + 0.2 : 0; u.girando = !!(mc & 128);
+      u.alto = u.heroe ? lerp(a0[32] || 0, a1[32] || 0, k) : 0;
       u.px = a0[4]; u.py = a0[5]; u.x = a1[4]; u.y = a1[5];
       u.estado = ESTADOS[(k < 0.5 ? a0 : a1)[7]] || 'mover';
       let ta = a1[8];
@@ -461,7 +471,7 @@ export class Vista {
       p.x = q0 ? lerp(q0[2], q1[2], k) : q1[2];
       p.y = q0 ? lerp(q0[3], q1[3], k) : q1[3];
       p.tx = q1[4]; p.ty = q1[5]; p.z0 = q1[6]; p.total = q1[7];
-      p.visual = VISUALES[q1[8]]; p.aereoObj = !!q1[9]; p.heroe = !!q1[10];
+      p.visual = VISUALES[q1[8]]; p.aereoObj = !!q1[9]; p.heroe = !!q1[10]; p.gran = !!q1[11];
     }
     for (const id of this.proys.keys()) if (!pVivos.has(id)) this.proys.delete(id);
 
@@ -493,6 +503,16 @@ export class Vista {
     return k;
   }
 
+  // Modo Caos: lo que cambia el potenciador en los números (para que mi personaje se mueva y pegue igual que en el anfitrión)
+  ponerMods(u, n, chico) {
+    u.modN = n;
+    const l = this.b.mods?.[u.team]?.[u.carta];
+    u.md = {};
+    for (const m of l ? l.slice(0, l.indexOf(MODS[n - 1]) + 1) : [MODS[n - 1]]) u.md[m] = true;
+    numerosConMods(u, u.md);
+    if (chico) u.vel *= 1.45;
+  }
+
   nuevaUnidad(a) {
     const carta = IDS[a[1]];
     const c = CARTAS[carta];
@@ -501,10 +521,10 @@ export class Vista {
     return {
       id: a[0], team: a[2], clase: c.tipo === 'edificio' ? 'edificio' : 'tropa', carta, nivel: a[3],
       x: a[4], y: a[5], px: a[4], py: a[5], r: s.radio, r0: s.radio, tam: 1, masa: s.masa || 5, aereo: !!s.aereo, aereo0: !!s.aereo, cruzaRio: !!s.cruzaRio,
-      hp: a[6], hpMax: s.hp, dano: s.dano, cadencia: s.cadencia, cad0: s.cadencia, carga: s.carga, alcance: s.alcance, vel: s.vel || 0, area: s.area || 0,
+      hp: a[6], hpMax: s.hp, dano: s.dano, cadencia: s.cadencia, clon: !!a[24], heroe: false, espListo: 0, carga: s.carga, alcance: s.alcance, vel: s.vel || 0, area: s.area || 0,
       objetivos: s.objetivos, proyectil: s.proyectil || null, embestida: s.embestida || null, kamikaze: s.kamikaze || null, furia: s.furia || null, alturaVuelo: s.alturaVuelo || 1.1, recorrido: 0,
       desplegando: a[9], despliegueTotal: Math.max(desp, a[9]), estado: 'mover', tAtk: 0,
-      dirX: a[10], dirY: a[11], mira: a[12], anda: a[13], lentoT: 0, lentoF: 1, flash: 0, ultimoGolpe: -9, viva: true,
+      dirX: a[10], dirY: a[11], mira: a[12], anda: a[13], lentoT: 0, lentoF: 1, flash: 0, ultimoGolpe: -9, viva: true, modN: 0, md: null, alto: 0,
     };
   }
 }
