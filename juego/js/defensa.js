@@ -59,6 +59,10 @@ const ENEMIGOS = [
   { id: 'luzMala', desde: 9 },
   { id: 'trochita', desde: 10, max: 1 },
   { id: 'gliptodonte', desde: 12, max: 1 },
+  { id: 'motochorros', desde: 4 },
+  { id: 'patrullero', desde: 8, max: 1 },
+  { id: 'helicoptero', desde: 10, max: 1 },
+  { id: 'tanque', desde: 14, max: 1 },
 ];
 const JEFES = ['mole', 'globo', 'granadero', 'carpincho', 'yaguarete', 'lobizon', 'gliptodonte'];
 

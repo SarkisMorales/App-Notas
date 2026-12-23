@@ -385,11 +385,193 @@ export const CARTAS = {
     rol: ['tanque', 'dps', 'distancia'],
     stats: { hp: 2000, dano: 150, cadencia: 0.9, carga: 0.25, alcance: 5.0, vel: 1.0, vision: 6.5, objetivos: 'ambos', radio: 0.5, masa: 10, despliegue: 2.2, proyectil: { vel: 20, visual: 'bala' }, grito: { area: 3.5, aturde: 1.5 } },
   },
+
+  // v2.9 · bajan: al terminar de llegar se bajan otras tropas (el patrullero)
+  tanque: {
+    nombre: 'Tanque', costo: 8, rareza: 'epica', tipo: 'tropa', arena: 0,
+    desc: 'Un tanque de guerra lento y blindado. Dispara obuses que revientan en área a todo lo que camina, y al caer explota.',
+    rol: ['tanque', 'area', 'distancia'],
+    stats: { hp: 3000, dano: 250, cadencia: 2.6, carga: 0.8, alcance: 4.5, vel: 0.6, vision: 6, objetivos: 'tierra', area: 1.3, radio: 0.95, masa: 24, despliegue: 2, proyectil: { vel: 9, visual: 'obus' }, dmgMuerte: { dano: 200, area: 2.0, visual: 'bomba' } },
+  },
+  helicoptero: {
+    nombre: 'Helicóptero', costo: 6, rareza: 'epica', tipo: 'tropa', arena: 0,
+    desc: 'Pasa volando por arriba del río y de todo, y barre con la ametralladora a lo que camina y a lo que vuela.',
+    rol: ['dps', 'aereo', 'antiaereo', 'apoyo'],
+    stats: { hp: 1100, dano: 39, cadencia: 0.3, carga: 0.4, alcance: 4.0, vel: 1.5, vision: 6, objetivos: 'ambos', aereo: true, radio: 0.75, masa: 8, despliegue: 1, alturaVuelo: 1.9, proyectil: { vel: 24, visual: 'metralla' } },
+  },
+  patrullero: {
+    nombre: 'Patrullero', costo: 6, rareza: 'especial', tipo: 'tropa', arena: 0,
+    desc: 'Llega con la sirena prendida, clava los frenos y se bajan dos milicos con escopeta. Después el auto sigue derecho a los edificios.',
+    rol: ['ataque', 'grupo'],
+    stats: { hp: 950, dano: 130, cadencia: 1.4, carga: 0.5, alcance: 0.6, vel: 1.5, vision: 9.5, objetivos: 'edificios', radio: 0.75, masa: 14, despliegue: 1.6, bajan: { carta: 'milico', cant: 2 } },
+  },
+  milico: {
+    nombre: 'Milico', plural: 'milicos', costo: 0, rareza: 'comun', tipo: 'tropa', arena: 0, oculta: true,
+    desc: 'Se baja del patrullero.', rol: [],
+    stats: { hp: 400, dano: 82, cadencia: 1.1, carga: 0.4, alcance: 4.5, vel: 1.0, vision: 5.5, objetivos: 'ambos', radio: 0.42, masa: 5, despliegue: 0.4, proyectil: { vel: 22, visual: 'metralla' } },
+  },
+  motochorros: {
+    nombre: 'Motochorros', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0, cantidad: 2,
+    offsets: [[-0.65, 0], [0.65, 0]],
+    desc: 'Cuatro pibes en dos motos, de a dos por moto. Llegan rapidísimo y el de atrás revolea piedras a lo que camina y a lo que vuela.',
+    rol: ['dps', 'rapido', 'antiaereo', 'apoyo'],
+    stats: { hp: 450, dano: 78, cadencia: 1.0, carga: 0.3, alcance: 3.5, vel: 2.0, vision: 6, objetivos: 'ambos', radio: 0.55, masa: 6, despliegue: 1, proyectil: { vel: 10, visual: 'piedra' } },
+  },
+
+  // ---------------------------------------------------------------- modo Zombis (v3.0)
+  // zombi: true → solo se juegan en el modo Zombis (no salen en cofres, tienda ni colección)
+  caminantes: {
+    nombre: 'Caminantes', plural: 'caminantes', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true, cantidad: 3,
+    offsets: [[0, -0.55], [-0.6, 0.4], [0.6, 0.4]],
+    desc: 'Tres zombis lentos que no se cansan nunca. Aguantan bastante y arañan a todo lo que camina.',
+    rol: ['grupo', 'defensa', 'tanqueChico'],
+    stats: { hp: 600, dano: 112, cadencia: 1.3, carga: 0.5, alcance: 0.6, vel: 0.8, vision: 5.5, objetivos: 'tierra', radio: 0.42, masa: 5, despliegue: 1 },
+  },
+  corredor: {
+    nombre: 'Zombi corredor', costo: 2, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Un zombi fresquito que todavía corre. Barato y rápido para cortar ataques.',
+    rol: ['dps', 'rapido', 'barata', 'defensa'],
+    stats: { hp: 616, dano: 132, cadencia: 1.0, carga: 0.3, alcance: 0.5, vel: 2.0, vision: 5.5, objetivos: 'tierra', radio: 0.4, masa: 4, despliegue: 1 },
+  },
+  perrosZ: {
+    nombre: 'Perros zombi', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true, cantidad: 3,
+    offsets: [[0, -0.45], [-0.5, 0.35], [0.5, 0.35]],
+    desc: 'Tres perros podridos que muerden rapidísimo. Le arrancan la vida a los grandotes.',
+    rol: ['enjambre', 'dps', 'rapido'],
+    stats: { hp: 275, dano: 110, cadencia: 1.0, carga: 0.3, alcance: 0.5, vel: 2.0, vision: 5.5, objetivos: 'tierra', radio: 0.35, masa: 2.5, despliegue: 1 },
+  },
+  cuervosZ: {
+    nombre: 'Cuervos zombi', costo: 2, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true, cantidad: 4,
+    offsets: [[-0.5, -0.4], [0.5, -0.4], [-0.5, 0.4], [0.5, 0.4]],
+    desc: 'Cuatro cuervos sin plumas que vuelan y picotean. Para cuidar el cielo por poco.',
+    rol: ['enjambre', 'aereo', 'antiaereo', 'barata', 'dps'],
+    stats: { hp: 94, dano: 77, cadencia: 1.0, carga: 0.25, alcance: 0.4, vel: 2.0, vision: 5.5, objetivos: 'ambos', aereo: true, radio: 0.25, masa: 1, despliegue: 1 },
+  },
+  escupidor: {
+    nombre: 'Escupidor', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Escupe ácido desde lejos a lo que camina y a lo que vuela. Lo que toca sigue perdiendo vida un rato.',
+    rol: ['apoyo', 'antiaereo', 'distancia'],
+    stats: { hp: 418, dano: 97, cadencia: 1.3, carga: 0.4, alcance: 5.0, vel: 1.0, vision: 5.5, objetivos: 'ambos', radio: 0.4, masa: 3, despliegue: 1, veneno: { dps: 22, dur: 3 }, proyectil: { vel: 9, visual: 'acido' } },
+  },
+  hinchado: {
+    nombre: 'Hinchado', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Un zombi lleno de gases. Aguanta mucho y, cuando lo revientan, salpica ácido a todos los de alrededor.',
+    rol: ['tanqueChico', 'area', 'defensa'],
+    stats: { hp: 1650, dano: 99, cadencia: 1.5, carga: 0.5, alcance: 0.6, vel: 0.75, vision: 5.5, objetivos: 'tierra', radio: 0.6, masa: 10, despliegue: 1, dmgMuerte: { dano: 396, area: 2.5, visual: 'toxico' } },
+  },
+  blindado: {
+    nombre: 'Zombi obrero', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Murió en la obra con el casco puesto. Duro como una pared y pega con la pala.',
+    rol: ['tanqueChico', 'defensa'],
+    stats: { hp: 1650, dano: 160, cadencia: 1.3, carga: 0.5, alcance: 0.6, vel: 1.0, vision: 5.5, objetivos: 'tierra', radio: 0.45, masa: 6, despliegue: 1 },
+  },
+  gigante: {
+    nombre: 'Gigante podrido', costo: 7, rareza: 'epica', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Un zombi enorme que solo va a los edificios. Cuando cae, se levantan dos caminantes de adentro.',
+    rol: ['tanque', 'ataque'],
+    stats: { hp: 4550, dano: 242, cadencia: 1.6, carga: 0.7, alcance: 0.8, vel: 0.6, vision: 7, objetivos: 'edificios', radio: 0.95, masa: 24, despliegue: 3, muerteCrea: { carta: 'caminantes', cant: 2 } },
+  },
+  lapida: {
+    nombre: 'Cementerio', costo: 5, rareza: 'especial', tipo: 'edificio', arena: 0, zombi: true,
+    desc: 'Una tumba que no para de abrirse: cada 4 segundos sale un caminante mientras dure.',
+    rol: ['edificio', 'presion'],
+    stats: { hp: 1200, dano: 0, cadencia: 1, carga: 0, alcance: 0, objetivos: 'tierra', radio: 0.95, masa: 99, vida: 40, despliegue: 1, genera: { carta: 'caminantes', cada: 4.2, cant: 1 } },
+  },
+  nigromante: {
+    nombre: 'Nigromante', costo: 5, rareza: 'epica', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'El brujo que levanta a los muertos. Tira calaveras de fuego verde que revientan en área, al aire y a la tierra.',
+    rol: ['area', 'antiaereo', 'apoyo', 'distancia'],
+    stats: { hp: 660, dano: 152, cadencia: 1.6, carga: 0.5, alcance: 5.0, vel: 1.0, vision: 5.5, objetivos: 'ambos', area: 1.3, radio: 0.42, masa: 4, despliegue: 1, proyectil: { vel: 8, visual: 'calavera' } },
+  },
+  enterrados: {
+    nombre: 'Desenterrados', plural: 'desenterrados', costo: 3, rareza: 'comun', tipo: 'tropa', arena: 0, zombi: true, cantidad: 2, mixta: true, dondeSea: true,
+    offsets: [[-0.5, 0], [0.5, 0]],
+    desc: 'Mixta: dos zombis salen de abajo de la tierra donde quieras, hasta al lado de la torre rival, tirando barro a los de alrededor. A las torres les pegan poco.',
+    rol: ['dps', 'asedio', 'grupo'],
+    stats: { hp: 500, dano: 120, cadencia: 1.1, carga: 0.3, alcance: 0.5, vel: 1.0, vision: 5.5, objetivos: 'tierra', radio: 0.4, masa: 4, despliegue: 1.3, factorTorre: 0.4, alAparecer: { dano: 66, area: 1.2, visual: 'tierra' } },
+  },
+  jinete: {
+    nombre: 'Jinete sin cabeza', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Galopa en un caballo muerto directo a los edificios. Rápido y duro de bajar.',
+    rol: ['ataque', 'rapido'],
+    stats: { hp: 1595, dano: 264, cadencia: 1.5, carga: 0.6, alcance: 0.7, vel: 2.0, vision: 9.5, objetivos: 'edificios', radio: 0.6, masa: 8, despliegue: 1 },
+  },
+  vampiro: {
+    nombre: 'Vampiro', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Vuela con su capa y muerde fuerte a lo que camina y a lo que vuela.',
+    rol: ['dps', 'aereo', 'antiaereo'],
+    stats: { hp: 860, dano: 200, cadencia: 1.3, carga: 0.4, alcance: 0.7, vel: 1.5, vision: 5.5, objetivos: 'ambos', aereo: true, radio: 0.5, masa: 5, despliegue: 1 },
+  },
+  llorona: {
+    nombre: 'La Llorona', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Llega flotando y pega un grito que deja duros del miedo a los de alrededor. Después tira lágrimas heladas.',
+    rol: ['control', 'apoyo', 'antiaereo'],
+    stats: { hp: 900, dano: 90, cadencia: 1.2, carga: 0.4, alcance: 3.5, vel: 1.0, vision: 5.5, objetivos: 'ambos', radio: 0.42, masa: 4, despliegue: 1.4, proyectil: { vel: 9, visual: 'lagrima' }, grito: { area: 3.2, aturde: 2.0 } },
+  },
+  abominacion: {
+    nombre: 'Abominación', costo: 6, rareza: 'epica', tipo: 'tropa', arena: 0, zombi: true,
+    desc: 'Pedazos de muchos zombis cosidos juntos. Revolea los brazos y aplasta a todos los de alrededor; con poca vida se enfurece.',
+    rol: ['tanque', 'area'],
+    stats: { hp: 3100, dano: 235, cadencia: 1.8, carga: 0.7, alcance: 0.9, vel: 0.75, vision: 5.5, objetivos: 'tierra', area: 1.5, radio: 0.9, masa: 22, despliegue: 2, furia: { umbral: 0.4, factor: 1.4 } },
+  },
+
+  // ---------------------------------------------------------------- v3.3
+  // suelta: mientras anda se le bajan tropas · ataja: devuelve los tiros · junta: gana elixir con los enemigos que caen cerca
+  // crece: empieza en miniatura y se agranda con el tiempo · aullido: grita cada tantos segundos · casa: edificio del que sale
+  bondi: {
+    nombre: 'El Bondi', costo: 6, rareza: 'especial', tipo: 'tropa', arena: 0,
+    desc: 'Un colectivo repleto que va derecho a los edificios. Mientras anda se le van bajando hinchas: hasta cinco.',
+    rol: ['ataque', 'grupo'],
+    stats: { hp: 1900, dano: 190, cadencia: 1.6, carga: 0.5, alcance: 0.6, vel: 1.0, vision: 9.5, objetivos: 'edificios', radio: 0.85, masa: 18, despliegue: 1, suelta: { carta: 'hincha', cada: 2.8, max: 5 } },
+  },
+  hincha: {
+    nombre: 'Hincha', plural: 'hinchas', costo: 0, rareza: 'comun', tipo: 'tropa', arena: 0, oculta: true,
+    desc: 'Se baja del Bondi.', rol: [],
+    stats: { hp: 270, dano: 82, cadencia: 1.0, carga: 0.3, alcance: 0.6, vel: 1.4, vision: 5.5, objetivos: 'tierra', radio: 0.35, masa: 3, despliegue: 0.4 },
+  },
+  abuela: {
+    nombre: 'La Abuela', costo: 4, rareza: 'epica', tipo: 'tropa', arena: 0,
+    desc: 'Revolea la chancleta con una puntería que asusta: cada chancletazo deja duro al que lo recibe, vuele o camine.',
+    rol: ['control', 'apoyo', 'antiaereo', 'distancia'],
+    stats: { hp: 600, dano: 97, cadencia: 1.7, carga: 0.4, alcance: 4.5, vel: 0.9, vision: 5.5, objetivos: 'ambos', radio: 0.42, masa: 4, despliegue: 1, aturde: 0.4, proyectil: { vel: 11, visual: 'chancleta' } },
+  },
+  parrillero: {
+    nombre: 'El Parrillero', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0,
+    desc: 'Tira brasas de la parrilla que revientan en área y siguen quemando un rato a todo lo que camina.',
+    rol: ['area', 'apoyo', 'distancia', 'defensa'],
+    stats: { hp: 820, dano: 105, cadencia: 1.6, carga: 0.5, alcance: 4.0, vel: 1.0, vision: 5.5, objetivos: 'tierra', area: 1.3, radio: 0.45, masa: 5, despliegue: 1, veneno: { dps: 34, dur: 3 }, proyectil: { vel: 8, visual: 'brasa' } },
+  },
+  arquero: {
+    nombre: 'El Arquero', costo: 4, rareza: 'epica', tipo: 'tropa', arena: 0,
+    desc: 'Ataja los tiros que le mandan y se los devuelve al que disparó, hasta a las torres. Necesita un ratito entre atajada y atajada.',
+    rol: ['tanqueChico', 'defensa'],
+    stats: { hp: 1220, dano: 142, cadencia: 1.2, carga: 0.4, alcance: 0.6, vel: 1.2, vision: 5.5, objetivos: 'tierra', radio: 0.45, masa: 7, despliegue: 1, ataja: { cada: 1.8 } },
+  },
+  chatarrero: {
+    nombre: 'El Chatarrero', costo: 4, rareza: 'especial', tipo: 'tropa', arena: 0,
+    desc: 'Pasa con el carro y el caballo revoleando fierros viejos. Cada enemigo que cae cerca lo junta: te da elixir y se arregla un poco.',
+    rol: ['dps', 'apoyo', 'distancia', 'antiaereo'],
+    stats: { hp: 900, dano: 94, cadencia: 1.2, carga: 0.4, alcance: 3.5, vel: 1.2, vision: 5.5, objetivos: 'ambos', radio: 0.7, masa: 9, despliegue: 1, junta: { area: 4.5, parte: 0.2, cura: 60 }, proyectil: { vel: 10, visual: 'chatarra' } },
+  },
+  pombero: {
+    nombre: 'El Pombero', costo: 5, rareza: 'epica', tipo: 'tropa', arena: 0, negra: true,
+    desc: 'Una cosa negra, chiquita y toda torcida que sale de su cueva y trae la noche. Pega unos alaridos horribles cada 5 segundos y no para de crecer. De chiquito lo mata cualquiera; si lo dejás vivir, se hace un monstruo.',
+    rol: ['dps', 'presion'],
+    stats: { hp: 330, dano: 80, cadencia: 1.0, carga: 0.3, alcance: 0.6, vel: 1.1, vision: 5.5, objetivos: 'tierra', radio: 0.4, masa: 4, despliegue: 1.6, casa: 'cuevaPombero', crece: { dur: 30, hp: 8, dano: 3.7, tam0: 0.62, tam1: 2.3 }, aullido: { cada: 5 } },
+  },
+  cuevaPombero: {
+    nombre: 'Cueva del Pombero', plural: 'cuevas', costo: 0, rareza: 'epica', tipo: 'edificio', arena: 0, oculta: true, negra: true,
+    desc: 'La casa del Pombero.', rol: [],
+    stats: { hp: 260, dano: 0, cadencia: 1, carga: 0, alcance: 0, objetivos: 'tierra', radio: 0.8, masa: 99, vida: 14, despliegue: 0.4 },
+  },
 };
 
 // TODAS: también las que crea otra carta (para el motor y la red). IDS: las que se pueden tener y jugar.
 export const TODAS = Object.keys(CARTAS);
-export const IDS = TODAS.filter((id) => !CARTAS[id].oculta);
+export const IDS = TODAS.filter((id) => !CARTAS[id].oculta && !CARTAS[id].zombi);
+// Los zombis del modo Zombis (el mazo zombi se arma con 8 de estas)
+export const ZOMBIS = TODAS.filter((id) => CARTAS[id].zombi);
+export const MAZO_ZOMBI = ['caminantes', 'corredor', 'perrosZ', 'cuervosZ', 'escupidor', 'blindado', 'jinete', 'nigromante'];
 export const MAX_NIVEL = 9;
 
 // Cada nivel suma 10% de vida y daño

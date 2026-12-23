@@ -117,6 +117,12 @@ export class Efectos {
     this.agregar({ tipo: 'texto', x, y, z, vz: 1.6, vida, txt, color, tam, roce: 0.5 });
   }
 
+  // número de daño: salta grande, se achica y sube flotando de costado
+  numero(x, y, z, txt, color, tam = 0.56, enorme = false) {
+    const lado = Math.random() < 0.5 ? -1 : 1;
+    this.agregar({ tipo: 'num', x, y, z, vx: lado * (0.5 + Math.random() * 0.5), vz: enorme ? 2.4 : 1.9, vida: enorme ? 1.0 : 0.75, txt, color, tam, roce: 0.3, enorme });
+  }
+
   // ---------------------------------------------------------------- dibujo
 
   dibujarMarcas(ctx, X, Y, T) {
@@ -275,6 +281,20 @@ export class Efectos {
             ctx.beginPath(); ctx.arc(i * T * 0.14, 0, T * (0.32 + k * 0.1), -2.2, -0.9); ctx.stroke();
           }
           ctx.restore();
+          break;
+        }
+        case 'num': {
+          const e = o.edad;
+          const pop = e < 0.09 ? 1.75 - (e / 0.09) * 0.75 : 1;
+          ctx.globalAlpha = k > 0.65 ? Math.max(0, (1 - k) / 0.35) : 1;
+          const px = Math.round(o.tam * T * pop);
+          ctx.font = `${px}px Lilita, system-ui, sans-serif`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = Math.max(2.5, px * 0.2); ctx.strokeStyle = o.enorme ? '#4a1206' : '#1d1226';
+          ctx.strokeText(o.txt, sx, sy);
+          ctx.fillStyle = o.color; ctx.fillText(o.txt, sx, sy);
+          ctx.globalAlpha = 1;
           break;
         }
         case 'texto': {

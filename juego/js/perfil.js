@@ -1,6 +1,6 @@
 // Progresión del jugador: trofeos, arenas, oro, cartas, niveles y cofres. Se guarda en el celular.
 
-import { CARTAS, IDS, MAX_NIVEL } from './cartas.js';
+import { CARTAS, IDS, MAX_NIVEL, ZOMBIS, MAZO_ZOMBI } from './cartas.js';
 
 const CLAVE = 'fortines-perfil-v1';
 export const MAZO_INICIAL = ['escudero', 'honderos', 'ratas', 'gauchos', 'torreta', 'abejas', 'chispas', 'meteorito'];
@@ -18,8 +18,11 @@ export const TIPOS_COFRE = {
   madera: { nombre: 'Cofre de madera', seg: 15, oro: [25, 45], cartas: 6, tipos: 2 },
   plata: { nombre: 'Cofre de plata', seg: 60, oro: [60, 100], cartas: 16, tipos: 3 },
   oro: { nombre: 'Cofre de oro', seg: 180, oro: [160, 260], cartas: 40, tipos: 4 },
+  // los dos de lujo: aseguran rarezas (asegura), y el del Sol además puede traer cartas de la arena que viene
+  embrujado: { nombre: 'Cofre de la Salamanca', seg: 300, oro: [260, 400], cartas: 72, tipos: 5, asegura: { epica: 1, especial: 2 } },
+  sol: { nombre: 'Cofre del Sol', seg: 600, oro: [500, 800], cartas: 150, tipos: 7, asegura: { epica: 2, especial: 2 }, adelanta: true },
 };
-const CICLO_COFRES = ['madera', 'madera', 'plata', 'madera', 'plata', 'madera', 'madera', 'oro', 'plata', 'madera'];
+const CICLO_COFRES = ['madera', 'madera', 'plata', 'madera', 'plata', 'madera', 'madera', 'oro', 'plata', 'madera', 'madera', 'plata', 'madera', 'embrujado', 'madera', 'plata', 'madera', 'oro', 'madera', 'plata'];
 
 const NOMBRES_RIVAL = ['Toro Bravo', 'La Morocha', 'Chacarero', 'Pampero', 'Cacique', 'El Rayo', 'Tucu', 'La Flaca', 'Malevo', 'Puma', 'Quirquincho', 'Gaucha Brava', 'El Chino', 'Ñandú', 'Torito', 'La Tana', 'Cóndor', 'Yaguareté'];
 
@@ -49,6 +52,9 @@ function base() {
     nuevas: [],
     tutorial: true,
     defensa: { solo: 0, duo: 0, ganadas: 0 }, // mejor oleada superada en el modo Defensa y veces que se ganó
+    mapa: 'arena', // 'arena' (el de tus trofeos) o 'villa' (mapa exclusivo con lluvia)
+    mazoZombi: [...MAZO_ZOMBI], // las 8 cartas que usás cuando sos zombi
+    rolZombi: 'zombi', // en el modo Zombis: 'zombi' o 'humano'
   };
 }
 
@@ -86,7 +92,8 @@ function reparar(p) {
   const b = base();
   p.stats = { ...b.stats, ...(p.stats || {}) };
   for (const id of Object.keys(p.cartas)) if (!IDS.includes(id)) delete p.cartas[id];
-  for (const id of Object.keys(b.cartas)) if (!p.cartas[id]) p.cartas[id] = { nivel: 1, cant: 0 };
+  const sumadas = [];
+  for (const id of Object.keys(b.cartas)) if (!p.cartas[id]) { p.cartas[id] = { nivel: 1, cant: 0 }; sumadas.push(id); }
   if (!Array.isArray(p.mazos) || p.mazos.length !== 3) {
     const viejo = Array.isArray(p.mazo) ? p.mazo : b.mazo;
     p.mazos = [viejo, [...viejo], [...viejo]];
@@ -101,10 +108,16 @@ function reparar(p) {
   const cofres = Array.isArray(p.cofres) ? p.cofres.slice(0, 4) : [];
   while (cofres.length < 4) cofres.push(null);
   p.cofres = cofres.map((c) => (c && TIPOS_COFRE[c.tipo] ? c : null));
+  // cartas nuevas de una actualización: aparecen marcadas como nuevas (solo en perfiles que ya jugaban)
+  if (p.historial.length || p.trofeos) for (const id of sumadas) if (!(p.nuevas || []).includes(id)) (p.nuevas = p.nuevas || []).push(id);
   p.nuevas = (p.nuevas || []).filter((id) => IDS.includes(id));
   const d = p.defensa && typeof p.defensa === 'object' ? p.defensa : {};
   p.defensa = { solo: Math.max(0, Math.floor(+d.solo) || 0), duo: Math.max(0, Math.floor(+d.duo) || 0), ganadas: Math.max(0, Math.floor(+d.ganadas) || 0) };
   for (const k of ['trofeos', 'record', 'oro']) p[k] = Math.max(0, Math.floor(+p[k]) || 0);
+  if (p.mapa !== 'villa') p.mapa = 'arena';
+  const mz = Array.isArray(p.mazoZombi) ? p.mazoZombi.filter((id, i, l) => ZOMBIS.includes(id) && l.indexOf(id) === i) : [];
+  p.mazoZombi = mz.length === 8 ? mz : [...MAZO_ZOMBI];
+  if (p.rolZombi !== 'humano') p.rolZombi = 'zombi';
   return p;
 }
 
@@ -117,6 +130,12 @@ export function reiniciarPerfil() {
   perfil = base();
   guardar();
   return perfil;
+}
+
+// Mapa de las batallas: el de tu arena o la Villa (se elige en el menú de batalla)
+export const VILLA = { id: -1, nombre: 'La Villa', paleta: 'villa' };
+export function paletaElegida() {
+  return perfil.mapa === 'villa' ? 'villa' : arenaActual().paleta;
 }
 
 export function arenaActual(trofeos = perfil.trofeos) {
@@ -265,10 +284,14 @@ function premiosCofre(tipo, arena) {
   const t = TIPOS_COFRE[tipo];
   const arenaId = Math.max(arena, 0);
   const oro = Math.round((t.oro[0] + Math.random() * (t.oro[1] - t.oro[0])) * (1 + arenaId * 0.25));
-  const disponibles = IDS.filter((id) => CARTAS[id].arena <= arenaActual().id);
+  const disponibles = IDS.filter((id) => CARTAS[id].arena <= arenaActual().id + (t.adelanta ? 1 : 0));
   const elegidas = [];
   const pool = [...disponibles];
-  for (let i = 0; i < t.tipos && pool.length; i++) elegidas.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  const sacar = (l) => { const id = l[Math.floor(Math.random() * l.length)]; elegidas.push(id); pool.splice(pool.indexOf(id), 1); };
+  for (const [rareza, n] of Object.entries(t.asegura || {})) {
+    for (let i = 0; i < n; i++) { const l = pool.filter((id) => CARTAS[id].rareza === rareza); if (l.length) sacar(l); }
+  }
+  while (elegidas.length < t.tipos && pool.length) sacar(pool);
   // repartir la cantidad (las épicas valen más: salen menos)
   const total = Math.round(t.cartas * (1 + arenaId * 0.3));
   const pesos = elegidas.map((id) => (CARTAS[id].rareza === 'epica' ? 0.25 : CARTAS[id].rareza === 'especial' ? 0.6 : 1));
@@ -276,6 +299,7 @@ function premiosCofre(tipo, arena) {
   const premios = elegidas.map((id, i) => ({ id, cant: Math.max(1, Math.round((total * pesos[i]) / suma)) }));
   for (const p of premios) {
     if (!perfil.cartas[p.id]) { perfil.cartas[p.id] = { nivel: 1, cant: 0 }; p.nueva = true; }
+    p.antes = perfil.cartas[p.id].cant; p.nivel = perfil.cartas[p.id].nivel; // para la barra que se llena al mostrarla
     perfil.cartas[p.id].cant += p.cant;
   }
   perfil.oro += oro;

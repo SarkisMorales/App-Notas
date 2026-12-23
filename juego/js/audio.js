@@ -1,6 +1,7 @@
 // Sonidos sintetizados con Web Audio: no hace falta ningún archivo.
 
 import { CARTAS } from './cartas.js';
+import { VOCES, fraseDe } from './voces.js';
 
 // ---------------------------------------------------------------- canción del menú
 // "Chacarera del Fortín": tema original en 6/8, en La menor. Cada compás tiene 6 corcheas.
@@ -45,6 +46,7 @@ class Sonido {
     this.musicaGain = null;
     this.ultimo = {};
     this.activo = localStorage.getItem('fortines-sonido') !== 'no';
+    this.vocesActivas = localStorage.getItem('fortines-voces') !== 'no'; // las cartas hablan al caer
     this.musicaActiva = localStorage.getItem('fortines-musica') !== 'no';
     const v = (k) => { const x = parseFloat(localStorage.getItem(k)); return Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 1; };
     this.vol = v('fortines-vol'); // volumen de los efectos (0 a 1)
@@ -79,8 +81,68 @@ class Sonido {
     this.despertarVoz();
   }
 
+  // Una sola voz a la vez: si ya hay alguien hablando, la frase de otra carta no la pisa.
+  // prio: 1 carta del rival · 2 carta tuya · 3 gritos del Pombero · 4 el locutor y los gritos grandes
+  decir(texto, { pitch, rate = 1.1, prio = 1, vol = 1 } = {}) {
+    if (!this.activo || (prio < 4 && !this.vocesActivas)) return false;
+    const t = performance.now();
+    if (t < (this.vozHasta || 0) && prio <= this.vozPrio) return false;
+    this.vozHasta = t + 350 + (texto.length * 62) / rate; this.vozPrio = prio;
+    this.hablar(texto, { pitch, rate, vol });
+    return true;
+  }
+
+  // Cada carta que sale del cofre suena un escalón más arriba que la anterior
+  cartaCofre(n, rareza) {
+    if (!this.ctx || !this.activo) return;
+    const f = 523 * 2 ** ([0, 2, 4, 5, 7, 9, 11, 12][Math.min(7, n)] / 12);
+    [1, 1.26, 1.5].forEach((k, i) => this.osc('triangle', f * k, f * k, 0.3, 0.14, i * 0.035));
+    if (rareza !== 'comun') this.play(rareza === 'epica' ? 'revela-epica' : 'revela-especial');
+  }
+
+  // El sonido cortito de cada carta. Como mucho tres seguidos: si llueven cartas, no se hace un batifondo.
+  sonidoCarta(carta, propia) {
+    if (!this.ctx || !this.activo) return;
+    const t = performance.now();
+    this.recientes = (this.recientes || []).filter((x) => t - x < 700);
+    if (this.recientes.length >= (propia ? 3 : 2)) return;
+    this.recientes.push(t);
+    const k = propia ? 1 : 0.55;
+    for (const q of VOCES[carta]?.s || []) {
+      if (q[0] === 'o') this.osc(q[1], q[2], q[3], q[4], q[5] * k, q[6]);
+      else this.ruido(q[1], q[2] * k, q[3], q[4], q[5], 1.4, q[6]);
+    }
+  }
+
+  // El aullido del Pombero: un lamento grave que tiembla, un chillido desafinado y un susurro al revés.
+  // k: cuánto creció (0 a 1): más grande, más grave y más fuerte
+  aullido(k = 0) {
+    if (!this.ctx || !this.activo || !this.limite('aullido', 1.2)) return;
+    const c = this.ctx, t = c.currentTime + 0.02, D = 1.9, base = 210 - 120 * k, vol = 0.16 + 0.16 * k;
+    const sal = c.createGain(); sal.gain.setValueAtTime(0.0001, t);
+    sal.gain.exponentialRampToValueAtTime(vol, t + 0.35); sal.gain.setValueAtTime(vol, t + 1.1); sal.gain.exponentialRampToValueAtTime(0.0001, t + D);
+    // dos "bocas" que se abren y se cierran
+    for (const [f0, f1, f2, q] of [[420, 1050, 300, 7], [1500, 2300, 900, 9]]) {
+      const fl = c.createBiquadFilter(); fl.type = 'bandpass'; fl.Q.value = q;
+      fl.frequency.setValueAtTime(f0, t); fl.frequency.linearRampToValueAtTime(f1, t + 0.7); fl.frequency.linearRampToValueAtTime(f2, t + D);
+      fl.connect(sal);
+      for (const [m, des] of [[1, 0], [1.498, 11], [2.12, -17]]) {
+        const o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain();
+        o.type = 'sawtooth'; o.detune.value = des;
+        o.frequency.setValueAtTime(base * m * 0.7, t); o.frequency.exponentialRampToValueAtTime(base * m * 1.5, t + 0.55); o.frequency.exponentialRampToValueAtTime(base * m * 0.5, t + D);
+        l.frequency.setValueAtTime(5, t); l.frequency.linearRampToValueAtTime(17, t + D); lg.gain.value = base * m * 0.07;
+        l.connect(lg); lg.connect(o.frequency); o.connect(fl);
+        o.start(t); l.start(t); o.stop(t + D + 0.05); l.stop(t + D + 0.05);
+      }
+    }
+    sal.connect(this.sal);
+    this.subida('sine', 2600, 3400, 0.8, 0.025 + 0.02 * k, 0.1); this.subida('sine', 2690, 3300, 0.8, 0.025 + 0.02 * k, 0.12);
+    this.ruido(1.2, 0.1 + 0.08 * k, 'bandpass', 3000, 700, 3, 0.35);
+    this.osc('sine', 62 - 18 * k, 34, 1.5, 0.3 + 0.25 * k, 0.1);
+  }
+
   // Voz del teléfono (para el grito del Fisura). En iPhone hay que "despertarla" con un toque.
-  hablar(texto) {
+  hablar(texto, { pitch = 0.7, rate = 1.1, vol = 1 } = {}) {
     const ss = window.speechSynthesis;
     if (!this.activo || !ss || !window.SpeechSynthesisUtterance) return;
     try {
@@ -89,8 +151,8 @@ class Sonido {
       const v = voces.find((x) => /es[-_]AR/i.test(x.lang)) || voces.find((x) => /es[-_](419|MX|US|CO|CL|UY)/i.test(x.lang)) || voces.find((x) => /^es/i.test(x.lang));
       if (v) u.voice = v;
       u.lang = v ? v.lang : 'es-AR';
-      u.rate = 1.1; u.pitch = 0.7; u.volume = Math.max(0.05, this.vol);
-      ss.cancel();
+      u.rate = rate; u.pitch = pitch; u.volume = Math.max(0.05, this.vol * vol);
+      if (ss.speaking || ss.pending) ss.cancel();
       ss.speak(u);
     } catch (e) { /* sin voz */ }
   }
@@ -107,6 +169,13 @@ class Sonido {
     localStorage.setItem('fortines-sonido', this.activo ? 'si' : 'no');
     if (this.master) this.master.gain.value = this.gananciaEfectos();
     return this.activo;
+  }
+
+  alternarVoces() {
+    this.vocesActivas = !this.vocesActivas;
+    localStorage.setItem('fortines-voces', this.vocesActivas ? 'si' : 'no');
+    if (!this.vocesActivas) { try { window.speechSynthesis?.cancel(); } catch (e) { /* sin voz */ } }
+    return this.vocesActivas;
   }
 
   alternarMusica() {
@@ -138,6 +207,23 @@ class Sonido {
     return true;
   }
 
+  // Primera persona: lo que suena adentro de fn sale de un costado (-1 a 1) y más bajo cuanto más lejos.
+  // Son pocos canales que se van reusando: si suenan mil cosas a la vez no se carga el teléfono.
+  desde(lado, vol, fn) {
+    if (!this.ctx) { fn(); return; }
+    if (!this.canales) this.canales = Array.from({ length: 10 }, () => {
+      const g = this.ctx.createGain(), p = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null, fl = this.ctx.createBiquadFilter();
+      fl.type = 'lowpass'; g.connect(fl); if (p) { fl.connect(p); p.connect(this.master); } else fl.connect(this.master);
+      return { g, p, fl };
+    });
+    const c = this.canales[this.nCanal = ((this.nCanal || 0) + 1) % this.canales.length];
+    c.g.gain.value = vol; if (c.p) c.p.pan.value = Math.max(-0.85, Math.min(0.85, lado)); c.fl.frequency.value = 900 + 17000 * vol * vol; // de lejos se oye más apagado
+    this.canal = c.g;
+    try { fn(); } finally { this.canal = null; }
+  }
+  get sal() { return this.canal || this.master; }
+  luego(fn, ms) { const c = this.canal; setTimeout(() => { this.canal = c; try { fn(); } finally { this.canal = null; } }, ms); }
+
   osc(tipo, f0, f1, dur, vol, cuando = 0, destino = null) {
     const c = this.ctx, t = c.currentTime + cuando;
     const o = c.createOscillator(), g = c.createGain();
@@ -147,7 +233,7 @@ class Sonido {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(destino || this.master);
+    o.connect(g); g.connect(destino || this.sal);
     o.start(t); o.stop(t + dur + 0.02);
   }
 
@@ -161,7 +247,7 @@ class Sonido {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.95);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.06);
-    o.connect(g); g.connect(this.master);
+    o.connect(g); g.connect(this.sal);
     o.start(t); o.stop(t + dur + 0.1);
   }
 
@@ -178,7 +264,7 @@ class Sonido {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(fl); fl.connect(g); g.connect(this.master);
+    s.connect(fl); fl.connect(g); g.connect(this.sal);
     s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
   }
 
@@ -206,7 +292,7 @@ class Sonido {
     const graves = c.createGain(); graves.gain.value = 0.8;
     o1.connect(mezcla); o2.connect(mezcla); mezcla.connect(sat); sat.connect(fl); fl.connect(env);
     sub.connect(graves); graves.connect(env);
-    env.connect(this.master);
+    env.connect(this.sal);
     for (const o of [o1, o2, sub]) { o.start(t0); o.stop(t0 + 3.2); }
     // escape que raspa mientras acelera
     this.ruido(1.35, 0.22, 'bandpass', 900, 3200, 3, 0.05);
@@ -220,7 +306,14 @@ class Sonido {
   play(nombre) {
     if (!this.ctx || !this.activo) return;
     switch (nombre) {
-      case 'boton': this.osc('triangle', 660, 990, 0.08, 0.25); break;
+      // tecla de madera: golpecito seco abajo y una nota que sube al soltar
+      case 'boton': if (this.limite(nombre, 0.05)) { this.osc('sine', 260, 120, 0.05, 0.3); this.ruido(0.025, 0.1, 'bandpass', 2600, 1600, 1.5); this.osc('triangle', 720, 1080, 0.07, 0.17, 0.028); } break;
+      case 'pestana': this.ruido(0.11, 0.07, 'bandpass', 700, 2600, 1.4); this.osc('triangle', 520, 780, 0.07, 0.12, 0.02); break;
+      case 'ventana': this.ruido(0.12, 0.05, 'bandpass', 900, 2400, 1.2); this.osc('sine', 330, 520, 0.09, 0.1); break;
+      case 'compra': [988, 1319].forEach((f, i) => { this.osc('square', f, f, 0.09, 0.05, i * 0.07); this.osc('triangle', f, f, 0.3, 0.16, i * 0.07); }); this.ruido(0.14, 0.12, 'highpass', 5000, 9000, 1, 0.05); break;
+      case 'letra': this.osc('sine', 190, 70, 0.1, 0.3); this.ruido(0.05, 0.12, 'bandpass', 2400, 900, 1.2); break;
+      case 'porton-va': this.ruido(0.3, 0.16, 'lowpass', 500, 1100, 1); this.osc('sawtooth', 70, 96, 0.26, 0.035); break;
+      case 'porton': this.osc('sine', 130, 38, 0.4, 0.6); this.ruido(0.22, 0.32, 'lowpass', 1400, 160); [392, 588, 931].forEach((f) => this.osc('triangle', f, f * 0.99, 0.5, 0.05, 0.02)); break;
       case 'carta': if (this.limite(nombre, 0.04)) this.osc('square', 1200, 1500, 0.04, 0.08); break;
       case 'error': this.osc('square', 220, 160, 0.18, 0.12); break;
       case 'tirar':
@@ -282,6 +375,28 @@ class Sonido {
         [523, 659, 784, 1047].forEach((f, i) => this.osc('square', f, f, 0.14, 0.1, i * 0.08));
         break;
       case 'tic': this.osc('square', 880, 880, 0.07, 0.12); break;
+      case 'vs-entra': this.ruido(0.4, 0.2, 'bandpass', 400, 2600, 1.2); this.ruido(0.4, 0.16, 'bandpass', 2600, 500, 1.2, 0.08); break;
+      case 'vs-choque':
+        // espadas que chocan: metal agudo, golpe grave y un brillo que queda sonando
+        this.ruido(0.5, 0.5, 'lowpass', 2400, 90, 1);
+        this.osc('sine', 120, 38, 0.45, 0.6);
+        [1870, 2490, 3130].forEach((f, i) => this.osc('triangle', f, f * 0.985, 0.9, 0.09 - i * 0.02));
+        this.ruido(0.18, 0.25, 'bandpass', 5200, 3800, 5);
+        break;
+      case 'cuenta': this.osc('square', 660, 660, 0.12, 0.13); this.osc('sine', 165, 120, 0.15, 0.3); break;
+      case 'pelear':
+        this.ruido(0.5, 0.35, 'lowpass', 1800, 120, 1);
+        this.osc('sine', 110, 45, 0.35, 0.5);
+        [392, 523, 659, 784].forEach((f, i) => { this.osc('sawtooth', f, f, 0.32, 0.07, 0.05 + i * 0.07); this.osc('triangle', f * 2, f * 2, 0.3, 0.1, 0.05 + i * 0.07); });
+        break;
+      case 'contador': if (this.limite(nombre, 0.045)) this.osc('square', 1100 + Math.random() * 300, 1500, 0.035, 0.05); break;
+      case 'anuncio':
+        // golpe de tambor + fanfarria corta, para las rachas
+        this.osc('sine', 120, 40, 0.3, 0.5); this.ruido(0.22, 0.25, 'lowpass', 2200, 300);
+        [659, 880, 1175].forEach((f, i) => { this.osc('sawtooth', f, f, 0.2, 0.06, 0.08 + i * 0.08); this.osc('triangle', f, f * 1.01, 0.32, 0.14, 0.08 + i * 0.08); });
+        break;
+      case 'golpe-corona': this.osc('sine', 140, 50, 0.22, 0.45); this.ruido(0.16, 0.22, 'lowpass', 1200, 200); [1047, 1319].forEach((f, i) => this.osc('triangle', f, f, 0.22, 0.12, 0.03 + i * 0.05)); break;
+      case 'cofre-llega': this.ruido(0.25, 0.14, 'bandpass', 500, 2200, 1.3); this.osc('sine', 160, 50, 0.25, 0.45, 0.22); this.ruido(0.2, 0.2, 'lowpass', 900, 150, 1, 0.22); break;
       case 'portal': if (this.limite(nombre, 0.15)) { this.osc('sine', 160, 520, 0.4, 0.1); this.ruido(0.45, 0.08, 'bandpass', 300, 1400, 3); } break;
       case 'cuerno': this.osc('sawtooth', 147, 147, 0.55, 0.1); this.osc('sawtooth', 196, 196, 0.7, 0.1, 0.3); this.osc('triangle', 294, 294, 0.7, 0.08, 0.3); break;
       case 'victoria':
@@ -302,10 +417,25 @@ class Sonido {
         break;
       case 'cofre-cae': this.osc('sine', 150, 45, 0.3, 0.55); this.ruido(0.25, 0.22, 'lowpass', 900, 150); this.osc('square', 300, 120, 0.06, 0.05); break;
       case 'cofre-carga':
-        this.subida('sawtooth', 160, 620, 0.76, 0.07);
-        this.subida('triangle', 320, 1240, 0.76, 0.1);
-        [0, 0.18, 0.34, 0.48, 0.6, 0.7].forEach((d) => this.ruido(0.06, 0.12, 'lowpass', 1400, 300, 1, d));
+        this.subida('sawtooth', 160, 720, 0.6, 0.07);
+        this.subida('triangle', 320, 1440, 0.6, 0.1);
+        [0, 0.15, 0.28, 0.39, 0.48, 0.55].forEach((d) => this.ruido(0.06, 0.12, 'lowpass', 1400, 300, 1, d));
         break;
+      // cada golpe al cofre suena más agudo; si cambia de color, salta una quinta
+      case 'cofre-golpe-1': case 'cofre-golpe-2': case 'cofre-golpe-3': {
+        const n = +nombre.slice(-1), f = [0, 392, 494, 587][n];
+        this.osc('sine', 170 + n * 25, 60, 0.18, 0.5); this.ruido(0.1, 0.24, 'lowpass', 1500 + n * 500, 300);
+        this.osc('triangle', f, f, 0.32, 0.16, 0.02); this.osc('triangle', f * 1.5, f * 1.5, 0.3, 0.1, 0.05);
+        break;
+      }
+      case 'cofre-sube':
+        [659, 880, 1109, 1319, 1760].forEach((f, i) => { this.osc('triangle', f, f, 0.36, 0.15, i * 0.045); this.osc('square', f, f, 0.1, 0.025, i * 0.045); });
+        this.ruido(0.5, 0.14, 'highpass', 3500, 9000); this.osc('sine', 90, 45, 0.4, 0.45);
+        break;
+      case 'latido': this.osc('sine', 78, 42, 0.16, 0.65); this.osc('sine', 70, 40, 0.18, 0.5, 0.2); break;
+      case 'trueno': this.ruido(0.05, 0.3, 'highpass', 2500, 6000); this.ruido(0.9, 0.34, 'lowpass', 900, 70, 1, 0.03); this.osc('sine', 80, 30, 0.7, 0.45, 0.03); break;
+      case 'barra': if (this.limite(nombre, 0.045)) { this.barraN = ((this.barraN || 0) + 1) % 12; const f = 620 * 2 ** (this.barraN / 12); this.osc('triangle', f, f, 0.05, 0.07); } break;
+      case 'nueva': [784, 988, 1175, 1568, 1976].forEach((f, i) => this.osc('triangle', f, f, 0.3, 0.13, i * 0.06)); this.ruido(0.3, 0.08, 'highpass', 5000, 9000, 1, 0.2); break;
       case 'estallido': this.ruido(0.6, 0.3, 'lowpass', 3000, 200); this.osc('sine', 110, 40, 0.4, 0.4); break;
       case 'woosh': this.ruido(0.28, 0.14, 'bandpass', 600, 2400, 1.2); break;
       case 'suspenso': [587, 698].forEach((f, i) => this.osc('triangle', f, f * 1.01, 0.18, 0.12, i * 0.16)); break;
@@ -326,6 +456,34 @@ class Sonido {
       case 'moneda': this.osc('square', 1318, 1318, 0.06, 0.08); this.osc('square', 1760, 1760, 0.12, 0.08, 0.06); break;
       case 'mejora': [523, 659, 784, 1047, 1319].forEach((f, i) => this.osc('triangle', f, f, 0.3, 0.2, i * 0.07)); break;
       case 'moto': this.motoFuerte(); break;
+      case 'lamento': this.osc('sine', 700, 380, 1.4, 0.12); this.osc('triangle', 705, 385, 1.4, 0.06); this.ruido(1.2, 0.08, 'bandpass', 1800, 700, 2); break;
+      case 'gruñido': if (this.limite(nombre, 0.25)) { this.osc('sawtooth', 90, 60, 0.45, 0.1); this.ruido(0.4, 0.12, 'lowpass', 500, 200, 2); } break;
+      case 'sirena':
+        // la sirena del patrullero: sube y baja tres veces, y el frenazo
+        for (let i = 0; i < 3; i++) { this.osc('square', 680, 1050, 0.3, 0.07, i * 0.5); this.osc('square', 1050, 680, 0.2, 0.07, i * 0.5 + 0.3); }
+        this.ruido(0.45, 0.18, 'bandpass', 2600, 1400, 3, 1.05);
+        break;
+      case 'puerta': this.ruido(0.07, 0.25, 'lowpass', 900, 300, 1); this.osc('sine', 140, 70, 0.1, 0.18); this.ruido(0.07, 0.22, 'lowpass', 900, 300, 1, 0.22); break;
+      case 'helice':
+        // aspas del helicóptero: golpes de aire rápidos que se van apagando
+        for (let i = 0; i < 14; i++) this.ruido(0.05, 0.16 * (1 - i / 16), 'lowpass', 500, 160, 2, i * 0.075);
+        this.osc('sawtooth', 70, 90, 1.0, 0.05);
+        break;
+      case 'tanque':
+        this.ruido(1.2, 0.2, 'lowpass', 260, 120, 2);
+        this.osc('sawtooth', 42, 55, 1.1, 0.09);
+        for (let i = 0; i < 8; i++) this.ruido(0.04, 0.08, 'bandpass', 1800, 1200, 4, 0.1 + i * 0.12);
+        break;
+      case 'paso': if (this.limite(nombre, 0.12)) this.ruido(0.05, 0.07, 'lowpass', 420 + Math.random() * 160, 160); break;
+      case 'acierto': if (this.limite(nombre, 0.05)) { this.osc('square', 1500, 1050, 0.04, 0.07); this.ruido(0.03, 0.09, 'highpass', 3500, 5000); } break;
+      case 'acierto-mata': this.osc('triangle', 1175, 1175, 0.07, 0.16); this.osc('triangle', 1760, 1760, 0.14, 0.16, 0.06); break;
+      case 'aire': if (this.limite(nombre, 0.08)) this.ruido(0.14, 0.12, 'bandpass', 900, 2600, 1.4); break;
+      case 'motos': this.osc('sawtooth', 70, 160, 0.5, 0.08); this.osc('square', 72, 170, 0.5, 0.06, 0.05); this.osc('sawtooth', 160, 110, 0.4, 0.06, 0.5); break;
+      case 'metralla': if (this.limite(nombre, 0.07)) { this.ruido(0.05, 0.16, 'bandpass', 1600, 700, 2); this.osc('square', 220, 90, 0.04, 0.05); } break;
+      case 'obus':
+        if (!this.limite(nombre, 0.1)) break;
+        this.ruido(0.35, 0.45, 'lowpass', 1400, 120); this.osc('sine', 110, 38, 0.35, 0.4);
+        break;
       case 'grito': this.ruido(0.5, 0.25, 'bandpass', 900, 600, 1.5); this.osc('sawtooth', 260, 180, 0.45, 0.08); break;
       case 'trueno':
         this.ruido(0.08, 0.5, 'highpass', 3000, 6000);
@@ -349,6 +507,29 @@ class Sonido {
         this.ruido(0.25, 0.25, 'bandpass', 900, 300, 1.2, 0.02);
         for (let i = 0; i < 3; i++) this.ruido(0.03, 0.15, 'highpass', 4000, 6000, 1, 0.06 + i * 0.05 + Math.random() * 0.03);
         break;
+      // primera persona: especiales, cosas para agarrar, medallas
+      case 'marulo': this.osc('square', 2100, 2100, 0.05, 0.09); this.osc('triangle', 3150, 3150, 0.16, 0.13, 0.03); this.ruido(0.05, 0.16, 'highpass', 5000, 8000); break;
+      case 'critico': if (this.limite(nombre, 0.05)) { this.ruido(0.09, 0.4, 'bandpass', 1500, 500, 2); this.osc('sine', 170, 60, 0.16, 0.4); this.osc('square', 1300, 900, 0.05, 0.07); } break;
+      case 'esp-listo': [784, 1175, 1568].forEach((f, i) => this.osc('triangle', f, f, 0.12, 0.09, i * 0.05)); break;
+      case 'esp-aire': this.ruido(0.45, 0.4, 'bandpass', 500, 2600, 1.6); this.subida('sine', 140, 420, 0.3, 0.16); break;
+      case 'esp-tiro': this.ruido(0.3, 0.45, 'lowpass', 1800, 160); this.osc('sine', 150, 42, 0.34, 0.45); this.osc('sawtooth', 420, 120, 0.2, 0.08); break;
+      case 'esp-magia': [523, 659, 784, 1047, 1319].forEach((f, i) => this.osc('triangle', f, f * 1.02, 0.2, 0.1, i * 0.05)); this.ruido(0.4, 0.12, 'highpass', 3500, 8000); break;
+      case 'esp-furia': this.osc('sawtooth', 90, 210, 0.4, 0.16); this.osc('square', 180, 420, 0.4, 0.07); this.ruido(0.4, 0.25, 'bandpass', 500, 1800, 2); break;
+      case 'esp-gancho': this.ruido(0.22, 0.35, 'bandpass', 2600, 700, 4); this.osc('triangle', 900, 240, 0.24, 0.16); break;
+      case 'trompo': if (this.limite(nombre, 0.1)) this.ruido(0.2, 0.3, 'bandpass', 700, 1900, 2); break;
+      case 'planchazo': this.osc('sine', 120, 32, 0.45, 0.6); this.ruido(0.4, 0.5, 'lowpass', 1500, 90); this.ruido(0.25, 0.12, 'highpass', 2500, 5000, 1, 0.08); break;
+      case 'cama': this.osc('sine', 130, 620, 0.32, 0.4); this.osc('triangle', 260, 900, 0.22, 0.12, 0.03); break;
+      case 'cosa-sale': [1047, 1319].forEach((f, i) => this.osc('sine', f, f, 0.14, 0.07, i * 0.08)); break;
+      case 'cosa': [660, 880, 1320].forEach((f, i) => this.osc('triangle', f, f * 1.01, 0.12, 0.16, i * 0.055)); this.ruido(0.08, 0.12, 'highpass', 4000, 7000); break;
+      case 'racha': [392, 523, 659, 784].forEach((f, i) => { this.osc('sawtooth', f, f, 0.18, 0.08, i * 0.07); this.osc('triangle', f * 2, f * 2, 0.16, 0.08, i * 0.07); }); this.ruido(0.5, 0.2, 'highpass', 3000, 7000, 1, 0.26); break;
+      case 'medalla': this.osc('triangle', 988, 988, 0.1, 0.13); this.osc('triangle', 1319, 1319, 0.22, 0.13, 0.08); break;
+      case 'campeon': [147, 196, 220].forEach((f, i) => { this.osc('sawtooth', f, f, 0.3, 0.1, i * 0.14); this.osc('square', f / 2, f / 2, 0.32, 0.08, i * 0.14); }); break;
+      case 'susurro': this.subida('sine', 300, 180, 0.9, 0.12); this.ruido(1.1, 0.14, 'bandpass', 2600, 600, 4, 0.1); this.osc('sawtooth', 58, 40, 1.1, 0.12); break;
+      case 'crece': if (this.limite(nombre, 0.3)) { this.osc('sawtooth', 60, 140, 0.6, 0.12); this.osc('sine', 90, 45, 0.6, 0.35); this.ruido(0.5, 0.16, 'lowpass', 300, 1200, 3); } break;
+      case 'caosfx': if (this.limite(nombre, 0.35)) { this.osc('triangle', 520, 1040, 0.12, 0.14); this.osc('sine', 1040, 1560, 0.1, 0.08, 0.07); } break;
+      case 'ataja': if (this.limite(nombre, 0.1)) { this.ruido(0.07, 0.45, 'lowpass', 1600, 400); this.osc('sine', 220, 120, 0.12, 0.3); this.osc('square', 1400, 1700, 0.08, 0.06, 0.08); } break;
+      case 'chatarra': if (this.limite(nombre, 0.1)) { this.ruido(0.07, 0.22, 'bandpass', 3000, 1700, 5); this.osc('triangle', 1100, 1050, 0.14, 0.1, 0.03); this.osc('square', 1760, 1760, 0.09, 0.05, 0.1); } break;
+      case 'chancleta': if (this.limite(nombre, 0.08)) this.ruido(0.07, 0.5, 'bandpass', 1700, 600, 2); break;
       case 'mecha': if (this.limite(nombre, 0.08)) this.ruido(0.18, 0.08, 'highpass', 5000, 8000); break;
       case 'catapulta': if (this.limite(nombre, 0.1)) { this.osc('triangle', 180, 70, 0.25, 0.25); this.ruido(0.3, 0.15, 'bandpass', 700, 300, 2); } break;
       case 'roca': if (this.limite(nombre, 0.08)) { this.osc('sine', 100, 40, 0.4, 0.45); this.ruido(0.45, 0.4, 'lowpass', 1200, 100); } break;
@@ -369,10 +550,21 @@ class Sonido {
     switch (e.tipo) {
       case 'portal': this.play('portal'); break;
       case 'jugar': {
+        // cada carta tiene su sonido y dice lo suyo
+        const propia = e.team === 0, v = VOCES[e.carta];
+        this.sonidoCarta(e.carta, propia);
+        if (v && !e.muda) { const frase = fraseDe(e); this.luego(() => this.decir(frase, { pitch: v.p, rate: v.r, prio: propia ? 2 : 1, vol: propia ? 1 : 0.6 }), 180); }
+        if (e.carta === 'pombero') { this.play('roca'); this.play('susurro'); break; }
+        if (e.carta === 'bondi') { this.luego(() => this.play('aterriza'), 260); break; }
         if (e.carta === 'fisura') { this.play('moto'); break; }
+        if (e.carta === 'patrullero') { this.play('sirena'); break; }
+        if (CARTAS[e.carta]?.zombi) { this.play('gruñido'); if (CARTAS[e.carta].tipo === 'tropa') this.luego(() => this.play('aterriza'), 260); break; }
+        if (e.carta === 'helicoptero') { this.play('helice'); break; }
+        if (e.carta === 'tanque') { this.play('tanque'); this.luego(() => this.play('aterriza'), 300); break; }
+        if (e.carta === 'motochorros') { this.play('motos'); break; }
         const hechizo = CARTAS[e.carta]?.tipo === 'hechizo';
         this.play(e.carta === 'meteorito' ? 'meteoro' : e.carta === 'fardo' ? 'fardo' : 'tirar');
-        if (!hechizo) setTimeout(() => this.play('aterriza'), 260);
+        if (!hechizo) this.luego(() => this.play('aterriza'), 260);
         break;
       }
       case 'golpe':
@@ -384,10 +576,17 @@ class Sonido {
         else if (e.carta === 'lobizon' || e.carta === 'yacare') this.play('rugido');
         else if (e.carta === 'murcielagos' || e.carta === 'vizcachas' || e.carta === 'sapo' || e.carta === 'yarara') this.play('mordisco');
         else if (e.carta === 'nandu') this.play('pico');
+        else if (e.carta === 'pombero') this.play('rugido');
+        else if (e.carta === 'bondi' || e.carta === 'arquero') this.play('golpe');
         else this.play('espada');
         break;
       case 'disparo':
         if (e.visual === 'bala') this.play('canon');
+        else if (e.visual === 'chancleta' || e.visual === 'brasa' || e.visual === 'chatarra') this.play('honda');
+        else if (e.visual === 'metralla') this.play('metralla');
+        else if (e.visual === 'acido' || e.visual === 'lagrima') this.play('honda');
+        else if (e.visual === 'calavera') this.play('fuego');
+        else if (e.visual === 'obus') this.play('obus');
         else if (e.visual === 'virote') this.play('virote');
         else if (e.visual === 'piedra') this.play('honda');
         else if (e.visual === 'petardo') this.play('mecha');
@@ -400,12 +599,22 @@ class Sonido {
         else if (e.visual === 'fuego') this.play('fuego');
         else if (e.visual === 'petardo') this.play('petardo');
         else if (e.visual === 'roca') this.play('roca');
-        else if (e.visual === 'bomba') this.play('bomba');
+        else if (e.visual === 'bomba' || e.visual === 'obus') this.play('bomba');
+        else if (e.visual === 'chancleta') this.play('chancleta');
+        else if (e.visual === 'brasa') this.play('fuego');
+        else if (e.visual === 'chatarra') this.play('chatarra');
+        else if (e.visual === 'metralla') { if (this.ctx && this.activo && this.limite('chasquido', 0.08)) this.ruido(0.03, 0.08, 'highpass', 3000, 5000); }
         else this.play('impacto');
         break;
-      case 'explosion': this.play(e.tipo === 'bomba' ? 'bomba' : 'explosion'); break;
+      case 'aire': this.play('aire'); break;
+      case 'esquiva': this.play('woosh'); break;
+      case 'explosion': this.play(e.sub === 'bomba' ? 'bomba' : 'explosion'); break;
       case 'rayo': this.play('trueno'); break;
-      case 'grito': this.play('grito'); this.hablar('¡Muerte a la gorra!'); break;
+      case 'grito':
+        if (e.carta === 'llorona') { this.play('lamento'); this.decir('¡Aaaay, mis hijos!', { pitch: 1.6, rate: 0.7, prio: 4 }); }
+        else if (e.carta === 'pombero') this.aullido(0.6);
+        else { this.play('grito'); this.decir('¡Muerte a la gorra!', { pitch: 0.7, prio: 4 }); }
+        break;
       case 'tormenta': this.play('trueno'); this.play('meteoro'); break;
       case 'helada': this.play('helada'); break;
       case 'mate': this.play('mate'); break;
@@ -413,6 +622,21 @@ class Sonido {
       case 'carga': this.play('galope'); break;
       case 'lanzazo': this.play('lanzazo'); break;
       case 'genera': this.play('brote'); break;
+      case 'bajan': this.play('puerta'); this.decir('¡Alto, policía!', { pitch: 0.9, rate: 1.15, prio: 4 }); break;
+      case 'baja1': this.play('puerta'); break;
+      case 'aullido': {
+        // cada 5 segundos: el aullido siempre, y una de cada dos veces además te pide algo a los gritos
+        const k = (e.k || 0) / 100;
+        this.aullido(k);
+        if (e.n % 2 === 0) { const frase = fraseDe(e, 'pombero'); this.luego(() => this.decir(frase, { pitch: 0.1, rate: 0.72 - k * 0.12, prio: 3 }), 900); }
+        break;
+      }
+      case 'crece': this.play('crece'); break;
+      case 'ataja': this.play('ataja'); break;
+      case 'caosOferta': this.play('cuerno'); break;
+      case 'caosElegido': this.play('mejora'); break;
+      case 'caosFx': this.play('caosfx'); break;
+      case 'junta': this.play('chatarra'); break;
       case 'chispazo': this.play('chispas'); break;
       case 'cadena': this.play('chispas'); break;
       case 'aparece': this.play(e.visual === 'viento' ? 'meteoro' : 'aplasta'); break;
@@ -424,12 +648,21 @@ class Sonido {
       case 'llamarada': this.play('fuego'); break;
       case 'brota': this.play('brote'); break;
       case 'pulso':
-        if (e.tipo === 'sismo') this.play('roca');
-        else if (e.tipo === 'granizo') this.play('hielo');
-        else if (e.tipo === 'zonda' && e.n === 0) this.play('fardo');
-        else if (e.tipo === 'jejenes' && e.n % 3 === 0) this.play('zumbido');
+        if (e.sub === 'sismo') this.play('roca');
+        else if (e.sub === 'granizo') this.play('hielo');
+        else if (e.sub === 'zonda' && e.n === 0) this.play('fardo');
+        else if (e.sub === 'jejenes' && e.n % 3 === 0) this.play('zumbido');
         break;
       case 'muerte': this.play('muerte'); break;
+      case 'especial': this.play({ torbellino: 'esp-aire', salto: 'esp-aire', embate: 'esp-aire', bomba: 'esp-tiro', curar: 'esp-magia', escudo: 'esp-magia', humo: 'esp-aire', refuerzo: 'cuerno', gancho: 'esp-gancho', iman: 'esp-gancho', furia: 'esp-furia' }[e.sub] || 'woosh'); break;
+      case 'trompo': this.play('trompo'); break;
+      case 'planchazo': this.play('planchazo'); break;
+      case 'cama': this.play('cama'); break;
+      case 'iman': this.play('esp-aire'); break;
+      case 'cosaSale': this.play('cosa-sale'); break;
+      case 'cosaVa': this.play('cosa'); break;
+      case 'bajan1p': this.play('brote'); break;
+      case 'campeon': this.play('campeon'); break;
       case 'torreCae': this.play('torre'); break;
       case 'corona': this.play('corona'); break;
       case 'reyActivo': this.play('rey'); break;
@@ -597,7 +830,31 @@ class Sonido {
     tick();
   }
 
+  // Lluvia de fondo (mapa de la Villa): ruido filtrado en bucle que entra y sale despacio
+  lluvia(prender) {
+    if (!this.ctx || !this.ruidoBuf) return;
+    const c = this.ctx, t = c.currentTime;
+    if (prender) {
+      if (this.nodoLluvia) return;
+      const s = c.createBufferSource(); s.buffer = this.ruidoBuf; s.loop = true;
+      const fl = c.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = 1500; fl.Q.value = 0.4;
+      const fl2 = c.createBiquadFilter(); fl2.type = 'highpass'; fl2.frequency.value = 400;
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 1.2);
+      s.connect(fl); fl.connect(fl2); fl2.connect(g); g.connect(this.master);
+      s.start(t);
+      this.nodoLluvia = { s, g };
+    } else if (this.nodoLluvia) {
+      const { s, g } = this.nodoLluvia;
+      this.nodoLluvia = null;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+      s.stop(t + 0.7);
+    }
+  }
+
   pararMusica() {
+    this.lluvia(false);
     if (this.musica) clearInterval(this.musica);
     this.musica = null;
     this.musicaTipo = null;
@@ -613,7 +870,7 @@ class Sonido {
   }
 
   acelerarMusica() {
-    if (this.musica && this.musicaTipo === 'batalla') this.iniciarMusica(150);
+    if (this.musica && this.musicaTipo === 'batalla') { const ll = !!this.nodoLluvia; this.iniciarMusica(150); if (ll) this.lluvia(true); }
   }
 }
 

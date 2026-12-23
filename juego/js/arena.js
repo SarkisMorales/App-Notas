@@ -35,7 +35,158 @@ export const PALETAS = {
     flores: ['#9be9ff', '#ffffff', '#c8b8ff'], mata: '#a9c6e2', musgo: '#ffffff', enAgua: 'hielo', ambiente: 'nieve',
     luz: 'rgba(235,248,255,', vineta: 'rgba(20,40,80,',
   },
+  // mapa exclusivo: barro, charcos, botellas tiradas, casillas de chapa y lluvia
+  villa: {
+    fondo: '#4e3d2b', fondo2: '#443524', fondoL: '#5d4a35', pasto: ['#7c6447', '#745d41'], pastoO: '#5b4630', pastoL: '#97805f',
+    mancha: 'rgba(160,170,190,0.07)', sombraMancha: 'rgba(40,25,10,0.12)',
+    camino: '#5a4632', caminoO: '#3e2f20', caminoL: '#6d5843', agua: ['#4b5a3c', '#6d7d52'], aguaO: '#38442c', espuma: 'rgba(210,215,190,0.55)',
+    orilla: '#3e2f20', orillaL: '#5e4a34', piedra: '#a7a59f', piedraO: '#7c7a74', piedraL: '#c9c7c0',
+    madera: '#8a7a64', maderaO: '#5c5040', maderaL: '#a8977d', borde: '#9a4a2a', bordeL: '#c4643a', deco: 'villa',
+    flores: [], mata: '#5f6a3a', musgo: '#4a3a28', enAgua: 'basura', ambiente: 'lluvia', basura: true,
+    luz: 'rgba(200,210,230,', vineta: 'rgba(15,15,25,',
+  },
 };
+
+const BOTELLAS = [['#2f7a3a', '#6fcf7a'], ['#6b3a16', '#c07a3a'], ['#2a5f8a', '#8fd0ff'], ['#d8e6ee', '#ffffff']];
+// Botella tirada en el piso (vidrio verde o marrón, o de plástico)
+function botella(ctx, x, y, k, rot, col) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(k * 0.02, k * 0.05, k * 0.2, k * 0.06, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = col[0]; ctx.strokeStyle = OL; ctx.lineWidth = Math.max(1, k * 0.025);
+  rrPath(ctx, -k * 0.16, -k * 0.055, k * 0.22, k * 0.11, k * 0.05); ctx.fill(); ctx.stroke();
+  rrPath(ctx, k * 0.05, -k * 0.028, k * 0.12, k * 0.056, k * 0.02); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = col[1]; ctx.globalAlpha = 0.75;
+  rrPath(ctx, -k * 0.13, -k * 0.04, k * 0.16, k * 0.025, k * 0.012); ctx.fill();
+  ctx.globalAlpha = 1;
+  if (col[0] === '#d8e6ee') { ctx.fillStyle = '#e8463a'; ctx.fillRect(-k * 0.09, -k * 0.055, k * 0.07, k * 0.11); ctx.fillStyle = '#2a5fd0'; ctx.fillRect(k * 0.15, -k * 0.03, k * 0.03, k * 0.06); }
+  ctx.restore();
+}
+
+// Charco de barro con el cielo reflejado
+function charco(ctx, x, y, rx, ry, rnd) {
+  ctx.fillStyle = 'rgba(40,28,16,0.55)';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; const r = 0.8 + rnd() * 0.35; ctx.lineTo(x + Math.cos(a) * rx * r * 1.12, y + Math.sin(a) * ry * r * 1.12); }
+  ctx.closePath(); ctx.fill();
+  const g = ctx.createLinearGradient(x, y - ry, x, y + ry);
+  g.addColorStop(0, '#6f7a88'); g.addColorStop(0.55, '#4b5462'); g.addColorStop(1, '#3a3530');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; const r = 0.78 + rnd() * 0.3; ctx.lineTo(x + Math.cos(a) * rx * r, y + Math.sin(a) * ry * r); }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(220,230,245,0.35)';
+  ctx.beginPath(); ctx.ellipse(x - rx * 0.25, y - ry * 0.3, rx * 0.4, ry * 0.12, -0.1, 0, TAU); ctx.fill();
+}
+
+// Mugre de la villa adentro de la arena: barro, charcos, botellas, latas, bolsas y gomas
+function basuraVilla(ctx, X, Y, T, rnd, pal, libre) {
+  // manchones de barro húmedo
+  for (let i = 0; i < 34; i++) {
+    const x = rnd() * W, y = rnd() * H;
+    if (y > RIO_A - 0.6 && y < RIO_B + 0.6) continue;
+    const rx = T * (0.5 + rnd() * 1.3), ry = rx * (0.45 + rnd() * 0.25);
+    ctx.fillStyle = rnd() < 0.5 ? 'rgba(60,42,24,0.45)' : 'rgba(85,62,38,0.4)';
+    ctx.beginPath();
+    for (let k = 0; k < 9; k++) { const a = (k / 9) * TAU; const r = 0.7 + rnd() * 0.5; ctx.lineTo(X(x) + Math.cos(a) * rx * r, Y(y) + Math.sin(a) * ry * r); }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.beginPath(); ctx.ellipse(X(x) - rx * 0.2, Y(y) - ry * 0.3, rx * 0.35, ry * 0.15, 0, 0, TAU); ctx.fill();
+  }
+  // huellas de zapatillas y de ruedas en el barro
+  ctx.strokeStyle = 'rgba(45,30,18,0.35)'; ctx.lineWidth = Math.max(1, T * 0.06);
+  for (let i = 0; i < 6; i++) {
+    const x = 1 + rnd() * (W - 2), y0 = rnd() < 0.5 ? 9 + rnd() * 5 : H - 14 + rnd() * 5;
+    ctx.beginPath(); ctx.moveTo(X(x), Y(y0)); ctx.bezierCurveTo(X(x + 1), Y(y0 + 1), X(x - 1), Y(y0 + 2), X(x + 0.3), Y(y0 + 3.2)); ctx.stroke();
+  }
+  // charcos
+  for (let i = 0; i < 16; i++) {
+    const x = 0.8 + rnd() * (W - 1.6), y = 0.8 + rnd() * (H - 1.6);
+    if (!libre(x, y, 0.9)) continue;
+    charco(ctx, X(x), Y(y), T * (0.35 + rnd() * 0.5), T * (0.18 + rnd() * 0.18), rnd);
+  }
+  // botellas, latas, bolsas y alguna goma vieja
+  for (let i = 0; i < 150; i++) {
+    const x = rnd() * W, y = rnd() * H;
+    if (!libre(x, y, 0.4)) continue;
+    const r = rnd(), k = T * (0.9 + rnd() * 0.5);
+    if (r < 0.55) botella(ctx, X(x), Y(y), k, rnd() * TAU, BOTELLAS[Math.floor(rnd() * BOTELLAS.length)]);
+    else if (r < 0.72) {
+      // lata aplastada
+      ctx.save(); ctx.translate(X(x), Y(y)); ctx.rotate(rnd() * 3);
+      ctx.fillStyle = ['#c8303a', '#d8d8e0', '#2a6ad0', '#e0b020'][Math.floor(rnd() * 4)]; ctx.strokeStyle = OL; ctx.lineWidth = Math.max(1, k * 0.02);
+      rrPath(ctx, -k * 0.07, -k * 0.045, k * 0.14, k * 0.09, k * 0.02); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(-k * 0.05, -k * 0.035, k * 0.1, k * 0.015);
+      ctx.restore();
+    } else if (r < 0.86) {
+      // bolsa de nylon
+      ctx.fillStyle = rnd() < 0.5 ? 'rgba(240,240,245,0.85)' : 'rgba(40,40,45,0.85)';
+      ctx.beginPath(); ctx.moveTo(X(x) - k * 0.12, Y(y)); ctx.quadraticCurveTo(X(x) - k * 0.05, Y(y) - k * 0.16, X(x) + k * 0.1, Y(y) - k * 0.05);
+      ctx.quadraticCurveTo(X(x) + k * 0.15, Y(y) + k * 0.06, X(x) - k * 0.12, Y(y)); ctx.fill();
+    } else if (r < 0.92) {
+      // goma de auto
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(X(x), Y(y) + k * 0.05, k * 0.24, k * 0.1, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#26262c'; ctx.beginPath(); ctx.ellipse(X(x), Y(y), k * 0.22, k * 0.13, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = pal.pasto[0]; ctx.beginPath(); ctx.ellipse(X(x), Y(y) - k * 0.01, k * 0.1, k * 0.055, 0, 0, TAU); ctx.fill();
+    } else {
+      // pastito ralo
+      mata(ctx, X(x), Y(y), k * 0.9, pal);
+    }
+  }
+}
+
+// Casilla de la villa: ladrillo hueco o chapa, techo de chapa, tanque de agua y alguna antena
+function casilla(ctx, x, y, s, r, r2) {
+  const lw = Math.max(1, s * 0.045);
+  ctx.lineJoin = 'round';
+  const w = s * (0.8 + r2 * 0.5), h = s * (0.6 + r * 0.35);
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath(); ctx.ellipse(x + s * 0.08, y + s * 0.04, w * 0.62, s * 0.14, 0, 0, TAU); ctx.fill();
+  const ladrillo = r < 0.55;
+  ctx.strokeStyle = OL; ctx.lineWidth = lw;
+  ctx.fillStyle = ladrillo ? '#c9683a' : ['#7f93a8', '#5f8a8a', '#a86a4a', '#8a8f98'][Math.floor(r2 * 4)];
+  ctx.fillRect(x - w / 2, y - h, w, h); ctx.strokeRect(x - w / 2, y - h, w, h);
+  ctx.save(); ctx.beginPath(); ctx.rect(x - w / 2, y - h, w, h); ctx.clip();
+  if (ladrillo) {
+    ctx.strokeStyle = 'rgba(120,50,20,0.55)'; ctx.lineWidth = Math.max(1, s * 0.02);
+    ctx.beginPath();
+    for (let f = 0, yy = y - h; yy < y; yy += s * 0.12, f++) {
+      ctx.moveTo(x - w / 2, yy); ctx.lineTo(x + w / 2, yy);
+      for (let xx = x - w / 2 + (f % 2 ? s * 0.1 : 0); xx < x + w / 2; xx += s * 0.2) { ctx.moveTo(xx, yy); ctx.lineTo(xx, yy + s * 0.12); }
+    }
+    ctx.stroke();
+    // revoque a medio hacer
+    if (r2 > 0.5) { ctx.fillStyle = '#b9b4a8'; ctx.fillRect(x - w / 2, y - h * 0.45, w * 0.4, h * 0.45); }
+  } else {
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = Math.max(1, s * 0.025);
+    ctx.beginPath(); for (let xx = x - w / 2; xx < x + w / 2; xx += s * 0.07) { ctx.moveTo(xx, y - h); ctx.lineTo(xx, y); } ctx.stroke();
+    ctx.fillStyle = 'rgba(140,70,30,0.35)'; ctx.fillRect(x - w / 2, y - h * 0.3, w, h * 0.3);
+  }
+  ctx.restore();
+  // puerta y ventana
+  ctx.fillStyle = r < 0.3 ? '#3a5a8a' : '#5a3a26'; ctx.strokeStyle = OL; ctx.lineWidth = lw;
+  ctx.fillRect(x - w * 0.32, y - h * 0.62, w * 0.2, h * 0.62); ctx.strokeRect(x - w * 0.32, y - h * 0.62, w * 0.2, h * 0.62);
+  ctx.fillStyle = r2 < 0.35 ? '#ffd86a' : '#2b3040';
+  ctx.fillRect(x + w * 0.05, y - h * 0.7, w * 0.24, h * 0.26); ctx.strokeRect(x + w * 0.05, y - h * 0.7, w * 0.24, h * 0.26);
+  // techo de chapa inclinado
+  ctx.fillStyle = ['#9aa4ae', '#b07a52', '#7d8a96'][Math.floor(r * 3)];
+  ctx.beginPath(); ctx.moveTo(x - w * 0.62, y - h + s * 0.04); ctx.lineTo(x + w * 0.6, y - h - s * 0.12); ctx.lineTo(x + w * 0.62, y - h - s * 0.04); ctx.lineTo(x - w * 0.6, y - h + s * 0.12); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // ruedas viejas encima del techo para que no se vuele
+  ctx.fillStyle = '#26262c'; ctx.beginPath(); ctx.ellipse(x - w * 0.2, y - h - s * 0.03, s * 0.08, s * 0.045, 0, 0, TAU); ctx.fill();
+  if (r2 > 0.4) {
+    // tanque de agua negro
+    ctx.fillStyle = '#26262c'; ctx.strokeStyle = OL;
+    rrPath(ctx, x + w * 0.12, y - h - s * 0.4, s * 0.24, s * 0.3, s * 0.06); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(x + w * 0.12 + s * 0.04, y - h - s * 0.36, s * 0.04, s * 0.22);
+  }
+  if (r > 0.7) {
+    // antena de tele
+    ctx.strokeStyle = '#3a3a44'; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(x - w * 0.4, y - h); ctx.lineTo(x - w * 0.4, y - h - s * 0.5);
+    ctx.moveTo(x - w * 0.55, y - h - s * 0.42); ctx.lineTo(x - w * 0.25, y - h - s * 0.48); ctx.stroke();
+  }
+}
+
 
 export function pintarArena(ctx, L, pal, semilla = 3) {
   const { T, ox, oy, cw, ch } = L;
@@ -132,8 +283,15 @@ export function pintarArena(ctx, L, pal, semilla = 3) {
     camino(ctx, pts, X, Y, T, pal, rnd, false);
   }
 
+  const libre = (x, y, m) => {
+    if (y > RIO_A - 0.4 && y < RIO_B + 0.4) return false;
+    if (CARRILES.some((c) => Math.abs(x - c) < 1.3 * m + 0.2) && ((y > 7 && y < RIO_A) || (y > RIO_B && y < H - 7))) return false;
+    for (const e of [0, 1]) for (const p of posicionesTorres(e)) { const mm = TORRES[p.tipo].medio + 0.5; if (Math.abs(x - p.x) < mm && Math.abs(y - p.y) < mm) return false; }
+    return true;
+  };
+  if (pal.basura) basuraVilla(ctx, X, Y, T, rnd, pal, libre);
   // matas, tréboles y flores
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < (pal.basura ? 0 : 260); i++) {
     const x = rnd() * W, y = rnd() * H;
     if (y > RIO_A - 0.4 && y < RIO_B + 0.4) continue;
     if (CARRILES.some((c) => Math.abs(x - c) < 1.3) && ((y > 7 && y < RIO_A) || (y > RIO_B && y < H - 7))) continue;
@@ -195,6 +353,69 @@ export function pintarArena(ctx, L, pal, semilla = 3) {
   gl.addColorStop(1, pal.vineta + '0.32)');
   ctx.fillStyle = gl;
   ctx.fillRect(0, 0, cw, ch);
+  ctx.restore();
+}
+
+// Piso de la arena visto desde adentro (modo Primera persona): solo lo que va pegado al suelo.
+// El río, los puentes, el borde, las matas y las torres se arman en 3D.
+export function pintarSuelo3D(ctx, T, pal, semilla = 3) {
+  const rnd = mulberry32(semilla);
+  const X = (x) => x * T, Y = (y) => y * T;
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    ctx.fillStyle = pal.pasto[(i + j) % 2];
+    ctx.fillRect(X(i), Y(j), T + 0.5, T + 0.5);
+  }
+  for (let i = 0; i < 60; i++) {
+    ctx.fillStyle = i % 3 ? pal.mancha : pal.sombraMancha;
+    ctx.beginPath();
+    ctx.ellipse(X(rnd() * W), Y(rnd() * H), T * (0.6 + rnd() * 2.2), T * (0.5 + rnd() * 1.6), rnd() * 3, 0, TAU);
+    ctx.fill();
+  }
+  textura(ctx, rnd, 0, 0, W * T, H * T, T, pal.pastoO, pal.pastoL, 6000);
+  textura(ctx, rnd, 0, 0, W * T, H * T, T * 0.7, pal.pastoO, pal.pastoL, 6000);
+  for (const cx of CARRILES) {
+    for (const [y0, y1] of [[7.4, RIO_A + 0.3], [RIO_B - 0.3, H - 7.4]]) {
+      const pts = [];
+      for (let y = y0; y <= y1 + 0.01; y += 0.32) pts.push([cx + (rnd() - 0.5) * 0.14, y, 1.06 + (rnd() - 0.5) * 0.14]);
+      camino(ctx, pts, X, Y, T, pal, rnd, true);
+    }
+  }
+  for (const e of [0, 1]) {
+    const yy = e === 0 ? H - 4.2 : 4.2;
+    const pts = [];
+    for (let x = 3.4; x <= 14.6; x += 0.32) pts.push([x, yy + (rnd() - 0.5) * 0.1, 0.66 + (rnd() - 0.5) * 0.1]);
+    camino(ctx, pts, X, Y, T, pal, rnd, false);
+  }
+  const libre = (x, y, m) => {
+    if (y > RIO_A - 0.4 && y < RIO_B + 0.4) return false;
+    if (CARRILES.some((c) => Math.abs(x - c) < 1.3 * m + 0.2) && ((y > 7 && y < RIO_A) || (y > RIO_B && y < H - 7))) return false;
+    for (const e of [0, 1]) for (const p of posicionesTorres(e)) { const mm = TORRES[p.tipo].medio + 0.5; if (Math.abs(x - p.x) < mm && Math.abs(y - p.y) < mm) return false; }
+    return true;
+  };
+  if (pal.basura) basuraVilla(ctx, X, Y, T, rnd, pal, libre);
+  for (const e of [0, 1]) for (const p of posicionesTorres(e)) plataforma(ctx, p, X, Y, T, pal, rnd);
+  // tierra húmeda en las orillas del río y sombra contra el borde de piedra
+  const banda = (x, y, w, h, x1, y1, color) => {
+    const g = ctx.createLinearGradient(x, y, x1, y1);
+    g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(Math.min(x, x + w), Math.min(y, y + h), Math.abs(w), Math.abs(h));
+  };
+  for (const [y, d] of [[RIO_A, -1], [RIO_B, 1]]) {
+    ctx.fillStyle = pal.orilla;
+    ctx.beginPath(); ctx.moveTo(0, Y(y));
+    for (let x = 0; x <= W + 0.01; x += 0.3) ctx.lineTo(X(x), Y(y) + d * T * (0.16 + rnd() * 0.16));
+    ctx.lineTo(X(W), Y(y)); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pal.orillaL;
+    ctx.beginPath(); ctx.moveTo(0, Y(y));
+    for (let x = 0; x <= W + 0.01; x += 0.3) ctx.lineTo(X(x), Y(y) + d * T * (0.06 + rnd() * 0.08));
+    ctx.lineTo(X(W), Y(y)); ctx.closePath(); ctx.fill();
+  }
+  banda(0, 0, T * 0.9, H * T, T * 0.9, 0, 'rgba(0,0,0,0.22)');
+  banda(W * T, 0, -T * 0.9, H * T, W * T - T * 0.9, 0, 'rgba(0,0,0,0.22)');
+  banda(0, 0, W * T, T * 0.9, 0, T * 0.9, 'rgba(0,0,0,0.22)');
+  banda(0, H * T, W * T, -T * 0.9, 0, H * T - T * 0.9, 'rgba(0,0,0,0.22)');
   ctx.restore();
 }
 
@@ -417,6 +638,13 @@ function enAgua(ctx, pal, x, y, T, rnd) {
       for (let p = 0; p < 5; p++) { const an = (p / 5) * TAU; ctx.beginPath(); ctx.ellipse(x + Math.cos(an) * r * 0.22, y - r * 0.15 + Math.sin(an) * r * 0.14, r * 0.2, r * 0.12, an, 0, TAU); ctx.fill(); }
       ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.arc(x, y - r * 0.15, r * 0.1, 0, TAU); ctx.fill();
     }
+  } else if (t === 'basura') {
+    // botellas y gomas flotando en el arroyo
+    const k = T * (0.9 + rnd() * 0.4);
+    ctx.strokeStyle = 'rgba(220,225,200,0.4)'; ctx.lineWidth = Math.max(1, T * 0.04);
+    ctx.beginPath(); ctx.ellipse(x, y + k * 0.04, k * 0.3, k * 0.1, 0, 0, TAU); ctx.stroke();
+    if (rnd() < 0.7) botella(ctx, x, y, k, (rnd() - 0.5) * 1.2, BOTELLAS[Math.floor(rnd() * BOTELLAS.length)]);
+    else { ctx.fillStyle = '#26262c'; ctx.beginPath(); ctx.ellipse(x, y, k * 0.22, k * 0.1, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#4b5a3c'; ctx.beginPath(); ctx.ellipse(x, y - k * 0.01, k * 0.1, k * 0.045, 0, 0, TAU); ctx.fill(); }
   } else if (t === 'rocas') {
     const r = T * (0.16 + rnd() * 0.14);
     ctx.strokeStyle = 'rgba(230,250,255,0.6)'; ctx.lineWidth = Math.max(1, T * 0.05);
@@ -523,6 +751,10 @@ function decoracion(ctx, pal, x, y, s, r, r2) {
     } else {
       piedra(ctx, x, y, s * 0.5, pal);
     }
+  } else if (pal.deco === 'villa') {
+    if (r < 0.6) casilla(ctx, x, y, s, r / 0.6, r2);
+    else if (r < 0.8) botella(ctx, x, y, s * 1.2, r2 * 6, BOTELLAS[Math.floor(r2 * BOTELLAS.length)]);
+    else piedra(ctx, x, y, s * 0.35, pal);
   } else if (pal.deco === 'cactus') {
     if (r < 0.5) {
       sombra(0.42, 0.14, 0.02);
