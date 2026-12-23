@@ -127,7 +127,7 @@ class Sonido {
         o.start(t); l.start(t); o.stop(t + D + 0.05); l.stop(t + D + 0.05);
       }
     }
-    sal.connect(this.master);
+    sal.connect(this.sal);
     this.subida('sine', 2600, 3400, 0.8, 0.025 + 0.02 * k, 0.1); this.subida('sine', 2690, 3300, 0.8, 0.025 + 0.02 * k, 0.12);
     this.ruido(1.2, 0.1 + 0.08 * k, 'bandpass', 3000, 700, 3, 0.35);
     this.osc('sine', 62 - 18 * k, 34, 1.5, 0.3 + 0.25 * k, 0.1);
@@ -199,6 +199,23 @@ class Sonido {
     return true;
   }
 
+  // Primera persona: lo que suena adentro de fn sale de un costado (-1 a 1) y más bajo cuanto más lejos.
+  // Son pocos canales que se van reusando: si suenan mil cosas a la vez no se carga el teléfono.
+  desde(lado, vol, fn) {
+    if (!this.ctx) { fn(); return; }
+    if (!this.canales) this.canales = Array.from({ length: 10 }, () => {
+      const g = this.ctx.createGain(), p = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null, fl = this.ctx.createBiquadFilter();
+      fl.type = 'lowpass'; g.connect(fl); if (p) { fl.connect(p); p.connect(this.master); } else fl.connect(this.master);
+      return { g, p, fl };
+    });
+    const c = this.canales[this.nCanal = ((this.nCanal || 0) + 1) % this.canales.length];
+    c.g.gain.value = vol; if (c.p) c.p.pan.value = Math.max(-0.85, Math.min(0.85, lado)); c.fl.frequency.value = 900 + 17000 * vol * vol; // de lejos se oye más apagado
+    this.canal = c.g;
+    try { fn(); } finally { this.canal = null; }
+  }
+  get sal() { return this.canal || this.master; }
+  luego(fn, ms) { const c = this.canal; setTimeout(() => { this.canal = c; try { fn(); } finally { this.canal = null; } }, ms); }
+
   osc(tipo, f0, f1, dur, vol, cuando = 0, destino = null) {
     const c = this.ctx, t = c.currentTime + cuando;
     const o = c.createOscillator(), g = c.createGain();
@@ -208,7 +225,7 @@ class Sonido {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(destino || this.master);
+    o.connect(g); g.connect(destino || this.sal);
     o.start(t); o.stop(t + dur + 0.02);
   }
 
@@ -222,7 +239,7 @@ class Sonido {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.95);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.06);
-    o.connect(g); g.connect(this.master);
+    o.connect(g); g.connect(this.sal);
     o.start(t); o.stop(t + dur + 0.1);
   }
 
@@ -239,7 +256,7 @@ class Sonido {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(fl); fl.connect(g); g.connect(this.master);
+    s.connect(fl); fl.connect(g); g.connect(this.sal);
     s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
   }
 
@@ -267,7 +284,7 @@ class Sonido {
     const graves = c.createGain(); graves.gain.value = 0.8;
     o1.connect(mezcla); o2.connect(mezcla); mezcla.connect(sat); sat.connect(fl); fl.connect(env);
     sub.connect(graves); graves.connect(env);
-    env.connect(this.master);
+    env.connect(this.sal);
     for (const o of [o1, o2, sub]) { o.start(t0); o.stop(t0 + 3.2); }
     // escape que raspa mientras acelera
     this.ruido(1.35, 0.22, 'bandpass', 900, 3200, 3, 0.05);
@@ -460,6 +477,23 @@ class Sonido {
         this.ruido(0.25, 0.25, 'bandpass', 900, 300, 1.2, 0.02);
         for (let i = 0; i < 3; i++) this.ruido(0.03, 0.15, 'highpass', 4000, 6000, 1, 0.06 + i * 0.05 + Math.random() * 0.03);
         break;
+      // primera persona: especiales, cosas para agarrar, medallas
+      case 'marulo': this.osc('square', 2100, 2100, 0.05, 0.09); this.osc('triangle', 3150, 3150, 0.16, 0.13, 0.03); this.ruido(0.05, 0.16, 'highpass', 5000, 8000); break;
+      case 'critico': if (this.limite(nombre, 0.05)) { this.ruido(0.09, 0.4, 'bandpass', 1500, 500, 2); this.osc('sine', 170, 60, 0.16, 0.4); this.osc('square', 1300, 900, 0.05, 0.07); } break;
+      case 'esp-listo': [784, 1175, 1568].forEach((f, i) => this.osc('triangle', f, f, 0.12, 0.09, i * 0.05)); break;
+      case 'esp-aire': this.ruido(0.45, 0.4, 'bandpass', 500, 2600, 1.6); this.subida('sine', 140, 420, 0.3, 0.16); break;
+      case 'esp-tiro': this.ruido(0.3, 0.45, 'lowpass', 1800, 160); this.osc('sine', 150, 42, 0.34, 0.45); this.osc('sawtooth', 420, 120, 0.2, 0.08); break;
+      case 'esp-magia': [523, 659, 784, 1047, 1319].forEach((f, i) => this.osc('triangle', f, f * 1.02, 0.2, 0.1, i * 0.05)); this.ruido(0.4, 0.12, 'highpass', 3500, 8000); break;
+      case 'esp-furia': this.osc('sawtooth', 90, 210, 0.4, 0.16); this.osc('square', 180, 420, 0.4, 0.07); this.ruido(0.4, 0.25, 'bandpass', 500, 1800, 2); break;
+      case 'esp-gancho': this.ruido(0.22, 0.35, 'bandpass', 2600, 700, 4); this.osc('triangle', 900, 240, 0.24, 0.16); break;
+      case 'trompo': if (this.limite(nombre, 0.1)) this.ruido(0.2, 0.3, 'bandpass', 700, 1900, 2); break;
+      case 'planchazo': this.osc('sine', 120, 32, 0.45, 0.6); this.ruido(0.4, 0.5, 'lowpass', 1500, 90); this.ruido(0.25, 0.12, 'highpass', 2500, 5000, 1, 0.08); break;
+      case 'cama': this.osc('sine', 130, 620, 0.32, 0.4); this.osc('triangle', 260, 900, 0.22, 0.12, 0.03); break;
+      case 'cosa-sale': [1047, 1319].forEach((f, i) => this.osc('sine', f, f, 0.14, 0.07, i * 0.08)); break;
+      case 'cosa': [660, 880, 1320].forEach((f, i) => this.osc('triangle', f, f * 1.01, 0.12, 0.16, i * 0.055)); this.ruido(0.08, 0.12, 'highpass', 4000, 7000); break;
+      case 'racha': [392, 523, 659, 784].forEach((f, i) => { this.osc('sawtooth', f, f, 0.18, 0.08, i * 0.07); this.osc('triangle', f * 2, f * 2, 0.16, 0.08, i * 0.07); }); this.ruido(0.5, 0.2, 'highpass', 3000, 7000, 1, 0.26); break;
+      case 'medalla': this.osc('triangle', 988, 988, 0.1, 0.13); this.osc('triangle', 1319, 1319, 0.22, 0.13, 0.08); break;
+      case 'campeon': [147, 196, 220].forEach((f, i) => { this.osc('sawtooth', f, f, 0.3, 0.1, i * 0.14); this.osc('square', f / 2, f / 2, 0.32, 0.08, i * 0.14); }); break;
       case 'susurro': this.subida('sine', 300, 180, 0.9, 0.12); this.ruido(1.1, 0.14, 'bandpass', 2600, 600, 4, 0.1); this.osc('sawtooth', 58, 40, 1.1, 0.12); break;
       case 'crece': if (this.limite(nombre, 0.3)) { this.osc('sawtooth', 60, 140, 0.6, 0.12); this.osc('sine', 90, 45, 0.6, 0.35); this.ruido(0.5, 0.16, 'lowpass', 300, 1200, 3); } break;
       case 'caosfx': if (this.limite(nombre, 0.35)) { this.osc('triangle', 520, 1040, 0.12, 0.14); this.osc('sine', 1040, 1560, 0.1, 0.08, 0.07); } break;
@@ -489,18 +523,18 @@ class Sonido {
         // cada carta tiene su sonido y dice lo suyo
         const propia = e.team === 0, v = VOCES[e.carta];
         this.sonidoCarta(e.carta, propia);
-        if (v && !e.muda) { const frase = fraseDe(e); setTimeout(() => this.decir(frase, { pitch: v.p, rate: v.r, prio: propia ? 2 : 1, vol: propia ? 1 : 0.6 }), 180); }
+        if (v && !e.muda) { const frase = fraseDe(e); this.luego(() => this.decir(frase, { pitch: v.p, rate: v.r, prio: propia ? 2 : 1, vol: propia ? 1 : 0.6 }), 180); }
         if (e.carta === 'pombero') { this.play('roca'); this.play('susurro'); break; }
-        if (e.carta === 'bondi') { setTimeout(() => this.play('aterriza'), 260); break; }
+        if (e.carta === 'bondi') { this.luego(() => this.play('aterriza'), 260); break; }
         if (e.carta === 'fisura') { this.play('moto'); break; }
         if (e.carta === 'patrullero') { this.play('sirena'); break; }
-        if (CARTAS[e.carta]?.zombi) { this.play('gruñido'); if (CARTAS[e.carta].tipo === 'tropa') setTimeout(() => this.play('aterriza'), 260); break; }
+        if (CARTAS[e.carta]?.zombi) { this.play('gruñido'); if (CARTAS[e.carta].tipo === 'tropa') this.luego(() => this.play('aterriza'), 260); break; }
         if (e.carta === 'helicoptero') { this.play('helice'); break; }
-        if (e.carta === 'tanque') { this.play('tanque'); setTimeout(() => this.play('aterriza'), 300); break; }
+        if (e.carta === 'tanque') { this.play('tanque'); this.luego(() => this.play('aterriza'), 300); break; }
         if (e.carta === 'motochorros') { this.play('motos'); break; }
         const hechizo = CARTAS[e.carta]?.tipo === 'hechizo';
         this.play(e.carta === 'meteorito' ? 'meteoro' : e.carta === 'fardo' ? 'fardo' : 'tirar');
-        if (!hechizo) setTimeout(() => this.play('aterriza'), 260);
+        if (!hechizo) this.luego(() => this.play('aterriza'), 260);
         break;
       }
       case 'golpe':
@@ -548,6 +582,7 @@ class Sonido {
       case 'rayo': this.play('trueno'); break;
       case 'grito':
         if (e.carta === 'llorona') { this.play('lamento'); this.decir('¡Aaaay, mis hijos!', { pitch: 1.6, rate: 0.7, prio: 4 }); }
+        else if (e.carta === 'pombero') this.aullido(0.6);
         else { this.play('grito'); this.decir('¡Muerte a la gorra!', { pitch: 0.7, prio: 4 }); }
         break;
       case 'tormenta': this.play('trueno'); this.play('meteoro'); break;
@@ -563,7 +598,7 @@ class Sonido {
         // cada 5 segundos: el aullido siempre, y una de cada dos veces además te pide algo a los gritos
         const k = (e.k || 0) / 100;
         this.aullido(k);
-        if (e.n % 2 === 0) { const frase = fraseDe(e, 'pombero'); setTimeout(() => this.decir(frase, { pitch: 0.1, rate: 0.72 - k * 0.12, prio: 3 }), 900); }
+        if (e.n % 2 === 0) { const frase = fraseDe(e, 'pombero'); this.luego(() => this.decir(frase, { pitch: 0.1, rate: 0.72 - k * 0.12, prio: 3 }), 900); }
         break;
       }
       case 'crece': this.play('crece'); break;
@@ -589,6 +624,15 @@ class Sonido {
         else if (e.sub === 'jejenes' && e.n % 3 === 0) this.play('zumbido');
         break;
       case 'muerte': this.play('muerte'); break;
+      case 'especial': this.play({ torbellino: 'esp-aire', salto: 'esp-aire', embate: 'esp-aire', bomba: 'esp-tiro', curar: 'esp-magia', escudo: 'esp-magia', humo: 'esp-aire', refuerzo: 'cuerno', gancho: 'esp-gancho', iman: 'esp-gancho', furia: 'esp-furia' }[e.sub] || 'woosh'); break;
+      case 'trompo': this.play('trompo'); break;
+      case 'planchazo': this.play('planchazo'); break;
+      case 'cama': this.play('cama'); break;
+      case 'iman': this.play('esp-aire'); break;
+      case 'cosaSale': this.play('cosa-sale'); break;
+      case 'cosaVa': this.play('cosa'); break;
+      case 'bajan1p': this.play('brote'); break;
+      case 'campeon': this.play('campeon'); break;
       case 'torreCae': this.play('torre'); break;
       case 'corona': this.play('corona'); break;
       case 'reyActivo': this.play('rey'); break;

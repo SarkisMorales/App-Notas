@@ -185,7 +185,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .btn-modo.amigo { background: linear-gradient(#73b0ff, #2f6ad6); }
 .btn-modo.defensa { background: linear-gradient(#c58cff, #7a3bd0); }
 .btn-modo .ico, .btn-modo .escudo { width: 32px; height: 32px; font-size: 26px; flex: none; display: grid; place-items: center; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.35)); }
-.btn-modo > span:last-child { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
+.btn-modo > span:nth-child(2) { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
 .btn-modo b { font-weight: normal; font-size: 17px; text-shadow: var(--contorno-fino); white-space: nowrap; }
 .btn-modo small { font-size: 12px; color: rgba(255,255,255,0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .btn-azul, .btn-verde, .btn-rojo, .btn-gris { position: relative; overflow: hidden; color: #fff; text-shadow: var(--contorno-fino); border: 3px solid var(--c); border-radius: 14px; font-size: 19px; padding: 9px 18px 12px; box-shadow: inset 0 -5px 0 rgba(0,0,0,0.25), inset 0 3px 0 rgba(255,255,255,0.35), 0 4px 0 var(--c); }
@@ -1064,7 +1064,7 @@ details.aj-reglas .reglas { margin-top: 6px; }
 .reglas.fps-reglas li { padding: 5px 9px 7px; text-align: left; line-height: 1.22; }
 .reglas.fps-reglas li::before { display: none; }
 .botonera.fija { position: sticky; bottom: -16px; z-index: 2; margin: 8px -16px -16px; padding: 12px 16px 18px; background: linear-gradient(rgba(24,52,111,0), #18346f 26%); }
-#segDif { width: max-content; margin: 0 auto 4px; }
+#segDif { margin: 0 auto 4px; }
 #segDif button { padding: 6px 16px 8px; font-size: 16px; }
 #notaDif { min-height: 1.3em; margin-top: 4px; }
 /* teléfono acostado */
@@ -1114,9 +1114,11 @@ details.aj-reglas .reglas { margin-top: 6px; }
 @keyframes late-negra { 50% { box-shadow: inset 0 0 18px 7px rgba(0,0,0,0.95), inset 0 0 14px rgba(255,20,40,0.9); } }
 .mini-carta.r-negra { background: linear-gradient(#4a3c5a, #08050c); }
 .arena-fila .af-cartas img.r-negra { border-color: #000; }
+.btn-modo { min-width: 0; }
+.btn-modo.primera { position: relative; }
 .btn-modo.m-caos { position: relative; background: linear-gradient(120deg, #ff5a7a, #a23bff 55%, #2f8bff); }
 .btn-modo.m-caos > span:nth-child(2) { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
-.btn-modo.m-caos em { position: absolute; top: -9px; right: 10px; font-style: normal; font-size: 11px; background: #7dff6a; color: var(--c); border: 2px solid var(--c); border-radius: 8px; padding: 0 6px 1px; animation: latir 1.3s ease-in-out infinite; }
+.btn-modo em { position: absolute; top: -9px; right: 10px; font-style: normal; font-size: 11px; background: #7dff6a; color: var(--c); border: 2px solid var(--c); border-radius: 8px; padding: 0 6px 1px; animation: latir 1.3s ease-in-out infinite; }
 .lista-mods { display: grid; gap: 6px; max-height: 52vh; overflow-y: auto; -webkit-overflow-scrolling: touch; text-align: left; margin: 4px 0; }
 .lm { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-radius: 11px; border: 2px solid var(--c); background: #dfe8f7; color: var(--c); }
 .lm.r2 { background: #ffd9a0; } .lm.r3 { background: #e6c2ff; }
@@ -1167,3 +1169,41 @@ button.cm-op:active { transform: scale(0.95); }
 .carta.con-mod { box-shadow: 0 3px 0 rgba(0,0,0,0.45), 0 0 11px 2px rgba(255,80,190,0.75); }
 .carta.barata .costo b { color: #7dff6a; }
 @media (max-height: 560px) { .caos { gap: 6px; } .cm-tit { font-size: 28px; } .cm-carta, .cm-carta .carta { width: 58px; } }
+
+/* ================= v3.4: primera persona con especiales, medallas y Caos ================= */
+.fps-b.especial { right: 92px; bottom: 90px; width: 74px; height: 74px; font-size: 29px; background: radial-gradient(circle at 40% 30%, #8a7a5a, #4a3f33); }
+.fps-b.especial small { max-width: 66px; text-align: center; font-size: 10.5px; line-height: 0.95; }
+.fps-b.especial.lista { background: radial-gradient(circle at 40% 30%, #fff0a0, #ff9a1e); box-shadow: 0 0 0 3px rgba(255,240,150,0.85), 0 0 20px rgba(255,190,40,0.9), 0 3px 0 var(--c); animation: esp-lista 1.4s ease-in-out infinite; }
+.fps-b.especial.avisa { animation: latir 0.45s ease-in-out 3, esp-lista 1.4s ease-in-out 1.35s infinite; }
+.fps-b.no { animation: temblar 0.1s linear 3; }
+@keyframes esp-lista { 50% { box-shadow: 0 0 0 5px rgba(255,240,150,0.55), 0 0 28px rgba(255,190,40,1), 0 3px 0 var(--c); } }
+.fps-medalla { left: 50%; top: 26.5%; transform: translate(-50%, 0) scale(0.4); opacity: 0; display: flex; align-items: center; gap: 8px; pointer-events: none; white-space: nowrap; }
+.fps-medalla i { font-style: normal; font-size: 30px; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 38% 28%, #fff6c0, #ffb52e 60%, #c9780e); border: 3px solid var(--c); box-shadow: inset 0 0 0 3px rgba(255,255,255,0.45), 0 4px 0 rgba(0,0,0,0.45); }
+.fps-medalla b { font-weight: normal; font-size: 23px; color: #ffe27a; text-shadow: var(--contorno); }
+.fps-medalla.ver { animation: medalla 1.5s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes medalla { 0% { opacity: 0; transform: translate(-50%, 0) scale(2); } 16%, 78% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; transform: translate(-50%, -26px) scale(0.9); } }
+.fps-efectos { left: 12px; bottom: calc(var(--sa-bot) + 146px); display: flex; gap: 5px; pointer-events: none; }
+.fps-efectos span { min-width: 32px; height: 32px; padding: 0 5px; border-radius: 10px; border: 2px solid var(--c); background: rgba(15,15,40,0.78); display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 17px; }
+.fps-efectos b { font-weight: normal; font-size: 14px; text-shadow: var(--contorno-fino); }
+.fps-efectos .racha { background: linear-gradient(#ff9a3a, #d8432f); }
+.fps-efectos .poco { animation: latir 0.4s ease-in-out infinite; }
+#fps .mods-fila.rival { left: calc(env(safe-area-inset-left, 0px) + 10px); top: calc(var(--sa-top) + 58px); flex-wrap: wrap; max-width: 118px; row-gap: 11px; z-index: 1; }
+#fps .mods-fila.yo { display: none; }
+#fps .caos { z-index: 4; }
+#fps.con-caos .fps-emos { top: calc(var(--sa-top) + 112px); }
+#fps.apaisado .fps-medalla { top: 27%; } #fps.apaisado .fps-efectos { bottom: calc(var(--sa-bot) + 6px); left: calc(env(safe-area-inset-left, 0px) + 12px); }
+@media (orientation: landscape) and (max-height: 560px) {
+  .caos { gap: 8px; } .caos .cm-tit { font-size: 30px; } .caos .cm-tit small { font-size: 13px; margin-top: 2px; } .caos .cm-ops { width: min(100%, 620px); }
+  .caos.elige .cm-op { flex-direction: row; gap: 18px; padding: 9px 12px; } .caos.elige .cm-txt { flex: 1; } .caos.elige .cm-txt small { min-height: 0; font-size: 13px; }
+  .caos.muestra { flex-flow: row wrap; } .caos.muestra .cm-op { width: 46%; } .caos.muestra .cm-quien, .caos.muestra .cm-vs { display: none; }
+}
+.fps-que { display: flex; justify-content: center; margin: 2px 0 6px; }
+.seg-ancho { width: 100%; } .seg-ancho button { flex: 1; font-size: 15.5px; padding: 7px 4px 9px; }
+.lm em { font-style: normal; font-size: 10.5px; background: var(--c); color: #fff; border-radius: 7px; padding: 0 6px 1px; margin-left: 6px; white-space: nowrap; }
+.res-medallas { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 350px; }
+.res-medallas span { display: flex; align-items: center; gap: 4px; font-size: 14px; padding: 2px 9px 4px; border-radius: 11px; border: 2px solid var(--c); background: linear-gradient(#ffd76a, #e8932a); color: #3a1c00; animation: rebote-med 0.4s cubic-bezier(.2,1.7,.4,1) both; }
+.res-medallas b { font-weight: normal; font-size: 13px; background: rgba(60,25,0,0.85); color: #fff; border-radius: 7px; padding: 0 5px 1px; }
+.res-medallas .record { background: linear-gradient(#ff7ad0, #a23bff); color: #fff; text-shadow: var(--contorno-fino); }
+@keyframes rebote-med { from { transform: scale(0); opacity: 0; } }
+.rs-emo { font-style: normal; width: 18px; text-align: center; font-size: 14px; flex: none; }
+.rs-filas.muchas { gap: 2px; } .rs-filas.muchas .rs-fila { font-size: 14px; } .rs-filas.muchas .rs-fila b { font-size: 16px; } .rs-filas.muchas .ico { width: 18px; height: 18px; }
