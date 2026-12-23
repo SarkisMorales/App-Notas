@@ -92,6 +92,14 @@ class Sonido {
     return true;
   }
 
+  // Cada carta que sale del cofre suena un escalón más arriba que la anterior
+  cartaCofre(n, rareza) {
+    if (!this.ctx || !this.activo) return;
+    const f = 523 * 2 ** ([0, 2, 4, 5, 7, 9, 11, 12][Math.min(7, n)] / 12);
+    [1, 1.26, 1.5].forEach((k, i) => this.osc('triangle', f * k, f * k, 0.3, 0.14, i * 0.035));
+    if (rareza !== 'comun') this.play(rareza === 'epica' ? 'revela-epica' : 'revela-especial');
+  }
+
   // El sonido cortito de cada carta. Como mucho tres seguidos: si llueven cartas, no se hace un batifondo.
   sonidoCarta(carta, propia) {
     if (!this.ctx || !this.activo) return;
@@ -298,7 +306,14 @@ class Sonido {
   play(nombre) {
     if (!this.ctx || !this.activo) return;
     switch (nombre) {
-      case 'boton': this.osc('triangle', 660, 990, 0.08, 0.25); break;
+      // tecla de madera: golpecito seco abajo y una nota que sube al soltar
+      case 'boton': if (this.limite(nombre, 0.05)) { this.osc('sine', 260, 120, 0.05, 0.3); this.ruido(0.025, 0.1, 'bandpass', 2600, 1600, 1.5); this.osc('triangle', 720, 1080, 0.07, 0.17, 0.028); } break;
+      case 'pestana': this.ruido(0.11, 0.07, 'bandpass', 700, 2600, 1.4); this.osc('triangle', 520, 780, 0.07, 0.12, 0.02); break;
+      case 'ventana': this.ruido(0.12, 0.05, 'bandpass', 900, 2400, 1.2); this.osc('sine', 330, 520, 0.09, 0.1); break;
+      case 'compra': [988, 1319].forEach((f, i) => { this.osc('square', f, f, 0.09, 0.05, i * 0.07); this.osc('triangle', f, f, 0.3, 0.16, i * 0.07); }); this.ruido(0.14, 0.12, 'highpass', 5000, 9000, 1, 0.05); break;
+      case 'letra': this.osc('sine', 190, 70, 0.1, 0.3); this.ruido(0.05, 0.12, 'bandpass', 2400, 900, 1.2); break;
+      case 'porton-va': this.ruido(0.3, 0.16, 'lowpass', 500, 1100, 1); this.osc('sawtooth', 70, 96, 0.26, 0.035); break;
+      case 'porton': this.osc('sine', 130, 38, 0.4, 0.6); this.ruido(0.22, 0.32, 'lowpass', 1400, 160); [392, 588, 931].forEach((f) => this.osc('triangle', f, f * 0.99, 0.5, 0.05, 0.02)); break;
       case 'carta': if (this.limite(nombre, 0.04)) this.osc('square', 1200, 1500, 0.04, 0.08); break;
       case 'error': this.osc('square', 220, 160, 0.18, 0.12); break;
       case 'tirar':
@@ -402,10 +417,25 @@ class Sonido {
         break;
       case 'cofre-cae': this.osc('sine', 150, 45, 0.3, 0.55); this.ruido(0.25, 0.22, 'lowpass', 900, 150); this.osc('square', 300, 120, 0.06, 0.05); break;
       case 'cofre-carga':
-        this.subida('sawtooth', 160, 620, 0.76, 0.07);
-        this.subida('triangle', 320, 1240, 0.76, 0.1);
-        [0, 0.18, 0.34, 0.48, 0.6, 0.7].forEach((d) => this.ruido(0.06, 0.12, 'lowpass', 1400, 300, 1, d));
+        this.subida('sawtooth', 160, 720, 0.6, 0.07);
+        this.subida('triangle', 320, 1440, 0.6, 0.1);
+        [0, 0.15, 0.28, 0.39, 0.48, 0.55].forEach((d) => this.ruido(0.06, 0.12, 'lowpass', 1400, 300, 1, d));
         break;
+      // cada golpe al cofre suena más agudo; si cambia de color, salta una quinta
+      case 'cofre-golpe-1': case 'cofre-golpe-2': case 'cofre-golpe-3': {
+        const n = +nombre.slice(-1), f = [0, 392, 494, 587][n];
+        this.osc('sine', 170 + n * 25, 60, 0.18, 0.5); this.ruido(0.1, 0.24, 'lowpass', 1500 + n * 500, 300);
+        this.osc('triangle', f, f, 0.32, 0.16, 0.02); this.osc('triangle', f * 1.5, f * 1.5, 0.3, 0.1, 0.05);
+        break;
+      }
+      case 'cofre-sube':
+        [659, 880, 1109, 1319, 1760].forEach((f, i) => { this.osc('triangle', f, f, 0.36, 0.15, i * 0.045); this.osc('square', f, f, 0.1, 0.025, i * 0.045); });
+        this.ruido(0.5, 0.14, 'highpass', 3500, 9000); this.osc('sine', 90, 45, 0.4, 0.45);
+        break;
+      case 'latido': this.osc('sine', 78, 42, 0.16, 0.65); this.osc('sine', 70, 40, 0.18, 0.5, 0.2); break;
+      case 'trueno': this.ruido(0.05, 0.3, 'highpass', 2500, 6000); this.ruido(0.9, 0.34, 'lowpass', 900, 70, 1, 0.03); this.osc('sine', 80, 30, 0.7, 0.45, 0.03); break;
+      case 'barra': if (this.limite(nombre, 0.045)) { this.barraN = ((this.barraN || 0) + 1) % 12; const f = 620 * 2 ** (this.barraN / 12); this.osc('triangle', f, f, 0.05, 0.07); } break;
+      case 'nueva': [784, 988, 1175, 1568, 1976].forEach((f, i) => this.osc('triangle', f, f, 0.3, 0.13, i * 0.06)); this.ruido(0.3, 0.08, 'highpass', 5000, 9000, 1, 0.2); break;
       case 'estallido': this.ruido(0.6, 0.3, 'lowpass', 3000, 200); this.osc('sine', 110, 40, 0.4, 0.4); break;
       case 'woosh': this.ruido(0.28, 0.14, 'bandpass', 600, 2400, 1.2); break;
       case 'suspenso': [587, 698].forEach((f, i) => this.osc('triangle', f, f * 1.01, 0.18, 0.12, i * 0.16)); break;

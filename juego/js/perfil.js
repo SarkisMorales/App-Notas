@@ -18,8 +18,11 @@ export const TIPOS_COFRE = {
   madera: { nombre: 'Cofre de madera', seg: 15, oro: [25, 45], cartas: 6, tipos: 2 },
   plata: { nombre: 'Cofre de plata', seg: 60, oro: [60, 100], cartas: 16, tipos: 3 },
   oro: { nombre: 'Cofre de oro', seg: 180, oro: [160, 260], cartas: 40, tipos: 4 },
+  // los dos de lujo: aseguran rarezas (asegura), y el del Sol además puede traer cartas de la arena que viene
+  embrujado: { nombre: 'Cofre de la Salamanca', seg: 300, oro: [260, 400], cartas: 72, tipos: 5, asegura: { epica: 1, especial: 2 } },
+  sol: { nombre: 'Cofre del Sol', seg: 600, oro: [500, 800], cartas: 150, tipos: 7, asegura: { epica: 2, especial: 2 }, adelanta: true },
 };
-const CICLO_COFRES = ['madera', 'madera', 'plata', 'madera', 'plata', 'madera', 'madera', 'oro', 'plata', 'madera'];
+const CICLO_COFRES = ['madera', 'madera', 'plata', 'madera', 'plata', 'madera', 'madera', 'oro', 'plata', 'madera', 'madera', 'plata', 'madera', 'embrujado', 'madera', 'plata', 'madera', 'oro', 'madera', 'plata'];
 
 const NOMBRES_RIVAL = ['Toro Bravo', 'La Morocha', 'Chacarero', 'Pampero', 'Cacique', 'El Rayo', 'Tucu', 'La Flaca', 'Malevo', 'Puma', 'Quirquincho', 'Gaucha Brava', 'El Chino', 'Ñandú', 'Torito', 'La Tana', 'Cóndor', 'Yaguareté'];
 
@@ -281,10 +284,14 @@ function premiosCofre(tipo, arena) {
   const t = TIPOS_COFRE[tipo];
   const arenaId = Math.max(arena, 0);
   const oro = Math.round((t.oro[0] + Math.random() * (t.oro[1] - t.oro[0])) * (1 + arenaId * 0.25));
-  const disponibles = IDS.filter((id) => CARTAS[id].arena <= arenaActual().id);
+  const disponibles = IDS.filter((id) => CARTAS[id].arena <= arenaActual().id + (t.adelanta ? 1 : 0));
   const elegidas = [];
   const pool = [...disponibles];
-  for (let i = 0; i < t.tipos && pool.length; i++) elegidas.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  const sacar = (l) => { const id = l[Math.floor(Math.random() * l.length)]; elegidas.push(id); pool.splice(pool.indexOf(id), 1); };
+  for (const [rareza, n] of Object.entries(t.asegura || {})) {
+    for (let i = 0; i < n; i++) { const l = pool.filter((id) => CARTAS[id].rareza === rareza); if (l.length) sacar(l); }
+  }
+  while (elegidas.length < t.tipos && pool.length) sacar(pool);
   // repartir la cantidad (las épicas valen más: salen menos)
   const total = Math.round(t.cartas * (1 + arenaId * 0.3));
   const pesos = elegidas.map((id) => (CARTAS[id].rareza === 'epica' ? 0.25 : CARTAS[id].rareza === 'especial' ? 0.6 : 1));
@@ -292,6 +299,7 @@ function premiosCofre(tipo, arena) {
   const premios = elegidas.map((id, i) => ({ id, cant: Math.max(1, Math.round((total * pesos[i]) / suma)) }));
   for (const p of premios) {
     if (!perfil.cartas[p.id]) { perfil.cartas[p.id] = { nivel: 1, cant: 0 }; p.nueva = true; }
+    p.antes = perfil.cartas[p.id].cant; p.nivel = perfil.cartas[p.id].nivel; // para la barra que se llena al mostrarla
     perfil.cartas[p.id].cant += p.cant;
   }
   perfil.oro += oro;

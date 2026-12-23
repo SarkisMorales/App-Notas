@@ -7,13 +7,15 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Fortines">
-  <meta name="theme-color" content="#14275a">
+  <meta name="theme-color" content="#0b0f2e">
   <title>Fortines: Duelo de Torres</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="iconos/icono-192.png">
   <link rel="preload" href="fuentes/lilita-one.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fuentes/nunito.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="estilos.css">
+  <link rel="stylesheet" href="menus.css">
 </head>
 <body>
 <div id="medidor"></div>
@@ -22,20 +24,18 @@
 
   <!-- ============ INICIO ============ -->
   <section id="inicio" class="capa">
-    <div class="inicio-fondo"></div>
-    <div class="inicio-halo"></div>
     <canvas class="portada" id="portada"></canvas>
-    <div class="logo">
-      <div class="logo-titulo" aria-label="FORTINES"><span style="--i:0">F</span><span style="--i:1">O</span><span style="--i:2">R</span><span style="--i:3">T</span><span style="--i:4">I</span><span style="--i:5">N</span><span style="--i:6">E</span><span style="--i:7">S</span></div>
-      <div class="logo-sub"><i class="cola izq"></i><i class="cola der"></i><span>Duelo de Torres</span></div>
+    <h1 class="solo-lector">Fortines: Duelo de Torres</h1>
+    <div class="arranque" id="arranque">
+      <div class="carga" id="carga"><div class="carga-barra"><i id="cargaRelleno"></i></div><small id="cargaTxt">Afilando los facones…</small></div>
+      <div class="toca" id="toca"><i></i><b id="tocaTxt">Tocá para jugar</b><i></i></div>
     </div>
-    <div class="inicio-arte" id="inicioArte"></div>
-    <div class="toca" id="toca">Tocá para jugar</div>
-    <div class="version">v3.4.1</div>
+    <div class="version">v3.5</div>
   </section>
 
   <!-- ============ LOBBY ============ -->
   <section id="lobby" class="capa oculto">
+    <div class="ambiente" id="ambiente" aria-hidden="true"><i class="amb-pagTienda"></i><i class="amb-pagCartas"></i><i class="amb-pagBatalla"></i><i class="amb-pagMisiones"></i><i class="amb-pagPerfil"></i></div>
     <div class="lobby-fondo" id="lobbyFondo"></div>
     <header class="barra-top">
       <button class="perfil-chip" id="chipPerfil" aria-label="Tu perfil">
@@ -47,21 +47,23 @@
       <button class="btn-redondo" id="btnAjustes" aria-label="Ajustes"><i class="ico" data-ico="engranaje"></i></button>
     </header>
 
-    <div class="paginas">
+    <div class="paginas" id="paginas">
     <div class="pagina oculto" id="pagTienda">
-      <div class="panel regalo-panel">
-        <div class="panel-cab"><span>🎁 Regalo diario</span><small id="regaloReloj"></small></div>
+      <div class="vitrina" id="destacada"></div>
+      <section class="panel p-regalo">
+        <div class="panel-cab"><span><i class="ico" data-ico="regalo"></i>Regalo diario</span><small id="regaloReloj"></small></div>
         <div class="racha" id="racha"></div>
         <button class="btn-amarillo btn-ancho" id="btnRegalo">¡Reclamar!</button>
-      </div>
-      <div class="panel">
-        <div class="panel-cab"><span>🔥 Ofertas del día</span><small id="ofertasReloj"></small></div>
-        <div class="ofertas" id="ofertas"></div>
-      </div>
-      <div class="panel">
-        <div class="panel-cab"><span>🧰 Cofres</span><small>Se abren al toque</small></div>
+      </section>
+      <section class="seccion">
+        <div class="seccion-titulo"><span><i class="ico" data-ico="cofre"></i>Cofres</span><small>Se abren al toque</small></div>
+        <div class="cofres-lujo" id="cofresLujo"></div>
         <div class="cofres-tienda" id="cofresTienda"></div>
-      </div>
+      </section>
+      <section class="seccion">
+        <div class="seccion-titulo"><span><i class="ico" data-ico="fuego"></i>Cartas del día</span><small id="ofertasReloj"></small></div>
+        <div class="ofertas" id="ofertas"></div>
+      </section>
     </div>
 
     <div class="pagina oculto" id="pagCartas">
@@ -84,46 +86,38 @@
     </div>
 
     <div class="pagina" id="pagBatalla">
-      <div class="eventos-fila">
-        <button class="evento" id="evRegalo"><span class="ev-ico">🎁</span><span class="ev-txt"><b>Regalo</b><small id="evRegaloTxt">¡Listo!</small></span><em class="punto oculto" id="evRegaloPunto"></em></button>
-        <button class="evento" id="evMisiones"><span class="ev-ico">📜</span><span class="ev-txt"><b>Misiones</b><small id="evMisTxt">0/3</small></span><em class="punto oculto" id="evMisPunto"></em></button>
-      </div>
       <div class="arena-card">
-        <canvas id="miniArena" width="360" height="250"></canvas>
-        <div class="arena-brillo"></div>
-        <div class="arena-nombre"><small id="arenaNum">Arena 1</small><b id="arenaNombre">Pampa Verde</b></div>
-        <div class="mapa-elegir"><button id="mapaArena" class="activo">🏟️ Mi arena</button><button id="mapaVilla">🌧️ La Villa</button></div>
+        <canvas id="miniArena"></canvas>
+        <div class="eventos-fila">
+          <button class="evento" id="evRegalo"><span class="ev-ico"><i class="ico" data-ico="regalo"></i></span><small id="evRegaloTxt">¡Listo!</small><em class="punto oculto" id="evRegaloPunto">!</em></button>
+          <button class="evento" id="evMisiones"><span class="ev-ico"><i class="ico" data-ico="misiones"></i></span><small id="evMisTxt">0/3</small><em class="punto oculto" id="evMisPunto">!</em></button>
+        </div>
+        <div class="mapa-elegir"><button id="mapaArena" class="activo" aria-label="Jugar en mi arena"><i class="ico" data-ico="estadio"></i></button><button id="mapaVilla" aria-label="Jugar en La Villa"><i class="ico" data-ico="lluvia"></i></button></div>
+        <div class="arena-pie">
+          <div class="arena-nombre"><small id="arenaNum">Arena 1</small><b id="arenaNombre">Pampa Verde</b></div>
+          <div class="camino-trofeos"><div class="ct-barra"><div class="ct-relleno" id="ctRelleno"></div></div><div class="ct-texto" id="ctTexto"></div></div>
+        </div>
       </div>
-      <div class="camino-trofeos">
-        <div class="ct-barra"><div class="ct-relleno" id="ctRelleno"></div></div>
-        <div class="ct-texto" id="ctTexto"></div>
-      </div>
-      <div class="botones-batalla">
-        <button class="btn-batalla" id="btnBatalla"><span>¡BATALLA!</span><small>1 contra 1 · ganá trofeos</small></button>
-        <div class="fila-modos">
-          <button class="btn-modo m-caos" id="btnCaos"><span class="escudo">🌪️</span><span><b>Modo Caos</b><small>Potenciadores locos</small></span></button>
-          <button class="btn-modo primera" id="btnPrimera"><span class="escudo">👁️</span><span><b>1ª persona</b><small>Sos el personaje, 3D</small></span><em>NUEVO</em></button>
-        </div>
-        <div class="fila-modos">
-          <button class="btn-modo amigo" id="btnAmigo"><i class="ico" data-ico="amigos"></i><span><b>Con un amigo</b><small>Amistosa online</small></span></button>
-          <button class="btn-modo defensa" id="btnDefensa"><span class="escudo">🛡️</span><span><b>Defensa</b><small id="defRecord">Oleadas</small></span></button>
-        </div>
-        <div class="fila-modos">
-          <button class="btn-modo comandante" id="btnComandante"><span class="escudo">🎯</span><span><b>Comandante</b><small>Movés tus tropas</small></span></button>
-          <button class="btn-modo zombis" id="btnZombis"><span class="escudo">🧟</span><span><b>Zombis</b><small>Con un amigo</small></span></button>
-        </div>
+      <button class="btn-batalla" id="btnBatalla"><i class="ico" data-ico="espadas"></i><span class="bb-txt"><b>¡Batalla!</b><small>1 contra 1 por trofeos</small></span><i class="ico" data-ico="espadas"></i></button>
+      <div class="modos" id="modos">
+        <button class="modo" id="btnPrimera" data-m="primera"><canvas></canvas><span><b>1ª persona</b><small>Sos el personaje</small></span><em>3D</em></button>
+        <button class="modo" id="btnCaos" data-m="caos"><canvas></canvas><span><b>Modo Caos</b><small>64 potenciadores</small></span></button>
+        <button class="modo" id="btnAmigo" data-m="amigo"><canvas></canvas><span><b>Con amigo</b><small>Amistosa online</small></span></button>
+        <button class="modo" id="btnZombis" data-m="zombis"><canvas></canvas><span><b>Zombis</b><small>Humano o zombi</small></span></button>
+        <button class="modo" id="btnDefensa" data-m="defensa"><canvas></canvas><span><b>Defensa</b><small id="defRecord">Oleadas</small></span></button>
+        <button class="modo" id="btnComandante" data-m="comandante"><canvas></canvas><span><b>Comandante</b><small>Movés tus tropas</small></span></button>
       </div>
       <div class="cofres" id="cofres"></div>
     </div>
 
     <div class="pagina oculto" id="pagMisiones">
       <div class="panel">
-        <div class="panel-cab"><span>📜 Misiones del día</span><small id="misReloj"></small></div>
+        <div class="panel-cab"><span><i class="ico" data-ico="misiones"></i>Misiones del día</span><small id="misReloj"></small></div>
         <div class="lista-misiones" id="listaMisiones"></div>
         <div class="bonus-mis" id="bonusMis"></div>
       </div>
       <div class="panel">
-        <div class="panel-cab"><span>🏅 Logros</span><small id="logrosCont"></small></div>
+        <div class="panel-cab"><span><i class="ico" data-ico="medalla"></i>Logros</span><small id="logrosCont"></small></div>
         <div class="lista-logros" id="listaLogros"></div>
       </div>
     </div>
@@ -132,7 +126,7 @@
       <div class="panel perfil-cab">
         <div class="avatar" id="perfilAvatar"></div>
         <div class="pc-datos">
-          <div class="pc-nombre"><span id="perfilNombre">Vos</span><button class="btn-lapiz" id="btnCambiarNombre" aria-label="Cambiar nombre">✏️</button></div>
+          <div class="pc-nombre"><span id="perfilNombre">Vos</span><button class="btn-lapiz" id="btnCambiarNombre" aria-label="Cambiar nombre"><i class="ico" data-ico="lapiz"></i></button></div>
           <div class="pc-titulo" id="perfilTitulo"></div>
           <div class="pc-nivel"><span class="nivel-chip chico"><span id="perfilNivel">1</span></span><div class="xp grande"><i id="perfilXp"></i></div><small id="perfilXpTxt"></small></div>
         </div>
@@ -145,7 +139,8 @@
     </div>
     </div>
 
-    <nav class="nav-abajo">
+    <nav class="nav-abajo" id="nav">
+      <div class="nav-luz" aria-hidden="true"></div>
       <button data-pag="pagTienda"><i class="ico" data-ico="tienda"></i><span>Tienda</span><em class="insignia oculto"></em></button>
       <button data-pag="pagCartas"><i class="ico" data-ico="cartas"></i><span>Cartas</span><em class="insignia oculto"></em></button>
       <button data-pag="pagBatalla" class="activo"><i class="ico" data-ico="espadas"></i><span>Batalla</span><em class="insignia oculto"></em></button>
@@ -257,12 +252,14 @@
   </div>
 
   <div id="cofreAbrir" class="capa oculto">
-    <div class="cofre-luz"></div>
+    <div class="cofre-rayos"></div>
     <div class="cofre-tono"></div>
     <canvas class="cofre-fx" id="cofreFx"></canvas>
-    <div class="cofre-titulo" id="cofreTitulo">Cofre</div>
+    <button class="cofre-saltar" id="cofreSaltar">Saltar</button>
+    <div class="cofre-titulo" id="cofreTitulo"></div>
     <div class="cofre-escena" id="cofreEscena"></div>
-    <div class="cofre-pie" id="cofrePie">Tocá para abrir</div>
+    <div class="cofre-pie" id="cofrePie"></div>
+    <div class="cofre-golpes" id="cofreGolpes"><i></i><i></i><i></i></div>
     <div class="cofre-flash" id="cofreFlash"></div>
   </div>
 </div>
