@@ -2214,7 +2214,7 @@ async function jugarPrimera({ rapido = false, conCaos = caosEnPrimera() } = {}) 
     if (!sigue()) return;
     paletaBatalla = paletaElegida();
     const dif = dificultadPrimera();
-    B = new (caos ? BatallaCaos : Batalla)({ mazos: [perfil.mazo, rival.mazo], niveles: [nivelesMazo(), rival.niveles] });
+    B = new (caos ? BatallaCaos : Batalla)({ mazos: [perfil.mazo, rival.mazo], niveles: [nivelesMazo(), rival.niveles], auto: [false, true] }); // auto: en el Caos la compu elige sola
     B.jug[1].ritmo = DIFICULTAD[dif][2];
     const ia = new IA(B, 1, { habilidad: DIFICULTAD[dificultadPrimera()][1], semilla: (Math.random() * 1e9) | 0 });
     const cont = $('fps');
@@ -3486,7 +3486,7 @@ function ajustes() {
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
       <li>Si no te gusta la <b>vibración</b>, el <b>locutor</b>, las <b>voces de las cartas</b> o los <b>números de daño</b>, los apagás acá arriba.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v3.4</div>
+    <div class="ajuste-version">Fortines v3.4.1</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
