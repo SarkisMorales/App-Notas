@@ -34,17 +34,17 @@
     if (q.get('solo')) for (const k of Object.keys(P)) if (!q.get('solo').split(',').includes(k)) delete P[k];
     await esp(1500);
     const res = {};
-    for (let v = 0; v < 3; v++) for (const k of Object.keys(P)) {
-      vivos(); P[k][0](); await esp(350);
+    for (let v = 0; v < 6; v++) for (const k of Object.keys(P)) {
+      vivos(); P[k][0](); await esp(250);
       for (const x in T) T[x] = 0;
       let n = 0; const c = [], a = performance.now(); let u = a;
-      await new Promise((r) => { const f = () => { const h = performance.now(); if (n) c.push(h - u); u = h; n++; h - a < 1700 ? requestAnimationFrame(f) : r(); }; requestAnimationFrame(f); });
+      await new Promise((r) => { const f = () => { const h = performance.now(); if (n) c.push(h - u); u = h; n++; h - a < 1100 ? requestAnimationFrame(f) : r(); }; requestAnimationFrame(f); });
       c.sort((x, y) => x - y);
       (res[k] = res[k] || []).push([+(c.reduce((x, y) => x + y, 0) / c.length).toFixed(1), Object.keys(T).map((x) => x + ' ' + (T[x] / n).toFixed(1)).join(' ')]);
       P[k][1]();
       if (v === 0) d('van', k + ' ' + res[k][0].join(' | '));
     }
-    const armar = () => { const o = {}; for (const k in res) { const s = res[k].slice().sort((x, y) => x[0] - y[0]); o[k] = 'ms ' + s.map((x) => x[0]).join('/') + ' | ' + s[s.length >> 1][1]; } return o; }; const o = armar();
+    const armar = () => { const o = {}; for (const k in res) { const s = res[k].slice().sort((x, y) => x[0] - y[0]); o[k] = 'ms medio ' + s[s.length >> 1][0] + ' (' + s.map((x) => x[0]).join('/') + ')' + ' | ' + s[s.length >> 1][1]; } return o; }; const o = armar();
     o.def = dpr + ' ' + R.domElement.width + 'x' + R.domElement.height; o.dibujos = R.info.render.calls + ' ' + R.info.render.triangles;
     d('fin', o);
   })();

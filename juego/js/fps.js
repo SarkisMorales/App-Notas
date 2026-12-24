@@ -35,7 +35,7 @@ const HTML = `
   <div class="fps-botones">
     <button class="fps-b cambiar"><span>🔄</span><small>Cambiar</small></button>
     <button class="fps-b esquivar"><span>💨</span><small>Esquivar</small><i></i></button>
-    <button class="fps-b especial"><span>⭐</span><small>Especial</small><i></i></button>
+    <button class="fps-b especial"><span>⭐</span><small>Especial</small><i></i></button><u class="fps-brillo"></u>
     <button class="fps-b atacar"><span>⚔️</span><i></i></button>
   </div>
   <div class="fps-efectos"></div>
@@ -727,12 +727,12 @@ export class PrimeraPersona {
     }
     for (let i = 0; i < 4; i++) D.mano.children[i].firstElementChild.classList.toggle('cara', B.costoDe(0, j.mano[i]) > j.elixir || !!(this.yo1p && this.red.vista.slotsPendientes.has(i)));
     const ent = Math.floor(j.elixir);
-    const an = Math.round(j.elixir * 20) / 2; if (an !== this.anElixir) { this.anElixir = an; D.relleno.style.width = an + '%'; }
+    const an = Math.round(j.elixir * 20) / 2; if (an !== this.anElixir) { this.anElixir = an; D.relleno.style.transform = `translateX(${an - 100}%)`; }
     if (ent !== this.ent) { this.ent = ent; D.num.textContent = ent; }
     const ver = u || this.muerte?.u;
     if (ver) {
       const k = lim(u ? this.hpBarra : 0, 0, 1), hp = Math.max(0, Math.ceil(ver.hp));
-      const av = Math.round(k * 200) / 2; if (av !== this.anVida) { this.anVida = av; D.vidaI.style.width = av + '%'; } D.vida.classList.toggle('poca', k < 0.3 && k > 0);
+      const av = Math.round(k * 200) / 2; if (av !== this.anVida) { this.anVida = av; D.vidaI.style.transform = `translateX(${av - 100}%)`; } D.vida.classList.toggle('poca', k < 0.3 && k > 0);
       if (this.hpTxt !== hp) { this.hpTxt = hp; D.vidaB.textContent = hp; }
     }
     if (u && u.ctrl) {

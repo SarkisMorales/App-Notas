@@ -12,8 +12,7 @@ http.createServer((q, r) => {
   if (f.endsWith('perfil.js') && mapa === 'villa') b = b.toString().replace('export function paletaElegida() {', "export function paletaElegida() { return 'villa';");
   r.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(b);
 }).listen(8080);
-const VARIAS = 'base,solo3d,sinHud,sinDom,sin3d,dpr1';
-const VISITAS = [['v39', '/v39/juego/?primera&g=auto&solo=' + VARIAS], ['nueva', '/juego/?primera&g=auto&solo=' + VARIAS], ['v39-ligera', '/v39/juego/?primera&g=ligera&solo=base,solo3d'], ['nueva-ligera', '/juego/?primera&g=ligera&solo=base,solo3d']];
+const VISITAS = [['v39', '/v39/juego/?primera&g=auto&solo=base,sinHud,sinDom,solo3d'], ['nueva', '/juego/?primera&g=auto&solo=base,sinHud,sinDom,solo3d'], ['v39-otra', '/v39/juego/?primera&g=auto&solo=base,solo3d'], ['nueva-otra', '/juego/?primera&g=auto&solo=base,solo3d']];
 const listo = async (seg) => { for (let i = 0; i < seg && !partes.some((p) => p[0] === 'fin'); i++) await esp(1); };
 const contar = (n) => { console.log('primera', mapa, donde, n); for (const p of partes) console.log('  ', JSON.stringify(p)); };
 async function enIphone() {
