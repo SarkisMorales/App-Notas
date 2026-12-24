@@ -436,7 +436,6 @@ main { position: relative; flex: 1; min-height: 0; pointer-events: none; }
 .cielo-datos dt { min-width: 0; font-size: 14px; line-height: 1.3; color: var(--mist); }
 .cielo-datos dd { margin: 0; flex: none; font: 500 13.5px/1.3 var(--f-mono); letter-spacing: -0.01em; color: var(--star); text-align: right; white-space: nowrap; }
 .card.cielo-card.c1 .luna { width: min(40vw, 168px); }
-.card.cielo-card.c5 .dato { display: block; }
 .card.cielo-card.c2 .vos { display: none; }
 .card.cielo-card.c2 .luna { width: min(32vw, 132px); }
 .card.cielo-card.c3 .luna { width: 104px; }
@@ -469,7 +468,9 @@ main { position: relative; flex: 1; min-height: 0; pointer-events: none; }
 .card.c1 .acciones { padding-top: 8px; gap: 8px; }
 .card.c2 .card-in { gap: 10px; }
 .card.c2 .titulo { font-size: clamp(23px, 6.2vw, 30px); }
-.card.c2 .vos .lbl { display: none; }
+.card.c2 .vos .lbl, .card.c2 .tip-n { display: inline; } /* «El tip» y su nombre, en el mismo renglón */
+.card.c2 .vos .lbl { margin-right: 8px; }
+.card.c2 .vos p { margin-top: 3px; }
 .card.c2 .fuente { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.c3 .fuente { display: none; }
 .card.c3 .titulo { font-size: clamp(21px, 5.7vw, 27px); }
@@ -483,9 +484,11 @@ main { position: relative; flex: 1; min-height: 0; pointer-events: none; }
 .card.c4 .tip-n { font-size: 17.5px; margin-bottom: 2px; }
 .card.c4 .hoy-box { padding: 7px 8px 7px 14px; }
 .card.c4 .hoy-box p { font-size: 13.5px; }
-.card.c5 .dato { display: none; }
-.card.c5 .card-in { gap: 6px; }
-.card.c5 .hoy-box .lbl { display: none; }
+@media (max-width: 374px) { .card .meta .linea { display: none; } }
+.card.c5 .hoy-box { display: none; } /* queda en Profundizar; el dato no se esconde nunca: sin él, el tip no se entiende */
+.card.c5 .card-in { gap: 5px; }
+.card.c5 .dato, .card.c5 .vos p { font-size: 13.2px; line-height: 1.33; }
+.card.c5 .sello { padding: 4px 9px; }
 
 /* Teléfonos angostos */
 @media (max-width: 359px) {
@@ -828,7 +831,7 @@ textarea::placeholder { color: var(--faint); }
   padding: 0 var(--gut-r) 0 var(--gut-l);
   display: flex; flex-direction: column; gap: 8px; pointer-events: none;
 }
-.esc-info { text-align: center; pointer-events: none; min-height: 122px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.esc-info { text-align: center; pointer-events: none; min-height: 126px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 .esc-info.cambia > * { animation: subir 0.6s var(--e-out) both; }
 .esc-info.cambia > :nth-child(2) { animation-delay: 0.04s; }
 .esc-info.cambia > :nth-child(3) { animation-delay: 0.08s; }
@@ -863,9 +866,9 @@ textarea::placeholder { color: var(--faint); }
 .esc-pista.oculta { opacity: 0; max-height: 0; margin-top: -8px; }
 @media (max-height: 700px) {
   .esc-exp { font-size: 36px; }
-  .esc-info { min-height: 76px; }
+  .esc-info { min-height: 107px; }
   .esc-info h2 { font-size: 26px; }
-  .esc-info p { display: none; }
+  .esc-info p { font-size: 13.5px; line-height: 1.38; margin-top: 4px; max-width: 38ch; }
   .esc-pista { display: none; }
 }
 

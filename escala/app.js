@@ -110,7 +110,6 @@
     const x = (((k.nm - 380) / (700 - 380)) * 100).toFixed(1);
     return `<span class="espectro" aria-hidden="true"><i style="left:${x}%"></i></span>`;
   }
-  const lineaTxt = (cat) => { const k = CATS[cat]; return k.nm ? `${k.linea} · ${String(k.nm).replace('.', ',')} nm` : 'Espectro continuo'; };
   const esCita = (t) => t.c === 'filosofia' || t.c === 'verificado';
 
   /* ---------- Color de acento: el de lo que estás mirando ---------- */
@@ -797,7 +796,7 @@
     return `
     <article class="card${cita ? ' cita' : ''}" data-id="${t.id}" data-i="${i}" data-col="${k.col}" style="--c:${k.col}" aria-label="${esc(k.n)}, ${i + 1} de ${total}">
       <div class="card-in">
-        <div class="meta r" style="--t:0ms">${espectro(t.c)}<span class="cat">${k.n}</span><span class="linea">${lineaTxt(t.c)}</span><span class="idx">${nueva ? '<b class="nueva">Nueva</b>' : ''}${i + 1}/${total}</span></div>
+        <div class="meta r" style="--t:0ms">${espectro(t.c)}<span class="cat">${k.n}</span><span class="linea">${k.sub}</span><span class="idx">${nueva ? '<b class="nueva">Nueva</b>' : ''}${i + 1}/${total}</span></div>
         ${primera ? '<p class="del-dia r" style="--t:70ms">Tarjeta de hoy</p>' : ''}
         ${t.c === 'verificado' ? `<p class="sello ${t.ver ? 'si' : 'no'}" style="--t:${b + 120}ms">${t.ver ? 'Sí lo dijo' : 'No lo dijo'}</p>` : ''}
         <h2 class="titulo">${palabras(tt)}</h2>
@@ -827,7 +826,7 @@
       .join('');
   }
 
-  // Si el texto no entra en la pantalla, la tarjeta se compacta de a poco (c1 → c5). El dato es lo último que se va: sin él, el tip no se entiende
+  // Si el texto no entra en la pantalla, la tarjeta se compacta de a poco (c1 → c5). El dato no se esconde nunca: sin él, el tip no se entiende. En c5 se va «Hacelo hoy», que sigue en Profundizar
   function sobra(card) {
     const ci = card.firstElementChild;
     if (!ci || !ci.clientHeight) return false;
@@ -1186,7 +1185,7 @@
       const cat = t.ef ? (efEsHoy(t) ? 'UN DÍA COMO HOY' : 'EN LA HISTORIA') : k.n.toUpperCase();
       x.fillText(cat, M + sw + 28, y);
       x.fillStyle = '#8d96b2';
-      x.fillText(t.ef ? fechaEf(t) : lineaTxt(t.c), M + sw + 28 + x.measureText(cat).width + 26, y);
+      x.fillText(t.ef ? fechaEf(t) : k.sub, M + sw + 28 + x.measureText(cat).width + 26, y);
 
       // Medir primero para centrar el bloque de texto en el alto disponible
       const cita = esCita(t);
@@ -1398,15 +1397,17 @@
       if (m >= 1) return `${sig(m)} m`;
       if (m >= 1e-2) return `${sig(m * 100)} cm`;
       if (m >= 1e-3) return `${sig(m * 1e3)} mm`;
-      if (m >= 1e-6) return `${sig(m * 1e6)} µm`;
-      if (m >= 1e-9) return `${sig(m * 1e9)} nm`;
-      if (m >= 1e-12) return `${sig(m * 1e12)} pm`;
-      if (m >= 1e-15) return `${sig(m * 1e15)} fm`;
+      if (m >= 1e-5) return `${DEC[2].format(m * 1e3)} mm`;
+      // Sin micrómetros ni nanómetros: en milésimas, millonésimas… de milímetro se entiende
+      if (m >= 1e-6) return con(m * 1e6, 'milésimas de mm', 'milésima de mm');
+      if (m >= 1e-9) return con(m * 1e9, 'millonésimas de mm', 'millonésima de mm');
+      if (m >= 1e-12) return con(m * 1e12, 'milmillonésimas de mm', 'milmillonésima de mm');
+      if (m >= 1e-15) return con(m * 1e15, 'billonésimas de mm', 'billonésima de mm');
       const e = Math.floor(Math.log10(m));
       return `${(m / Math.pow(10, e)).toFixed(1).replace('.', ',')} × 10${sup(e)} m`;
     }
 
-    // «62», «7,5 millones de», «5,6 × 10¹⁵»
+    // «62», «7,5 millones de», «14.000 trillones de»
     function cantidad(n) {
       const dec = (v) => (v < 10 ? v.toFixed(1).replace('.', ',').replace(/,0$/, '') : fmt(Math.round(v)));
       if (n < 1000) return dec(n);
@@ -1414,8 +1415,9 @@
       if (n < 1e9) { const v = dec(n / 1e6); return v === '1' ? '1 millón de' : `${v} millones de`; }
       if (n < 1e12) return `${dec(n / 1e9)} mil millones de`;
       if (n < 1e15) { const v = dec(n / 1e12); return v === '1' ? '1 billón de' : `${v} billones de`; }
-      const e = Math.floor(Math.log10(n));
-      return `${(n / Math.pow(10, e)).toFixed(1).replace('.', ',')} × 10${sup(e)}`;
+      const [base, uno, varios] = n < 1e18 ? [1e12, '', 'billones'] : n < 1e24 ? [1e18, 'trillón', 'trillones'] : n < 1e30 ? [1e24, 'cuatrillón', 'cuatrillones'] : [1e30, 'quintillón', 'quintillones'];
+      const v = dec(Number((n / base).toPrecision(2)));
+      return `${v} ${v === '1' ? uno : varios} de`;
     }
     // Todo comparado con vos
     function vecesVos(s) {
@@ -1609,26 +1611,31 @@
     // Escribir el mismo texto otra vez igual obliga a recalcular la pantalla: solo si cambió
     const poner = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
     const eExp = $('#esc-exp'), eMed = $('#esc-med'), rel = $('#esc-rel'), botones = $$('.esc-obj', chips);
+    // El número va grande y la unidad abajo, con todas las letras: «0,07» · «milímetros»
+    const UNIDAD = { km: 'kilómetro', m: 'metro', cm: 'centímetro', mm: 'milímetro' };
+    function hudMedida(m) {
+      const [, num, uni] = medida(m).match(/^(\S+(?: × \S+)?) (.+)$/);
+      poner(eExp, supHTML(num));
+      poner(eMed, uni.replace(/(^| )(km|cm|mm|m)$/, (_, a, u) => a + UNIDAD[u] + (num === '1' || /ésimas? de $/.test(uni.slice(0, -u.length)) ? '' : 's')));
+    }
     function hud() {
-      const e = Math.round(z);
-      poner(eExp, `10<sup>${e < 0 ? '−' + -e : e}</sup><small>m</small>`);
       const { idx, dmin } = cercano();
       const o = OBJ[idx];
       const primero = OBJ[0], ultimo = OBJ[OBJ.length - 1];
       let titulo, texto, grupo = GRUPO[o.g];
       if (dmin < 0.6) {
-        poner(eMed, supHTML('≈ ' + medida(o.s)));
+        hudMedida(o.s);
         poner(rel, supHTML(vecesVos(o.s)));
         rel.classList.add('ver');
         titulo = o.n; texto = o.txt;
       } else {
-        poner(eMed, supHTML('Escala: ' + medida(Math.pow(10, z))));
+        hudMedida(Math.pow(10, z));
         rel.classList.remove('ver');
         if (z < primero.l) {
           titulo = 'Más chico que todo';
-          texto = 'Por debajo de la longitud de Planck, la física que conocemos ya no alcanza para describir nada.';
+          texto = 'Tan abajo, la física que conocemos ya no sirve para describir nada.';
         } else if (z > ultimo.l) {
-          titulo = 'Más allá de lo observable';
+          titulo = 'Más allá de lo que se ve';
           texto = 'La luz de más lejos todavía no tuvo tiempo de llegarnos. Lo que haya ahí, no lo podemos ver.';
         } else {
           let prev = primero, next = ultimo;
@@ -1637,7 +1644,7 @@
           const salto = next.l - prev.l;
           titulo = `Entre «${prev.n}» y «${next.n}»`;
           if (prev === primero && salto > 8) {
-            texto = 'Los aceleradores más potentes exploran hasta unos 10⁻¹⁹ m. Más abajo, nadie sabe qué hay.';
+            texto = 'Es una zona tan chica que ningún aparato llega a verla. Nadie sabe qué hay.';
           } else {
             const veces = Math.pow(10, salto);
             const v = veces >= 1000 ? fmt(Number(veces.toPrecision(2))) : fmt(Math.round(veces));

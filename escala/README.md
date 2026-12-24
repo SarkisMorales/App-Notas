@@ -71,6 +71,12 @@ Las efemérides (`efemerides`) llevan `f` (mes-día, por ejemplo `"12-02"`), `a`
 
 Regla de la casa: **cada dato con su fuente** y **ninguna moraleja**. El tip tiene que salir del dato y decir
 qué hacer; si termina en una frase linda que no se puede usar, va de nuevo. Si algo es una metáfora y no una ley, se aclara.
+
+Se tiene que entender **a la primera, sin saber nada del tema**:
+- El título y el dato van en palabras de todos los días. Los términos técnicos, las siglas y los números finos van en Profundizar.
+- El tip empieza enganchado al dato («con las tareas pasa igual…»), para que se vea por qué viene al caso.
+- «Hacelo hoy» dice una sola acción, con un ejemplo si hace falta.
+
 Cada categoría usa el color de una línea real del espectro (por ejemplo, Humanos = Hα, 656,3 nm).
 
 ## Publicarla e instalarla
