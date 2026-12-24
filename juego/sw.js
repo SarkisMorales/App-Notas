@@ -48,6 +48,7 @@ const ARCHIVOS = [
   './js/sensacion.js',
   './js/vendor/peerjs.min.js',
   './js/fps.js',
+  './js/carteles1p.js',
   './js/red1p.js',
   './js/taller3d.js',
   './js/piezas3d.js',

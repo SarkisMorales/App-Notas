@@ -526,8 +526,11 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #fps .carta::before, #fps .carta::after, #mano .carta::before, #mano .carta::after { animation: none !important; }
 #fps .relleno, #batalla .relleno { animation: none; background: linear-gradient(#ff8af2, #d02fe3 50%, #9616c7); }
 #fps .fps-mano .carta { transition: transform 0.12s; }
-.fps-gl, .fps-hud { inset: 0; width: 100% !important; height: 100% !important; display: block; }
-.fps-hud { pointer-events: none; }
+.fps-gl { inset: 0; width: 100% !important; height: 100% !important; display: block; }
+.fps-hud { inset: 0; pointer-events: none; overflow: hidden; contain: strict; }
+.fps-hud canvas { position: absolute; left: 0; top: 0; will-change: transform; }
+.fps-hud div { position: absolute; inset: 0; will-change: opacity; }
+.fps-mapa { pointer-events: none; will-change: transform; }
 .fps-toques { inset: 0; touch-action: none; }
 .fps-arriba { left: calc(env(safe-area-inset-left, 0px) + 10px); right: 10px; top: calc(var(--sa-top) + 8px); display: flex; pointer-events: none; }
 .fps-pausa { pointer-events: auto; width: 40px; height: 40px; border-radius: 12px; background: rgba(15,15,40,0.72); border: 2px solid var(--c); display: flex; gap: 5px; align-items: center; justify-content: center; }
