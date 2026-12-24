@@ -125,6 +125,21 @@ function texEstandarte(eq) {
     c.closePath(); c.stroke(); c.fill();
   });
 }
+// Sombras más baratas: una lectura (la placa ya la suaviza sola) en vez de cinco. Es lo que más costaba pintar.
+const SOMBRA = `#include <shadowmap_pars_fragment>
+#ifdef USE_SHADOWMAP
+float sombraUna(sampler2DShadow m, float inten, float bias, vec4 c){ c.xyz/=c.w; c.z+=bias;
+  if(c.x<0.||c.x>1.||c.y<0.||c.y>1.||c.z>1.) return 1.;
+  return mix(1.,texture(m,c.xyz),inten); }
+#define getShadow(m,tam,inten,bias,radio,c) sombraUna(m,inten,bias,c)
+#endif`;
+const conSombra = (m) => {
+  const antes = m.onBeforeCompile, clave = m.customProgramCacheKey;
+  m.onBeforeCompile = (s, r) => { if (antes) antes.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', SOMBRA); };
+  const k = Object.hasOwn(m, 'customProgramCacheKey') ? clave.call(m) : '';
+  m.customProgramCacheKey = () => `sombra1${k}`;
+  return m;
+};
 // Blanco sobre negro: lo claro es lo que se ve (alphaMap). Con blanco transparente, Safari llenaba las nubes de puntitos de colores.
 function texNube() {
   const t = lienzo(256, 128, (c) => {
@@ -162,9 +177,9 @@ export class Escenario {
     this.g = new Group();
     this.rnd = mulberry32(77);
     this.liviano = liviano;
-    this.mat = new MeshLambertMaterial({ vertexColors: true });
+    this.mat = conSombra(new MeshLambertMaterial({ vertexColors: true }));
     this.ladrillo = texLadrillo();
-    this.matLad = new MeshLambertMaterial({ vertexColors: true, map: this.ladrillo });
+    this.matLad = conSombra(new MeshLambertMaterial({ vertexColors: true, map: this.ladrillo }));
     this.uT = { value: 0 };
     this.uNoche = { value: 0 };
     this.niebla = new Color(this.cielo.niebla);
@@ -178,7 +193,7 @@ export class Escenario {
     const cv = document.createElement('canvas');
     const pintar = this.pintarPiso = () => { cv.width = W * px; cv.height = H * px; pintarSuelo3D(cv.getContext('2d'), px, this.pal); };
     pintar();
-    const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
+    const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.anisotropy = this.liviano ? 2 : 4;
     t.onUpdate = () => { cv.width = cv.height = 1; }; // ya está en la placa: se libera la memoria del lienzo
     const det = { value: texDetalle() };
     const conDetalle = (m, esc, fuerza) => {
@@ -189,7 +204,7 @@ export class Escenario {
           .replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.rgb*=1.+(texture2D(detalle,vDet).r-.5)*${fuerza};`);
       };
       m.customProgramCacheKey = () => `det${esc}${fuerza}`;
-      return m;
+      return conSombra(m);
     };
     const mat = conDetalle(new MeshLambertMaterial({ map: t }), '0.55', '0.75');
     for (const lado of [0, 1]) {
@@ -437,7 +452,7 @@ export class Escenario {
       side: BackSide, depthWrite: false,
     });
     const m = new Mesh(new SphereGeometry(50, 24, 14), mat);
-    m.frustumCulled = false; m.renderOrder = -5;
+    m.frustumCulled = false; m.renderOrder = 9; // al final: solo se pinta el cielo que se ve
     this.g.add(m);
     // nubes
     const tn = this.texNube = texNube(), r = this.rnd;
