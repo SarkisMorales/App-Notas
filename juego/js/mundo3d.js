@@ -1,6 +1,7 @@
 // Modo Primera persona: dibuja la batalla en 3D. Lee el estado del motor (no cambia nada) y los eventos de cada paso.
 // El motor usa casillas (x, y); acá x es x, y es z, y la altura es y.
 
+import { definicion, anotarTope, graficos } from './app.js';
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Vector2, Vector3, Group, Mesh, LineSegments, BufferGeometry, BufferAttribute, PlaneGeometry, RingGeometry,
   CylinderGeometry, SphereGeometry, TorusGeometry, ConeGeometry, BoxGeometry, MeshBasicMaterial, MeshLambertMaterial, CanvasTexture, DirectionalLight, HemisphereLight, PointLight, SRGBColorSpace, NoToneMapping, PCFShadowMap, DoubleSide, DynamicDrawUsage,
@@ -52,14 +53,14 @@ function renderer() {
 
 export class Mundo3D {
   constructor(contenedor, paletaId, { liviano = false } = {}) {
-    this.r = renderer();
-    contenedor.prepend(this.r.domElement);
     this.cont = contenedor;
+    this.poner();
     this.liviano = liviano;
+    const ultra = this.ultra = graficos() === 'alta';
     this.escena = new Scene();
     this.cam = new PerspectiveCamera(75, 1, 0.07, 130);
     this.cam.rotation.order = 'YXZ';
-    this.esc = new Escenario(paletaId, { px: liviano ? 72 : 104, liviano });
+    this.esc = new Escenario(paletaId, { px: liviano ? 72 : ultra ? 128 : 104, liviano });
     const C = this.esc.cielo;
     this.C = C;
     this.near = C.gris ? 12 : 24; this.far = C.gris ? 62 : 85;
@@ -100,13 +101,46 @@ export class Mundo3D {
     this.lluvia = C.gris ? this.armarLluvia() : null;
     this.marca = this.armarMarca();
     this.v = new Vector3(); this.v2 = new Vector2();
-    this.dpr = Math.min(liviano ? 1.5 : 2, window.devicePixelRatio || 1);
+    this.dpr = Math.min(liviano ? 1.5 : 3, definicion(true));
     this.medir();
-    this.r.domElement.addEventListener('webglcontextrestored', this.alVolver = () => {
-      // el teléfono tiró todo lo que había en la placa de video (pasa al volver de otra app): se dibuja de nuevo
-      this.esc.pintarPiso(); this.esc.texSuelo.needsUpdate = true;
-      this.r.shadowMap.needsUpdate = true;
+  }
+
+  // El lienzo 3D en la pantalla. Safari a veces corta la placa de video (poca memoria, volver de otra app): se avisa acá.
+  poner() {
+    const r = this.r = renderer();
+    this.cont.prepend(r.domElement);
+    r.domElement.addEventListener('webglcontextlost', this.alPerder = () => {
+      if (this.perdido) return;
+      this.perdido = performance.now();
+      // si el teléfono no se la bancó, esta vez y las que vienen se dibuja con menos definición
+      if (this.dpr > 2) anotarTope(2, true);
+      this.dpr = Math.max(1, Math.min(2, this.dpr - 0.35));
     });
+    r.domElement.addEventListener('webglcontextrestored', this.alVolver = () => this.volver());
+  }
+
+  // Volvió la placa de video: el piso y las sombras se dibujan de nuevo
+  volver() {
+    this.perdido = 0;
+    this.esc.pintarPiso(); this.esc.texSuelo.needsUpdate = true;
+    this.r.shadowMap.needsUpdate = true;
+    this.medir();
+  }
+
+  sacar() {
+    const d = this.r.domElement;
+    d.removeEventListener('webglcontextlost', this.alPerder); d.removeEventListener('webglcontextrestored', this.alVolver);
+  }
+
+  // ¿Se puede dibujar? Si el teléfono no devuelve la placa en un ratito, se pide una nueva.
+  hayPlaca() {
+    if (!this.perdido && !this.r.getContext().isContextLost()) return true;
+    const ahora = performance.now();
+    if (!this.perdido) this.alPerder();
+    if (ahora - this.perdido < 2000 || document.hidden) return false;
+    this.sacar(); this.r.domElement.remove();
+    compartido = null;
+    try { this.poner(); this.volver(); return true; } catch (e) { this.perdido = ahora; compartido = this.r; return false; }
   }
 
   // Las dos camas elásticas del medio
@@ -220,7 +254,7 @@ export class Mundo3D {
     cam.position.z = 9;
     this.r.setScissorTest(true); this.r.setScissor(0, 0, 2, 2);
     for (const id of ids) {
-      if (!vivo()) break;
+      if (!vivo() || this.perdido) break;
       try {
         const mu = new Muneco(modelo(id), this.comun, this.eq[0]); mu.aplicar();
         esc.add(mu.g); this.r.render(esc, cam);
@@ -239,7 +273,7 @@ export class Mundo3D {
     const fx = fondo.getContext('2d'), hx = hoja.getContext('2d'), tela = new CanvasTexture(fondo); tela.colorSpace = SRGBColorSpace; esc.background = tela;
     const c = this.comun, antes = { luz: c.luz.value.clone(), fnf: c.fnf.value.clone() };
     for (const id of ids) {
-      if (!vivo()) break;
+      if (!vivo() || this.perdido) break;
       if (FOTOS[id] || !hayModelo(id)) continue;
       const usados = [];
       try {
@@ -256,6 +290,7 @@ export class Mundo3D {
         c.luz.value.setRGB(1, 1, 1); c.fnf.value.set(900, 1000);
         r.setPixelRatio(1); r.setSize(W, H, false); r.render(esc, cam);
         hx.drawImage(r.domElement, 0, 0, W, H); terminarRetrato(hx, W, H);
+        if (r.getContext().isContextLost()) break; // saldría en negro
         FOTOS[id] = hoja.toDataURL('image/jpeg', 0.92);
       } catch (e) { console.error(id, e); }
       for (const mu of usados) { esc.remove(mu.g); mu.soltar(); }
@@ -377,7 +412,7 @@ export class Mundo3D {
     G.position.set(x, y, z); G.rotation.y = f.rot; G.scale.set(K * sx, K * sy, K * sx);
     f.x = x; f.y = y; f.z = z;
     G.visible = this.seVe(x, y + alto * 0.5, z, Math.max(alto, u.r * 2) * 0.8);
-    if (G.visible) { animar(f.mu, st); f.mu.aplicar(); f.mu.contorno(D < (this.liviano ? 11 : 24)); }
+    if (G.visible) { animar(f.mu, st); f.mu.aplicar(); f.mu.contorno(D < (this.liviano ? 11 : this.ultra ? 40 : 24)); }
     const R = Math.max(u.r * 2.7, 0.9) * (1 - Math.min(0.6, caida * 0.15));
     f.s.visible = !nada; f.s.position.set(x, 0.02 + (u.id % 7) * 0.0015, z); f.s.scale.set(R, 1, R);
     // colores según lo que le pasa
@@ -700,6 +735,7 @@ export class Mundo3D {
     this.esc.paso(this.t, dt, this.cam, N);
     const esc = (this.h * this.dpr) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     this.part.paso(dt, esc, this.escena.fog.color, this.near, this.far);
+    if (!this.hayPlaca()) return;
     this.r.render(this.escena, this.cam);
     if (manos) this.manos.dibujar(this.r, manos.id, manos.a, this.w, this.h, manos.base, manos.esc);
   }
@@ -723,13 +759,13 @@ export class Mundo3D {
   }
 
   bajarCalidad() {
-    if (this.dpr <= 1.01) return false;
-    this.dpr = Math.max(1, this.dpr - 0.35); this.medir();
+    if (this.dpr <= (this.ultra ? 2 : 1.01)) return false; // en Ultra manda el que lo eligió: nunca se ve peor que en Auto
+    this.dpr = Math.max(this.ultra ? 2 : 1, this.dpr - 0.35); this.medir();
     return true;
   }
 
   soltar() {
-    this.r.domElement.removeEventListener('webglcontextrestored', this.alVolver);
+    this.sacar();
     this.esc.soltar();
     for (const f of [...this.unidades.values(), ...this.caidos]) f.mu.soltar();
     for (const mu of this.guarda || []) mu.soltar();

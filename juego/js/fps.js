@@ -1,6 +1,7 @@
 // Modo Primera persona: sos uno de tus personajes. Tirás una carta desde la torre, te metés en ella y peleás con tus manos.
 // Acá está todo lo del jugador: dedos, cámara, a quién maneja, lo que se ve en pantalla y el bucle de la partida.
 
+import { definicion } from './app.js';
 import { W, H, RIO_A, RIO_B, PUENTES, TORRES, posicionesTorres } from './config.js';
 import { CARTAS } from './cartas.js';
 import { EQUIPOS } from './dibujo.js';
@@ -666,7 +667,7 @@ export class PrimeraPersona {
     this.w = this.cont.clientWidth || innerWidth; this.h = this.cont.clientHeight || innerHeight;
     this.apaisado = this.arma.apaisado = this.w > this.h;
     this.cont.classList.toggle('apaisado', this.apaisado);
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = definicion(true);
     this.dom.hud.width = Math.round(this.w * this.dpr); this.dom.hud.height = Math.round(this.h * this.dpr);
     this.mundo.medir();
     const r = this.cont.getBoundingClientRect(), caja = this.dom.mano.getBoundingClientRect();

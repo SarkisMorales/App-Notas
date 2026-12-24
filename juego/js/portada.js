@@ -1,5 +1,6 @@
 // La portada: el atardecer antes de la batalla. Dos fuertes, el río en el medio, los personajes en primer plano
 // y el logo de oro cayendo letra por letra. Todo dibujado en un lienzo a pantalla completa.
+import { definicion } from './app.js';
 import { dibujarSprite, torreLateral, EQUIPOS } from './dibujo.js';
 import { Chispas } from './escenas.js';
 
@@ -151,7 +152,7 @@ export function portadaViva(cv, { alCaerLogo = null, alLetra = null } = {}) {
     if (!vivo || !cv.isConnected || cv.offsetParent === null) { vivo = false; return; }
     requestAnimationFrame(paso);
     const dt = Math.max(0, Math.min(0.05, (ahora - antes) / 1000)); antes = ahora;
-    const W = cv.clientWidth, H = cv.clientHeight, d = Math.min(2, devicePixelRatio || 1), clave = `${W}x${H}`;
+    const W = cv.clientWidth, H = cv.clientHeight, d = definicion(), clave = `${W}x${H}`;
     if (!W || !H) return;
     if (clave !== tamAnt) { tamAnt = clave; cv.width = Math.round(W * d); cv.height = Math.round(H * d); const fr = !F; F = armar(W, H, d); if (fr) { t0 = performance.now(); antes = t0; return; } }
     const f = F, t = Math.max(0, (ahora - t0) / 1000), hz = f.hz, anc = f.anc;

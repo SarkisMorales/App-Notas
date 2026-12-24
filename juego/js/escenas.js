@@ -1,6 +1,7 @@
 // Escenas animadas de los menús: las partículas, la apertura de cofres y el VS.
 // Todo se dibuja en un lienzo propio con requestAnimationFrame y se frena solo
 // cuando el lienzo queda oculto.
+import { definicion } from './app.js';
 import { dibujarCofre } from './dibujo.js';
 
 const TAU = Math.PI * 2;
@@ -8,7 +9,7 @@ const azar = (a, b) => a + Math.random() * (b - a);
 const elegir = (l) => l[(Math.random() * l.length) | 0];
 const suave = (p) => p * p * (3 - 2 * p);
 const salida = (p) => 1 - Math.pow(1 - p, 3);
-const dprLim = () => Math.min(2, window.devicePixelRatio || 1);
+const dprLim = () => definicion();
 
 function medirLienzo(cv, ctx) {
   const r = cv.getBoundingClientRect();

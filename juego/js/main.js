@@ -1,5 +1,7 @@
 // Arranque del juego: pantallas, menú, mazo, cofres y el bucle de la batalla.
 
+import { graficos, definicion, anotarTope, olvidarTopes, guardarEnElCelular, actualizar, cuidarDatos, estaGuardado, instalado } from './app.js';
+import { prepararVentanas, menuInstalar, menuCuenta, traerCuenta, htmlAjustes } from './ventanaapp.js';
 import { W, H, MEDIO, DUR_NORMAL, FACTOR_TORRE } from './config.js';
 import { Sala, normalizarCodigo, textoError, VERSION_RED } from './red.js';
 import { Vista, foto, fotoBinaria, leerFoto, espejarEvento, nivelesAmistosos, mazoValido, PASOS_POR_FOTO, NIVEL_AMISTOSO } from './online.js';
@@ -216,7 +218,7 @@ let arenaLobby = null, arenaFirma = '';
 function pintarArenaLobby() {
   const cv = $('miniArena'), r = cv.parentElement.getBoundingClientRect();
   if (!r.width || !r.height) return;
-  const d = Math.min(2, devicePixelRatio || 1), w = Math.round(r.width * d), h = Math.round(r.height * d), pal = paletaElegida(), firma = `${pal}:${w}x${h}`;
+  const d = definicion(), w = Math.round(r.width * d), h = Math.round(r.height * d), pal = paletaElegida(), firma = `${pal}:${w}x${h}`;
   if (firma === arenaFirma) return;
   arenaFirma = firma;
   if (arenaLobby) arenaLobby.parar();
@@ -1576,7 +1578,10 @@ function vigilarFluidez(dtReal) {
   fluidez.cuadros++;
   if (dtReal > 0.022) fluidez.lentos++;
   if (fluidez.cuadros >= 150) {
-    if (fluidez.lentos > 60) R.conVolumen = false;
+    if (fluidez.lentos > 60) {
+      // primero se baja la definición (si está por arriba de la común); si no alcanza, el sombreado
+      if (R.L.dpr > 2) { anotarTope(R.L.dpr - 0.5); medirBatalla(); } else R.conVolumen = false;
+    }
     fluidez.cuadros = 0; fluidez.lentos = 0;
   }
 }
@@ -3424,11 +3429,6 @@ function pintarRevancha() {
 
 // ================================================================ ajustes
 
-function graficos() {
-  const g = localStorage.getItem('fortines-graficos');
-  return g === 'alta' || g === 'ligera' ? g : 'auto';
-}
-
 function ajustes() {
   sonido.play('boton');
   const g = graficos();
@@ -3440,7 +3440,7 @@ function ajustes() {
       <input type="range" class="deslizador" id="volMus" min="0" max="100" value="${Math.round(sonido.volMusica * 100)}" aria-label="Volumen de la música">
     </div>
     <div class="aj-grupo"><div class="aj-tit">Juego</div>
-      <div class="ajuste"><span>✨ Gráficos</span><div class="segmentado" id="segGraficos">${['auto', 'alta', 'ligera'].map((x) => `<button data-g="${x}" class="${x === g ? 'si' : ''}">${{ auto: 'Auto', alta: 'Alta', ligera: 'Ligera' }[x]}</button>`).join('')}</div></div>
+      <div class="ajuste"><span>✨ Gráficos</span><div class="segmentado" id="segGraficos">${['auto', 'alta', 'ligera'].map((x) => `<button data-g="${x}" class="${x === g ? 'si' : ''}">${{ auto: 'Auto', alta: 'Ultra', ligera: 'Ligera' }[x]}</button>`).join('')}</div></div>
       <div class="aj-nota" id="notaGraficos"></div>
       <div class="ajuste"><span>📳 Vibración</span><button class="interruptor ${vibracionActiva() ? 'si' : ''}" id="swVibrar"></button></div>
       <div class="ajuste"><span>🎙️ Locutor</span><button class="interruptor ${locutorActivo() ? 'si' : ''}" id="swLocutor"></button></div>
@@ -3448,6 +3448,7 @@ function ajustes() {
       <div class="ajuste"><span>💥 Números de daño</span><button class="interruptor ${numerosActivos() ? 'si' : ''}" id="swNumeros"></button></div>
       <div class="ajuste"><span>✏️ Tu nombre: <b>${esc(perfil.nombre && perfil.nombre !== 'Vos' ? perfil.nombre : 'sin nombre')}</b></span><button class="btn-azul btn-chico" id="btnAjNombre">Cambiar</button></div>
     </div>
+    ${htmlAjustes()}
     <details class="aj-grupo aj-reglas"><summary class="aj-tit">📖 Cómo se juega</summary>
     <ul class="reglas">
       <li><b>Arrastrá cartas</b> a tu lado de la arena. Cada una gasta elixir, que se recarga solo.</li>
@@ -3458,9 +3459,9 @@ function ajustes() {
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
       <li>Si no te gusta la <b>vibración</b>, el <b>locutor</b>, las <b>voces de las cartas</b> o los <b>números de daño</b>, los apagás acá arriba.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v3.6</div>
+    <div class="ajuste-version">Fortines v3.7</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
-  const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
+  const notas = { auto: 'Usa lo que tu celular aguante: si va lento, baja el detalle.', alta: 'Todo al máximo: definición, sombras y detalle. Gasta más batería.', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
   nota();
   caja.querySelector('#swSonido').onclick = (e) => { e.currentTarget.classList.toggle('si', sonido.alternar()); sonido.play('boton'); };
@@ -3480,9 +3481,14 @@ function ajustes() {
     if (!b) return;
     sonido.play('boton');
     localStorage.setItem('fortines-graficos', b.dataset.g);
+    olvidarTopes();
     for (const x of caja.querySelectorAll('#segGraficos button')) x.classList.toggle('si', x === b);
     nota();
   };
+  const bi = caja.querySelector('#btnInstalar'), ok = caja.querySelector('#apGuardado');
+  if (bi) bi.onclick = menuInstalar;
+  if (ok) estaGuardado().then((si) => { ok.textContent = si ? '✓ Anda sin internet' : ''; });
+  caja.querySelector('#btnCuenta').onclick = menuCuenta;
   caja.querySelector('#btnAjNombre').onclick = () => { sonido.play('boton'); pedirNombre(() => { cerrarModal(); repintar(); }, true); };
   caja.querySelector('#btnReiniciar').onclick = () => {
     const { caja: c2 } = modal(`<h2>¿Borrar todo?</h2><p>Se pierden los trofeos, el oro, las cartas y los cofres. No se puede deshacer.</p>
@@ -3506,7 +3512,23 @@ function bienvenida() {
       <div><small>3 · Coronas</small><b style="font-size:16px">Cada torre lateral es una corona. La del rey son tres y gana la partida.</b></div>
       <div><small>4 · Progreso</small><b style="font-size:16px">Ganá trofeos, abrí cofres, mejorá cartas y desbloqueá arenas nuevas.</b></div>
     </div>
-    <div class="botonera"><button class="btn-amarillo" data-cerrar>¡A jugar!</button></div>`);
+    <div class="botonera"><button class="btn-gris btn-chico" id="btnTengo">Ya tengo cuenta</button><button class="btn-amarillo" data-cerrar>¡A jugar!</button></div>`).caja.querySelector('#btnTengo').onclick = () => { sonido.play('boton'); traerCuenta(); };
+}
+
+// Un celular donde ya se jugó algo: ahí vale la pena ofrecer llevarse la cuenta
+const tieneProgreso = () => perfil.stats.victorias + perfil.stats.derrotas + perfil.stats.empates > 0 || perfil.trofeos > 0 || amigos.red.d.lista.length > 0;
+
+// Hay una versión nueva ya bajada: en la portada entra sola; en el menú se ofrece y no se interrumpe nada
+function hayVersionNueva() {
+  if (pantalla === 'inicio' && !entrando) { actualizar(); return; }
+  $('btnNueva').classList.remove('oculto');
+}
+
+// El botón "atrás" de la app de Android. Devuelve si el juego hizo algo con él.
+function atras() {
+  if (modalAbierto()) { const b = $('modalCaja').querySelector('[data-cerrar]'); if (b) b.click(); return true; }
+  if (pantalla === 'lobby' && paginaActual !== 'pagBatalla') { irPagina('pagBatalla'); return true; }
+  return ['batalla', 'fps', 'buscando'].includes(pantalla); // en plena partida no se sale por un toque sin querer
 }
 
 // ================================================================ arranque
@@ -3574,6 +3596,7 @@ async function precargar() {
   $('arranque').classList.add('lista');
 }
 
+let entrando = false; // ya tocó la portada
 async function iniciar() {
   ponerIconos();
   armarPaginas();
@@ -3590,6 +3613,10 @@ async function iniciar() {
   misionesHoy();
   pintarPortada();
   armarAmigos();
+  prepararVentanas({ modal, sonido, esc, tieneProgreso });
+  $('evInstalar').classList.toggle('oculto', instalado());
+  $('evInstalar').addEventListener('click', menuInstalar);
+  $('btnNueva').addEventListener('click', () => { sonido.play('boton'); $('btnNueva').disabled = true; actualizar(); });
   configurarControles();
   // ?sala=PUMA-482: vino de una invitación de un amigo
   const q = new URLSearchParams(location.search);
@@ -3601,10 +3628,10 @@ async function iniciar() {
   // ?amigo=K7P3MQ: el link para agregarse de amigos
   let amigoLink = normalizarAmigo(q.get('amigo')) && { c: normalizarAmigo(q.get('amigo')), llave: (q.get('k') || '').slice(0, 20), nombre: q.get('de') };
   if (amigoLink) history.replaceState(null, '', location.pathname);
-  let entrando = false;
   $('inicio').addEventListener('click', (e) => {
     if (entrando) return;
     entrando = true;
+    cuidarDatos();
     sonido.desbloquear();
     sonido.play('entrar');
     vibrar('golpe');
@@ -3685,7 +3712,8 @@ async function iniciar() {
   else if (q.has('caos')) { mostrar('lobby'); rival = armarRival(); empezarBatalla({ modo: 'caos', solo: true, paleta: paletaElegida() }); }
   else if (q.has('comandante')) { mostrar('lobby'); rival = armarRival(); empezarBatalla({ modo: 'comandante', solo: true, paleta: paletaElegida() }); }
   else if (q.has('lobby')) { mostrar('lobby'); irPagina(q.get('lobby') || 'pagBatalla'); }
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  guardarEnElCelular(hayVersionNueva);
+  window.__atras = atras;
   window.__juego = { get B() { return B; }, R, get primera() { return primera; }, jugarPrimera, menuPrimera, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, get mandoSel() { return mandoSel; }, set mandoSel(v) { mandoSel = v; }, ordenarA, tocarMando, detalleCarta, irPagina, repintar, mostrarCofre, amigos };
 }
 

@@ -1,5 +1,6 @@
 // Dibuja la batalla en el lienzo: arena, torres, tropas, proyectiles, hechizos, efectos y barras de vida.
 
+import { definicion } from './app.js';
 import { W, H, RIO_A, RIO_B, BOLSILLO, PUENTES } from './config.js';
 import { CARTAS, statsCarta } from './cartas.js';
 import { EQUIPOS, dibujarSprite, setTinte, torreLateral, torreRey, escombros, ALTURA_SPRITE, VUELO, pintarChancleta } from './dibujo.js';
@@ -68,7 +69,7 @@ export class Render {
   }
 
   medir(paletaId, arriba, abajo) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = definicion();
     const cw = window.innerWidth, ch = window.innerHeight;
     this.cv.width = Math.round(cw * dpr);
     this.cv.height = Math.round(ch * dpr);

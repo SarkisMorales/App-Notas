@@ -1,6 +1,8 @@
-/* Service worker del juego: lo guarda en el celular para jugar sin internet.
-   Cambiá VERSION cada vez que publiques cambios. */
-const VERSION = 'fortines-v29';
+/* Service worker del juego: lo guarda entero en el celular, así abre al toque y anda sin internet.
+   Cambiá VERSION (y VERSION_APP en js/config.js, que tiene que ser igual) cada vez que publiques cambios.
+   Cada versión se baja completa en segundo plano y recién entra cuando la página lo pide (js/app.js):
+   nunca se mezclan archivos de dos versiones. */
+const VERSION = 'fortines-v30';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -18,6 +20,8 @@ const ARCHIVOS = [
   './js/apertura.js',
   './js/afiches.js',
   './js/config.js',
+  './js/app.js',
+  './js/ventanaapp.js',
   './js/cartas.js',
   './js/motor.js',
   './js/ia.js',
@@ -57,9 +61,17 @@ const ARCHIVOS = [
 ];
 
 self.addEventListener('install', (e) => {
-  // cache: 'reload' para no guardar copias viejas que haya dejado el navegador
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ARCHIVOS.map((u) => new Request(u, { cache: 'reload' })))));
-  self.skipWaiting();
+  // el "?v=" hace que el servidor dé el archivo de esta versión y no una copia vieja que haya quedado por el camino
+  e.waitUntil(caches.open(VERSION).then((c) => Promise.all(ARCHIVOS.map(async (u) => {
+    const r = await fetch(`${u}?v=${VERSION}`, { cache: 'reload' });
+    if (!r.ok) throw new Error(`${u}: ${r.status}`);
+    await c.put(u, r);
+  }))));
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data === 'ya') self.skipWaiting();
+  else if (e.data === 'version' && e.ports[0]) e.ports[0].postMessage(VERSION);
 });
 
 self.addEventListener('activate', (e) => {
@@ -70,20 +82,15 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Primero la red (para ver siempre lo último); si no hay internet, lo guardado.
-// 'no-cache' le pregunta siempre al servidor si cambió: así nunca se mezclan archivos de dos versiones.
+// Primero lo guardado; lo que no está guardado (la app de Android para bajar, por ejemplo) sale de la red.
+const RAIZ = new URL('./', self.location.href).pathname;
 self.addEventListener('fetch', (e) => {
-  const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const req = e.request, u = new URL(req.url);
+  if (req.method !== 'GET' || u.origin !== self.location.origin) return;
+  if (req.mode === 'navigate' && u.pathname !== RAIZ && u.pathname !== `${RAIZ}index.html`) return;
   e.respondWith(
-    fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' })
-      .then((res) => {
-        if (res && res.ok) {
-          const copia = res.clone();
-          caches.open(VERSION).then((c) => c.put(req, copia));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./index.html')))
+    caches.open(VERSION)
+      .then((c) => c.match(req.mode === 'navigate' ? './index.html' : req, { ignoreSearch: true }))
+      .then((r) => r || fetch(req))
   );
 });
