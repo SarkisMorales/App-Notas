@@ -33,6 +33,8 @@ import { Defensa, nivelEnemigo, OLA_FINAL, CURVA } from './defensa.js';
 import { BatallaCaos, POTENCIADORES, MODS, RAREZA_MOD, TIEMPO_ELEGIR, estadoCaos, textoMod } from './caos.js';
 import { Rival1p } from './rival1p.js';
 import { MEDALLAS } from './medallas1p.js';
+import { normalizarAmigo } from './amigos.js';
+import { PanelAmigos } from './panelamigos.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -76,6 +78,7 @@ let mandoAyuda = 0; // cuántas veces se mostró "tocá una tropa"
 
 // ---- partidas con amigos
 let modo = 'ia'; // ia | anfitrion (corre la batalla) | invitado (la ve y manda jugadas)
+let amigos = null; // la lista de amigos y los desafíos (panelamigos.js)
 let sala = null, amigo = null, vista = null;
 let fotoK = 0, pasosRed = 0, salidaEventos = [], jugadaN = 0;
 let caidaDesde = 0; // cuándo se cortó la conexión en plena batalla (0: conectados)
@@ -130,11 +133,16 @@ function crearCarta(id, { costo = true, clase = '' } = {}) {
 function mostrar(id) {
   for (const s of ['inicio', 'lobby', 'buscando', 'batalla', 'fps', 'resultado']) $(s).classList.toggle('oculto', s !== id);
   pantalla = id;
+  $('btnSumar').classList.add('oculto');
   lienzo.style.visibility = id === 'batalla' ? 'visible' : 'hidden';
   if (id === 'lobby') iniciarRelojLobby(); else detenerRelojLobby();
   // canción del menú: suena en el lobby y se apaga al ir a la batalla
   if (id === 'lobby') sonido.iniciarMusicaMenu();
   else if (id === 'buscando') sonido.pararMusica();
+  if (amigos) {
+    if (id !== 'lobby') amigos.ocupado();
+    amigos.red.cambioEstado();
+  }
 }
 
 function aviso(html, clase = '') {
@@ -809,6 +817,8 @@ function filaHistorial(h) {
   return `<div class="h-fila ${clase}"><div class="h-ico">${ico1}</div><div class="h-txt"><b>${titulo}</b><small>${sub} · ${hace(h.t)}</small></div>${der}${tro}</div>`;
 }
 
+const miAvatar = () => perfil.mazo.find((id) => CARTAS[id].tipo === 'tropa') || perfil.mazo[0];
+
 const MINIS = {}; // los dibujos de las arenas, que no cambian
 function pintarPerfil() {
   $('perfilNombre').textContent = perfil.nombre && perfil.nombre !== 'Vos' ? perfil.nombre : 'Sin nombre';
@@ -817,8 +827,7 @@ function pintarPerfil() {
   $('perfilXp').style.width = Math.max(4, xpRey() * 100) + '%';
   $('perfilXpTxt').textContent = nivel >= 13 ? 'Nivel máximo' : `${Math.round(xpRey() * 4)}/4 victorias`;
   $('perfilTitulo').innerHTML = `${TITULOS[nivel - 1]} de ${arenaActual().nombre}`;
-  const fav = perfil.mazo.find((id) => CARTAS[id].tipo === 'tropa') || perfil.mazo[0];
-  $('perfilAvatar').innerHTML = `<img src="${imgCarta(fav)}" alt="">`;
+  $('perfilAvatar').innerHTML = `<img src="${imgCarta(miAvatar())}" alt="">`;
   const st = perfil.stats;
   const total = st.victorias + st.derrotas + st.empates;
   const c = perfil.contadores;
@@ -2562,14 +2571,15 @@ function configurarControles() {
     if (document.hidden && modo === 'ia') pausar();
     // la música no sigue sonando con el juego cerrado
     if (sala && !document.hidden) { sala.despertar(); pantallaDespierta(true); }
+    if (document.hidden) amigos.red.cambioEstado(); else amigos.red.despertar();
     if (sonido.ctx) { if (document.hidden) sonido.ctx.suspend(); else if (pantalla !== 'inicio') sonido.ctx.resume(); }
   });
   // Safari a veces deja el audio en pausa: cualquier toque lo despierta
   document.addEventListener('pointerdown', () => { if (sonido.ctx && sonido.ctx.state !== 'running') sonido.ctx.resume(); sonido.despertarVoz(); });
   $('btnEmote').addEventListener('click', () => { sonido.play('boton'); $('emotes').classList.toggle('oculto'); });
-  window.addEventListener('online', () => { if (sala) sala.despertar(); });
+  window.addEventListener('online', () => { if (sala) sala.despertar(); amigos.red.despertar(); });
   // si cierra el juego, el amigo se entera en el momento (y no se queda esperando que vuelva)
-  window.addEventListener('pagehide', (e) => { if (sala && !e.persisted) sala.enviar({ t: 'chau' }); });
+  window.addEventListener('pagehide', (e) => { if (sala && !e.persisted) sala.enviar({ t: 'chau' }); amigos.terminarReto(); amigos.red.despedirse(); });
   window.addEventListener('resize', () => { if (pantalla === 'batalla') medirBatalla(); });
 }
 
@@ -2606,37 +2616,77 @@ const DE_A_DOS = {
   zombi: ['🧟', 'Zombis', 'Uno es zombi y el otro humano'],
   defensa: ['🛡️', 'Defensa', 'Juntos contra las oleadas'],
 };
-const PASOS_SALA = '<ol class="pasos-sala"><li><b>Creá la sala</b> y mandale el link a tu amigo.</li><li>Él <b>toca el link</b> y se le abre el juego.</li><li>Cuando entra, <b>arranca solo</b> para los dos.</li></ol>';
+const PASOS_SALA = '<ol class="pasos-sala"><li><b>Creá la sala</b>.</li><li><b>Tocá a un amigo</b> de tu lista que esté conectado, o mandale el link.</li><li>Cuando entra, <b>arranca solo</b> para los dos.</li></ol>';
 
-function menuAmigo() {
-  sonido.play('boton');
-  pedirNombre(() => {
-    let elegido = localStorage.getItem('fortines-a-dos');
-    if (!DE_A_DOS[elegido]) elegido = 'caos';
-    const { caja } = modal(`<h2>Jugar con un amigo</h2>
-      <p>En vivo, cada uno desde su celular. ¿A qué juegan?</p>
-      <div class="a-dos">${Object.entries(DE_A_DOS).map(([k, [i, n, d]]) => `<button data-k="${k}"><span>${i}</span><b>${n}</b><small>${d}</small></button>`).join('')}</div>
-      ${PASOS_SALA}
-      <div class="botonera fija"><button class="btn-amarillo" id="btnCrearSala">Crear sala</button><button class="btn-azul" id="btnTengoCodigo">Tengo un código</button></div>`);
-    const pintar = () => { for (const b of caja.querySelectorAll('.a-dos button')) b.classList.toggle('si', b.dataset.k === elegido); };
+// Elegir a qué juegan. Los Zombis tienen su propia ventana, porque hay que elegir quién es qué
+function elegirModo({ titulo, boton, para = null, extra = '', alArmar = null }) {
+  let elegido = localStorage.getItem('fortines-a-dos');
+  if (!DE_A_DOS[elegido]) elegido = 'caos';
+  const { caja } = modal(`<h2>${titulo}</h2>
+    <p>En vivo, cada uno desde su celular. ¿A qué juegan?</p>
+    <div class="a-dos">${Object.entries(DE_A_DOS).map(([k, [i, n, d]]) => `<button data-k="${k}"><span>${i}</span><b>${n}</b><small>${d}</small></button>`).join('')}</div>
+    <div class="botonera fija"><button class="btn-amarillo" id="btnCrearSala">${boton}</button>${extra}</div>`);
+  const pintar = () => { for (const b of caja.querySelectorAll('.a-dos button')) b.classList.toggle('si', b.dataset.k === elegido); };
+  pintar();
+  caja.querySelector('.a-dos').onclick = (e) => {
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    sonido.play('boton');
+    elegido = b.dataset.k; localStorage.setItem('fortines-a-dos', elegido);
     pintar();
-    caja.querySelector('.a-dos').onclick = (e) => {
-      const b = e.target.closest('[data-k]');
-      if (!b) return;
-      sonido.play('boton');
-      elegido = b.dataset.k; localStorage.setItem('fortines-a-dos', elegido);
-      pintar();
-    };
-    caja.querySelector('#btnCrearSala').onclick = () => { if (elegido === 'zombi') { menuZombis(); return; } tipoSala = elegido; crearSala(); };
-    caja.querySelector('#btnTengoCodigo').onclick = () => pedirCodigo();
+  };
+  caja.querySelector('#btnCrearSala').onclick = () => { if (elegido === 'zombi') { menuZombis(para); return; } tipoSala = elegido; crearSala(para); };
+  if (alArmar) alArmar(caja);
+}
+
+// Sala con código, para jugar con alguien que no está en la lista
+function menuSala() {
+  sonido.play('boton');
+  pedirNombre(() => elegirModo({
+    titulo: 'Jugar con código', boton: 'Crear sala', extra: '<button class="btn-azul" id="btnTengoCodigo">Tengo un código</button>',
+    alArmar: (caja) => { caja.querySelector('#btnTengoCodigo').onclick = () => pedirCodigo(); },
+  }));
+}
+
+function menuAmigos() {
+  if (pantalla !== 'lobby') return;
+  sonido.play('boton');
+  amigos.abrir();
+}
+
+// Lo que la lista de amigos necesita del juego
+function armarAmigos() {
+  amigos = new PanelAmigos({
+    modal, cerrarSala, crearSala, unirseSala, pedirCodigo, menuSala, elegirModo, imgCarta, esc, hace, sonido, vibrar,
+    MODOS: DE_A_DOS, codigoSala: normalizarCodigo,
+    pedirNombre, avatarValido: (id) => Object.hasOwn(CARTAS, id),
+    tarjeta: () => ({
+      n: perfil.nombre || 'Vos', tr: perfil.trofeos, av: miAvatar(),
+      e: document.hidden ? 'lejos' : pantalla === 'lobby' && !(sala && sala.conectada) ? 'libre' : 'jugando',
+    }),
+    miRol: () => perfil.rolZombi,
+    enMenu: () => pantalla === 'lobby' && $('cofreAbrir').classList.contains('oculto'),
+    libre: () => pantalla === 'lobby' && !sala && $('cofreAbrir').classList.contains('oculto'),
+    salaConectada: () => !!(sala && sala.conectada),
+    ventanaAbierta: modalAbierto,
+    ventanaFija: () => modalAbierto() && !!$('modalCaja').querySelector('[data-sala]'),
+    alCambiar: (n, pedidos) => {
+      $('evAmigosTxt').textContent = pedidos ? '¡Solicitud!' : n ? `${n} en línea` : 'Amigos';
+      $('evAmigos').classList.toggle('en-linea', n > 0);
+      $('evAmigosPunto').classList.toggle('oculto', !pedidos);
+      $('evAmigosPunto').textContent = pedidos;
+      $('modoAmigoTxt').textContent = n ? `${n} en línea` : 'Desafialos';
+    },
   });
+  amigos.repintar();
 }
 
 // ================================================================ modo Zombis
 
 const fichaCarta = (id) => `<div class="carta r-${marco(id)}"><img class="arte" src="${imgCarta(id)}" alt=""><div class="costo">${ico('elixir')}<b>${CARTAS[id].costo}</b></div></div>`;
 
-function menuZombis() {
+// para: el amigo al que se desafía (si no, se elige después o se practica)
+function menuZombis(para = null) {
   if (pantalla !== 'lobby') return;
   sonido.play('boton');
   const { caja } = modal(`<h2>🧟 Modo Zombis</h2>
@@ -2648,23 +2698,24 @@ function menuZombis() {
     <p class="zom-titulo">Tu mazo zombi (también lo usás si tu amigo te hace zombi):</p>
     <div class="zom-mazo" id="zomMazo"></div>
     <div class="botonera"><button class="btn-gris btn-chico" id="btnArmarZombi">Cambiar mazo zombi</button></div>
-    <div class="botonera"><button class="btn-amarillo" id="btnZomSala">Crear sala e invitar</button></div>
-    <div class="botonera"><button class="btn-azul" id="btnZomCodigo">Tengo un código</button></div>
-    <div class="botonera"><button class="btn-verde btn-chico" id="btnZomPractica">Practicar contra la compu</button></div>`);
+    <div class="botonera"><button class="btn-amarillo" id="btnZomSala">${para ? '¡Desafiar!' : 'Crear sala e invitar'}</button></div>
+    ${para ? '' : `<div class="botonera"><button class="btn-azul" id="btnZomCodigo">Tengo un código</button></div>
+    <div class="botonera"><button class="btn-verde btn-chico" id="btnZomPractica">Practicar contra la compu</button></div>`}`);
   const pintar = () => {
     for (const b of caja.querySelectorAll('.zom-rol')) b.classList.toggle('activo', b.dataset.rol === perfil.rolZombi);
     caja.querySelector('#zomMazo').innerHTML = perfil.mazoZombi.map(fichaCarta).join('');
   };
   pintar();
   for (const b of caja.querySelectorAll('.zom-rol')) b.onclick = () => { sonido.play('boton'); perfil.rolZombi = b.dataset.rol; guardar(); pintar(); };
-  caja.querySelector('#btnArmarZombi').onclick = () => armarMazoZombi();
-  caja.querySelector('#btnZomSala').onclick = () => { sonido.play('boton'); pedirNombre(() => { tipoSala = 'zombi'; crearSala(); }); };
+  caja.querySelector('#btnArmarZombi').onclick = () => armarMazoZombi(para);
+  caja.querySelector('#btnZomSala').onclick = () => { sonido.play('boton'); pedirNombre(() => { tipoSala = 'zombi'; crearSala(para); }); };
+  if (para) return;
   caja.querySelector('#btnZomCodigo').onclick = () => { sonido.play('boton'); pedirNombre(() => pedirCodigo()); };
   caja.querySelector('#btnZomPractica').onclick = () => { cerrarModal(); practicarZombis(); };
 }
 
 // Elegir 8 de los 15 zombis
-function armarMazoZombi() {
+function armarMazoZombi(para = null) {
   sonido.play('boton');
   const sel = new Set(perfil.mazoZombi);
   const { caja } = modal(`<h2>Mazo zombi</h2>
@@ -2691,7 +2742,7 @@ function armarMazoZombi() {
     if (sel.size !== 8) return;
     perfil.mazoZombi = ZOMBIS.filter((id) => sel.has(id));
     guardar();
-    menuZombis();
+    menuZombis(para);
   };
 }
 
@@ -2798,6 +2849,7 @@ function mostrarResultadoDefensa() {
     prem.push(`<div class="premio ${r.record ? 'record' : ''}" style="animation-delay:.5s">${r.record ? '🏆 ¡Nuevo récord!' : `Récord ${duo ? 'con amigo' : 'solo'}: ${r.mejor}`}</div>`);
     if (r.oro) prem.push(`<div class="premio" style="animation-delay:.7s">${ico('oro')} +${r.oro}</div>`);
   }
+  if (duo && amigo) amigos.resultado(amigo.cod, amigo.nombre, null);
   if (duo && amigo) prem.push(`<div class="premio" style="animation-delay:.85s;font-size:17px">${ico('amigos')} Con ${esc(amigo.nombre)}</div>`);
   if (B.motivo === 'desconexion') prem.push('<div class="premio" style="animation-delay:.95s;font-size:17px">Se cortó la conexión con tu amigo</div>');
   $('resPremios').innerHTML = prem.join('');
@@ -2851,7 +2903,7 @@ function nuevaSala() {
   revancha = { yo: false, otro: false };
   s.alConectar = () => {
     if (sala !== s) return;
-    s.enviar({ t: 'hola', v: VERSION_RED, nombre: perfil.nombre, trofeos: perfil.trofeos, mazo: perfil.mazo, mazoZombi: perfil.mazoZombi });
+    s.enviar({ t: 'hola', v: VERSION_RED, nombre: perfil.nombre, trofeos: perfil.trofeos, mazo: perfil.mazo, mazoZombi: perfil.mazoZombi, cod: amigos.red.codigo });
     const espera = document.getElementById('salaEspera');
     if (espera) espera.textContent = '¡Tu amigo entró! Preparando la batalla…';
   };
@@ -2882,30 +2934,41 @@ function cerrarSala(avisar = false) {
   const s = sala;
   sala = null;
   if (!s) return;
+  amigos.terminarReto();
   pantallaDespierta(false);
   if (avisar) { s.enviar({ t: 'chau' }); setTimeout(() => s.cerrar(), 400); } else s.cerrar();
 }
 
-async function crearSala() {
+// para: código del amigo al que se desafía. Si no, la sala muestra a los que están conectados, el link y el código
+async function crearSala(para = null) {
   sonido.play('boton');
   const s = nuevaSala();
   const [ic, nombre] = DE_A_DOS[tipoSala];
-  const { caja } = modal(`<h2 data-sala>${ic} ${nombre}</h2><p id="salaEstado">Creando la sala…</p>
+  const { caja } = modal(`<h2 data-sala>${ic} ${nombre}</h2>
+    ${para ? `${amigos.htmlReto(para)}<p id="salaEstado">Armando la batalla…</p>
+    <p class="esperando"><span class="ruedita"></span> <span id="salaEspera">Conectando…</span></p>
+    <div class="botonera oculto"><button class="btn-verde btn-chico" id="btnCompartir" disabled>Avisarle por WhatsApp</button></div>
+    <p class="def-nota" id="salaNota">Dejá el juego abierto acá: cuando acepta, arranca solo.</p>`
+    : `<p id="salaEstado">Creando la sala…</p>
     <div class="codigo-sala" id="salaCodigo">· · ·</div>
     <div class="botonera"><button class="btn-verde" id="btnCompartir" disabled>Mandar invitación</button><button class="btn-azul btn-chico" id="btnCopiar" disabled>Copiar link</button></div>
+    <div class="sala-amigos oculto" id="salaAmigos"></div>
     <p class="esperando"><span class="ruedita"></span> <span id="salaEspera">Conectando…</span></p>
-    <p class="def-nota" id="salaNota">Después de mandarla <b>volvé acá</b> y dejá el juego abierto: cuando tu amigo toca el link, arranca solo.</p>
+    <p class="def-nota" id="salaNota">Si le mandás el link, <b>volvé acá</b> y dejá el juego abierto: cuando tu amigo lo toca, arranca solo.</p>`}
     <div class="botonera"><button class="btn-gris btn-chico" id="btnCancelarSala">Cancelar</button></div>`, { cerrable: false });
   caja.querySelector('#btnCancelarSala').onclick = () => { sonido.play('boton'); cerrarSala(true); cerrarModal(); };
   try {
     const codigo = await s.crear();
     if (sala !== s) { s.cerrar(); return; }
+    const b = caja.querySelector('#btnCompartir'), c = caja.querySelector('#btnCopiar');
+    b.disabled = false;
+    b.onclick = () => compartirSala(codigo, caja);
+    amigos.salaLista(codigo, tipoSala, para);
+    if (para) return;
     caja.querySelector('#salaCodigo').textContent = codigo;
     caja.querySelector('#salaEstado').textContent = 'Mandale la invitación a tu amigo (o pasale este código):';
     if (!s.conectada) caja.querySelector('#salaEspera').textContent = 'Esperando a tu amigo…';
-    const b = caja.querySelector('#btnCompartir'), c = caja.querySelector('#btnCopiar');
-    b.disabled = c.disabled = false;
-    b.onclick = () => compartirSala(codigo, caja);
+    c.disabled = false;
     c.onclick = () => compartirSala(codigo, caja, true);
   } catch (e) {
     if (sala === s) errorSala(e);
@@ -2984,7 +3047,7 @@ function errorSala(e, codigo = null) {
   if (pantalla !== 'lobby') { mostrar('lobby'); irPagina('pagBatalla'); }
   const { caja } = modal(`<h2>No se pudo conectar</h2><p>${textoError(e && e.type)}</p>
     <div class="botonera"><button class="btn-amarillo" id="btnReintentar">Probar de nuevo</button></div>`);
-  caja.querySelector('#btnReintentar').onclick = () => (codigo ? unirseSala(codigo) : menuAmigo());
+  caja.querySelector('#btnReintentar').onclick = () => (codigo ? unirseSala(codigo) : menuSala());
 }
 
 // en plena partida, con el mapa de siempre o en primera persona
@@ -2999,7 +3062,10 @@ function mensajeRed(m) {
         trofeos: Math.max(0, Math.floor(+m.trofeos) || 0),
         mazo: mazoValido(m.mazo) ? [...m.mazo] : [...MAZO_BASE],
         mazoZombi: mazoValido(m.mazoZombi) && m.mazoZombi.every((id) => ZOMBIS.includes(id)) ? [...m.mazoZombi] : ZOMBIS.slice(0, 8),
+        cod: normalizarAmigo(m.cod),
       };
+      amigos.terminarReto(amigo.cod);
+      amigos.red.cambioEstado();
       if (sala.anfitrion) empezarAmistosa();
       break;
     case 'inicio':
@@ -3317,6 +3383,8 @@ function mostrarResultadoAmistoso(enPrimera = false) {
   const motivo = textoMotivo(B.motivo, g);
   const prem = [{ html: `${ico('amigos')} ${enPrimera ? (caos ? 'Caos en primera persona' : 'Primera persona') : 'Batalla amistosa'}` }];
   if (motivo) prem.push({ html: motivo, clase: 'chico' });
+  const cuenta = amigo && amigos.resultado(amigo.cod, amigo.nombre, g);
+  if (cuenta && cuenta.g + cuenta.p > 1) prem.push({ html: `${ico('espadas')} Vienen ${cuenta.g} a ${cuenta.p}`, clase: 'chico' });
   ms = premiosResultado(prem, ms);
   statsResultado(modo === 'invitado' ? statsInv : B.stats?.[0], ms + 100, enPrimera ? marcaPrimera : null);
   if (enPrimera && marcaPrimera) medallasResultado(marcaPrimera, ms + 700); else $('resMisiones').innerHTML = '';
@@ -3390,7 +3458,7 @@ function ajustes() {
       <li>Todos los días hay <b>misiones</b>, un <b>regalo</b> y <b>ofertas</b> nuevas en la tienda.</li>
       <li>Si no te gusta la <b>vibración</b>, el <b>locutor</b>, las <b>voces de las cartas</b> o los <b>números de daño</b>, los apagás acá arriba.</li>
     </ul></details>
-    <div class="ajuste-version">Fortines v3.5</div>
+    <div class="ajuste-version">Fortines v3.6</div>
     <div class="botonera"><button class="btn-rojo btn-chico" id="btnReiniciar">Borrar progreso</button></div>`);
   const notas = { auto: 'Se ajusta sola: si el celular va lento, baja el detalle.', alta: 'Siempre con todo el detalle (puede ir más lento).', ligera: 'Menos detalle, más fluido en celulares viejos.' };
   const nota = () => { caja.querySelector('#notaGraficos').textContent = notas[graficos()]; };
@@ -3521,6 +3589,7 @@ async function iniciar() {
   desbloquearPorArena();
   misionesHoy();
   pintarPortada();
+  armarAmigos();
   configurarControles();
   // ?sala=PUMA-482: vino de una invitación de un amigo
   const q = new URLSearchParams(location.search);
@@ -3529,6 +3598,9 @@ async function iniciar() {
     $('tocaTxt').textContent = 'Entrar a la sala';
     history.replaceState(null, '', location.pathname);
   }
+  // ?amigo=K7P3MQ: el link para agregarse de amigos
+  let amigoLink = normalizarAmigo(q.get('amigo')) && { c: normalizarAmigo(q.get('amigo')), llave: (q.get('k') || '').slice(0, 20), nombre: q.get('de') };
+  if (amigoLink) history.replaceState(null, '', location.pathname);
   let entrando = false;
   $('inicio').addEventListener('click', (e) => {
     if (entrando) return;
@@ -3540,18 +3612,24 @@ async function iniciar() {
     $('inicio').classList.add('saliendo');
     if (portada) portada.salir();
     setTimeout(() => volverAlLobby(() => {
+      amigos.red.arrancar();
       if (portada) portada.parar();
       if (salaLink) {
         const c = salaLink;
         salaLink = null;
         pedirNombre(() => unirseSala(c));
+      } else if (amigoLink) {
+        const l = amigoLink;
+        amigoLink = null;
+        pedirNombre(() => amigos.porLink(l));
       } else if (perfil.tutorial && !perfil.stats.victorias && !perfil.stats.derrotas) bienvenida();
     }), 160);
   });
   precargar();
   for (const b of document.querySelectorAll('.nav-abajo button')) b.addEventListener('click', () => { if (b.dataset.pag === paginaActual) { $(paginaActual).scrollTo({ top: 0, behavior: 'smooth' }); return; } sonido.play('pestana'); irPagina(b.dataset.pag); });
   $('btnBatalla').addEventListener('click', buscarRival);
-  $('btnAmigo').addEventListener('click', menuAmigo);
+  $('btnAmigo').addEventListener('click', menuAmigos);
+  $('evAmigos').addEventListener('click', menuAmigos);
   $('btnDefensa').addEventListener('click', menuDefensa);
   $('btnComandante').addEventListener('click', menuComandante);
   $('btnCaos').addEventListener('click', menuCaos);
@@ -3559,7 +3637,7 @@ async function iniciar() {
   $('modsRival').addEventListener('click', tocarMod);
   $('modsYo').addEventListener('click', tocarMod);
   $('btnPrimera').addEventListener('click', menuPrimera);
-  $('btnZombis').addEventListener('click', menuZombis);
+  $('btnZombis').addEventListener('click', () => menuZombis());
   for (const [id, m] of [['mapaArena', 'arena'], ['mapaVilla', 'villa']]) {
     $(id).addEventListener('click', (e) => {
       e.stopPropagation();
@@ -3608,7 +3686,7 @@ async function iniciar() {
   else if (q.has('comandante')) { mostrar('lobby'); rival = armarRival(); empezarBatalla({ modo: 'comandante', solo: true, paleta: paletaElegida() }); }
   else if (q.has('lobby')) { mostrar('lobby'); irPagina(q.get('lobby') || 'pagBatalla'); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__juego = { get B() { return B; }, R, get primera() { return primera; }, jugarPrimera, menuPrimera, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, get mandoSel() { return mandoSel; }, set mandoSel(v) { mandoSel = v; }, ordenarA, tocarMando, detalleCarta, irPagina, repintar, mostrarCofre };
+  window.__juego = { get B() { return B; }, R, get primera() { return primera; }, jugarPrimera, menuPrimera, perfil: () => perfil, intentar, empezarBatalla, armarRival, get sala() { return sala; }, get modo() { return modo; }, get vista() { return vista; }, get pantalla() { return pantalla; }, get defensa() { return defensa; }, get mandoSel() { return mandoSel; }, set mandoSel(v) { mandoSel = v; }, ordenarA, tocarMando, detalleCarta, irPagina, repintar, mostrarCofre, amigos };
 }
 
 iniciar();

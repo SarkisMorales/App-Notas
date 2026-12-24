@@ -656,3 +656,80 @@ details.aj-reglas .reglas { margin-top: 6px; }
 .cofre-saltar.ver ~ .cofre-titulo { opacity: 0; transition: opacity 0.3s; animation: none; }
 .zom-rol small { font: 800 11.5px/1.2 var(--nun); text-shadow: none; }
 @media (max-width: 350px) { .modal-caja .segmentado button { padding-left: 6px; padding-right: 6px; font-size: 12px; } }
+
+/* ================================================================ AMIGOS */
+.evento.en-linea .ev-ico { background: linear-gradient(#8df07a, #2fa84a); }
+.evento.en-linea small { color: #b6ff9e; }
+.am-cara { flex: none; width: 46px; height: 46px; border-radius: 15px; overflow: hidden; display: block; background: linear-gradient(#8296f4, #4454c2); box-shadow: 0 0 0 2px var(--tinta), 0 0 0 4px rgba(255,255,255,0.22); }
+.am-cara img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; display: block; }
+#amCuerpo { display: flex; flex-direction: column; gap: 9px; margin-bottom: 13px; }
+.am-fila { display: flex; align-items: center; gap: 9px; padding: 8px 10px 9px 11px; border-radius: 18px; background: linear-gradient(90deg, var(--h, rgba(130,140,190,0.24)), rgba(10,8,38,0.5) 60%); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.1); }
+.am-fila.libre { --h: rgba(70,205,95,0.42); } .am-fila.jugando { --h: rgba(255,170,60,0.4); } .am-fila.lejos { --h: rgba(110,150,255,0.36); }
+.am-fila.pedido { background: linear-gradient(90deg, rgba(255,205,80,0.5), rgba(10,8,38,0.5) 75%); box-shadow: inset 0 0 0 2px #ffd76a; }
+.am-ver { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; color: #fff; background: none; border: 0; padding: 3px 0 3px 3px; position: relative; }
+.am-ver:disabled { opacity: 1; }
+.am-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.am-txt b { font-weight: normal; font-size: 18.5px; line-height: 1.15; text-shadow: var(--tit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-txt small { font: 800 12.5px/1.3 var(--nun); color: #cfd6fa; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-fila:not(.libre):not(.jugando):not(.lejos):not(.pedido) .am-cara { filter: grayscale(0.9) brightness(0.75); }
+.am-luz { width: 14px; height: 14px; border-radius: 50%; background: #7c83a8; box-shadow: 0 0 0 2.5px var(--tinta); }
+.am-ver .am-luz { position: absolute; left: 39px; bottom: 0; }
+.libre .am-luz { background: #6df06a; animation: am-late 1.8s infinite; } .jugando .am-luz { background: #ffb43a; } .lejos .am-luz { background: #8fb2ff; }
+@keyframes am-late { 50% { box-shadow: 0 0 0 2.5px var(--tinta), 0 0 0 7px rgba(110,240,110,0.3); } }
+.am-x { flex: none; width: 36px; height: 36px; border-radius: 12px; border: 0; color: #fff; font: 900 14px/1 var(--nun); background: rgba(8,8,40,0.55); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.2); }
+.am-fila > button:not(.am-ver) { flex: none; }
+.am-vacio { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 8px 12px 6px; }
+.am-vacio .ico { width: 66px; height: 66px; filter: drop-shadow(0 5px 6px rgba(0,0,0,0.35)); }
+.am-vacio b { font-weight: normal; font-size: 19px; text-shadow: var(--tit); }
+.am-vacio span { font: 700 14px/1.4 var(--nun); color: #dbe2ff; }
+.am-red { display: flex; align-items: center; justify-content: center; gap: 9px; font: 800 13.5px var(--nun); color: #ffe07a; }
+.am-sumar { padding-bottom: 12px; }
+.am-codigo { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0 0; }
+.am-codigo small { font: 800 15px var(--nun); }
+.am-codigo b { font-weight: normal; font-size: 33px; line-height: 1.1; letter-spacing: 3px; color: #ffe36b; text-shadow: var(--tit); -webkit-user-select: text; user-select: text; }
+.am-sumar .botonera { margin-top: 9px; gap: 10px; }
+.am-sumar .botonera button { flex: 1 1 auto !important; }
+.am-poner { display: flex; gap: 11px; align-items: center; margin-top: 11px; }
+.am-poner .campo { flex: 1; min-width: 0; margin: 0; font-size: 19px; padding: 9px 6px 10px; border-radius: 14px; }
+.am-poner .campo::placeholder { text-transform: none; letter-spacing: 0; color: #9a93ab; }
+.am-poner .btn-amarillo { font-size: 18px; padding: 10px 15px 12px; }
+.modal-caja p.error-sala.bien { color: #a9ff93; }
+.am-otra { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 9px 10px; font: 800 13.5px var(--nun); color: var(--txt2); }
+.am-otra span { flex-basis: 100%; text-align: center; }
+.am-ficha { display: flex; flex-direction: column; align-items: center; gap: 9px; margin: 8px 0 13px; }
+.am-ficha h2 { margin: 3px 30px 0 !important; }
+.am-ficha .am-cara { width: 92px; height: 92px; border-radius: 26px; }
+.am-est { display: flex; align-items: center; gap: 9px; font: 800 14.5px var(--nun); color: #dbe2ff; }
+
+/* esperando al amigo que desafiaste */
+.am-reto { display: flex; align-items: center; justify-content: center; gap: 15px; margin: 10px 0 4px; }
+.am-reto > div { width: 104px; display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.am-reto .am-cara { width: 78px; height: 78px; border-radius: 22px; }
+.am-reto b { font-weight: normal; font-size: 18px; text-shadow: var(--tit); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-reto .el .am-cara { background: linear-gradient(#ff9a92, #c92f48); animation: am-espera 1.5s ease-in-out infinite; }
+@keyframes am-espera { 50% { transform: scale(1.05); box-shadow: 0 0 0 2px var(--tinta), 0 0 0 9px rgba(255,150,130,0.32); } }
+.am-vs { font-size: 32px; color: #ffd84f; text-shadow: var(--tit); padding-bottom: 26px; }
+.sala-amigos { margin: 13px 0 4px; padding: 9px 11px 12px; border-radius: 18px; background: var(--hueco); }
+.sala-amigos small { display: block; text-align: center; font: 900 13px var(--nun); color: #ffdf8a; margin-bottom: 9px; }
+.sala-amigos > div { display: flex; gap: 11px; justify-content: safe center; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; padding: 4px; }
+.sala-amigos button { flex: none; width: 80px; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: none; color: #fff; padding: 0; opacity: 1; }
+.sala-amigos b { font-weight: normal; font-size: 14.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: var(--tit); }
+.sala-amigos em { font: 900 11.5px/1 var(--nun); padding: 5px 9px; border-radius: 9px; background: linear-gradient(#9af07e, #38b94a); color: #08330f; }
+.sala-amigos button.mandado em, .sala-amigos button.llego em, .sala-amigos button.ocupado em { background: rgba(255,255,255,0.16); color: #ffe07a; } .sala-amigos button.no em { background: rgba(229,58,76,0.5); color: #fff; }
+
+/* avisos ("Beto se conectó") y el desafío que llega: bajan de arriba, sobre cualquier ventana */
+.am-avisos { position: fixed; z-index: 130; left: 0; right: 0; top: calc(var(--sa-top) + 10px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.am-aviso { pointer-events: auto; display: flex; align-items: center; gap: 11px; max-width: calc(100vw - 28px); padding: 7px 17px 7px 8px; border: 0; border-radius: 18px; color: #fff; background: linear-gradient(#4c58b4, #272e78); box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.3), 0 0 0 2.5px var(--tinta), 0 9px 20px rgba(4,4,24,0.5); font: 800 14.5px/1.2 var(--nun); text-align: left; animation: am-baja 0.42s var(--sube) both; }
+.am-aviso b { font-weight: 900; color: #ffe07a; } .am-aviso .am-cara { width: 34px; height: 34px; border-radius: 11px; box-shadow: 0 0 0 2px var(--tinta); }
+.am-aviso.chau { transform: translateY(-90px); opacity: 0; transition: 0.24s ease-in; animation: none; }
+@keyframes am-baja { from { transform: translateY(-120%); opacity: 0; } }
+.desafio { position: fixed; z-index: 131; left: 50%; top: calc(var(--sa-top) + 12px); width: min(calc(100vw - 24px), 400px); margin-left: calc(min(calc(100vw - 24px), 400px) / -2); padding: 13px 14px 17px; border-radius: 24px; background: radial-gradient(ellipse 90% 120px at 50% 0, rgba(255,214,110,0.55), transparent), linear-gradient(#c2413f, #6d1a4d); box-shadow: inset 0 2px 0 rgba(255,255,255,0.4), 0 0 0 3px var(--tinta), 0 16px 34px rgba(4,4,24,0.65); animation: am-baja 0.5s var(--sube) both; }
+.d-arriba { display: flex; align-items: center; gap: 15px; padding: 3px 4px; }
+.desafio .am-cara { width: 68px; height: 68px; border-radius: 20px; animation: menear 1.8s ease-in-out infinite; }
+.d-txt { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.d-txt b { font-weight: normal; font-size: 24px; line-height: 1.05; text-shadow: var(--tit); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-txt span { font: 800 14.5px/1.3 var(--nun); color: #ffe6d6; }
+.d-txt em { font: 900 13px/1.2 var(--nun); color: #3b1500; background: linear-gradient(#ffe98a, #ffb91f); border-radius: 9px; padding: 4px 9px; margin-top: 4px; }
+.d-bot { display: flex; gap: 13px; margin-top: 13px; }
+.d-bot button { flex: 1; font-size: 20px; padding: 9px 8px 11px; } .d-bot .d-si { flex: 1.5; font-size: 23px; }
+@media (max-width: 350px) { .am-fila { gap: 7px; padding-left: 8px; } .am-ver { gap: 9px; } .am-codigo b { font-size: 28px; } .am-fila .btn-chico { padding: 6px 9px 8px !important; } }

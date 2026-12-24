@@ -30,7 +30,7 @@
       <div class="carga" id="carga"><div class="carga-barra"><i id="cargaRelleno"></i></div><small id="cargaTxt">Afilando los facones…</small></div>
       <div class="toca" id="toca"><i></i><b id="tocaTxt">Tocá para jugar</b><i></i></div>
     </div>
-    <div class="version">v3.5</div>
+    <div class="version">v3.6</div>
   </section>
 
   <!-- ============ LOBBY ============ -->
@@ -91,6 +91,7 @@
         <div class="eventos-fila">
           <button class="evento" id="evRegalo"><span class="ev-ico"><i class="ico" data-ico="regalo"></i></span><small id="evRegaloTxt">¡Listo!</small><em class="punto oculto" id="evRegaloPunto">!</em></button>
           <button class="evento" id="evMisiones"><span class="ev-ico"><i class="ico" data-ico="misiones"></i></span><small id="evMisTxt">0/3</small><em class="punto oculto" id="evMisPunto">!</em></button>
+          <button class="evento" id="evAmigos"><span class="ev-ico"><i class="ico" data-ico="amigos"></i></span><small id="evAmigosTxt">Amigos</small><em class="punto oculto" id="evAmigosPunto"></em></button>
         </div>
         <div class="mapa-elegir"><button id="mapaArena" class="activo" aria-label="Jugar en mi arena"><i class="ico" data-ico="estadio"></i></button><button id="mapaVilla" aria-label="Jugar en La Villa"><i class="ico" data-ico="lluvia"></i></button></div>
         <div class="arena-pie">
@@ -102,7 +103,7 @@
       <div class="modos" id="modos">
         <button class="modo" id="btnPrimera" data-m="primera"><canvas></canvas><span><b>1ª persona</b><small>Sos el personaje</small></span><em>3D</em></button>
         <button class="modo" id="btnCaos" data-m="caos"><canvas></canvas><span><b>Modo Caos</b><small>64 potenciadores</small></span></button>
-        <button class="modo" id="btnAmigo" data-m="amigo"><canvas></canvas><span><b>Con amigo</b><small>Amistosa online</small></span></button>
+        <button class="modo" id="btnAmigo" data-m="amigo"><canvas></canvas><span><b>Amigos</b><small id="modoAmigoTxt">Desafialos</small></span></button>
         <button class="modo" id="btnZombis" data-m="zombis"><canvas></canvas><span><b>Zombis</b><small>Humano o zombi</small></span></button>
         <button class="modo" id="btnDefensa" data-m="defensa"><canvas></canvas><span><b>Defensa</b><small id="defRecord">Oleadas</small></span></button>
         <button class="modo" id="btnComandante" data-m="comandante"><canvas></canvas><span><b>Comandante</b><small>Movés tus tropas</small></span></button>
@@ -239,6 +240,7 @@
     <div class="res-premios" id="resPremios"></div>
     <div class="res-stats oculto" id="resStats"></div>
     <div class="res-misiones" id="resMisiones"></div>
+    <button class="btn-azul btn-chico oculto" id="btnSumar"></button>
     <div class="res-estado" id="resEstado"></div>
     <div class="botonera">
       <button class="btn-verde oculto" id="btnRevancha">Revancha</button>
@@ -250,6 +252,10 @@
   <div id="modal" class="modal oculto">
     <div class="modal-caja" id="modalCaja"></div>
   </div>
+
+  <!-- avisos de los amigos y el desafío que llega -->
+  <div id="amAvisos" class="am-avisos"></div>
+  <div id="desafio" class="desafio oculto" role="alertdialog" aria-label="Te desafían"></div>
 
   <div id="cofreAbrir" class="capa oculto">
     <div class="cofre-rayos"></div>
