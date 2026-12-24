@@ -867,7 +867,7 @@ export class PrimeraPersona {
     for (let i = 0; i < 26; i++) {
       const az = (n) => { const x = Math.sin((i * 12.9 + q * 78.2 + n * 37.7)) * 43758.5; return x - Math.floor(x); }; // al azar, distinto cada 50 ms
       const a = (i / 26) * TAU + az(1) * 0.2 + (torb ? this.t * 9 : 0), r0 = R * (0.52 + az(2) * 0.22), largo = torb ? r0 * 0.22 : R - r0, m = torb ? r0 : (r0 + R) / 2;
-      C.poner(`raya${i}`, 'raya', 100, 4, (c) => { c.lineCap = 'round'; c.lineWidth = 2.4; c.strokeStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.moveTo(-48, 0); c.lineTo(48, 0); c.stroke(); }, w / 2 + Math.cos(a) * m, h * this.mundo.centro + Math.sin(a) * m, 0.5 + az(3) * 0.5, largo / 100, torb ? a + Math.PI / 2 : a);
+      C.poner(`raya${i}`, 'raya', 240, 4, (c) => { c.lineCap = 'round'; c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.moveTo(-118, 0); c.lineTo(118, 0); c.stroke(); }, w / 2 + Math.cos(a) * m, h * this.mundo.centro + Math.sin(a) * m, 0.5 + az(3) * 0.5, largo / 240, torb ? a + Math.PI / 2 : a);
     }
   }
 
