@@ -19,6 +19,7 @@ let TINTE = null;
 
 export function setCtx(ctx) { C = ctx; }
 export function setTinte(t) { TINTE = t; }
+export const tinteActual = () => TINTE;
 
 function fill(color, lw = 2.2) {
   C.fillStyle = TINTE || color;
