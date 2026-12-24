@@ -10,7 +10,7 @@
     while (!(window.__juego && __juego.primera && __juego.primera.B.t > 0.2)) { await esp(100); if (performance.now() - t0 > 200000) return d('fin', 'no arrancó: ' + (window.__juego && __juego.pantalla)); }
     d('entrada', Math.round(performance.now() - t0) + ' ms hasta pelear, mapa ' + __juego.primera.mundo.esc.id);
     const F = __juego.primera, W = F.mundo, B = F.B, R = W.r, H = F.dom.hud;
-    F.vigilar = () => {}; F.op.ia = null; F.op.rival = null;
+    F.vigilar = () => {}; if (q.get('dpr')) { W.dpr = +q.get('dpr'); W.medir(); } F.op.ia = null; F.op.rival = null;
     const ids = ['escudero', 'honderos', 'mole', 'ratas', 'motochorros', 'tanque', 'abejas', 'bondi'];
     for (let j = 0; j < 14; j++) B.crearUnidad(j & 1, ids[(j >> 1) % 8], 3, 2 + ((j * 5) % 14), (j & 1) ? 6 + j % 8 : 18 + j % 9, 0);
     const vivos = () => { for (const e of B.ents) e.hp = e.hpMax = 1e6; B.restante = 170; B.t = Math.min(B.t, 100); };
@@ -34,7 +34,7 @@
     if (q.get('solo')) for (const k of Object.keys(P)) if (!q.get('solo').split(',').includes(k)) delete P[k];
     await esp(1500);
     const res = {};
-    for (let v = 0; v < 6; v++) for (const k of Object.keys(P)) {
+    for (let v = 0; v < +(q.get('vueltas') || 5); v++) for (const k of Object.keys(P)) {
       vivos(); P[k][0](); await esp(250);
       for (const x in T) T[x] = 0;
       let n = 0; const c = [], a = performance.now(); let u = a;

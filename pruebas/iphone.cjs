@@ -12,7 +12,8 @@ http.createServer((q, r) => {
   if (f.endsWith('perfil.js') && mapa === 'villa') b = b.toString().replace('export function paletaElegida() {', "export function paletaElegida() { return 'villa';");
   r.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(b);
 }).listen(8080);
-const VISITAS = [['v310', '/v310/juego/?primera&g=auto&solo=base,sinHud,solo3d'], ['nueva', '/juego/?primera&g=auto&solo=base,sinHud,solo3d'], ['v39', '/v39/juego/?primera&g=auto&solo=base,solo3d'], ['nueva-otra', '/juego/?primera&g=auto&solo=base,sinHud,sinDom'], ['v310-otra', '/v310/juego/?primera&g=auto&solo=base,sinHud,sinDom']];
+const D = { v39: '/v39/juego/', v310: '/v310/juego/', nueva: '/juego/' };
+const VISITAS = ['v39', 'v39', 'v310', 'nueva', 'nueva', 'v310', 'v39'].map((v, i) => [i ? `${v}-${i}` : 'calentar', `${D[v]}?primera&g=auto&dpr=1.7&vueltas=${i ? 5 : 1}&solo=base,sinHud,solo3d`]);
 const listo = async (seg) => { for (let i = 0; i < seg && !partes.some((p) => p[0] === 'fin'); i++) await esp(1); };
 const contar = (n) => { console.log('primera', mapa, donde, n); for (const p of partes) console.log('  ', JSON.stringify(p)); };
 async function enIphone() {
@@ -23,7 +24,7 @@ async function enIphone() {
   for (const [n, q] of VISITAS) {
     partes = []; try { sh(`xcrun simctl terminate ${d.udid} com.apple.mobilesafari`, 60000); } catch (e) { /* no estaba */ } await esp(3);
     for (let i = 0; i < 3; i++) try { sh(`xcrun simctl openurl ${d.udid} "http://localhost:8080${q}"`, 120000); break; } catch (e) { console.log('no abrió, otra vez'); await esp(15); }
-    await listo(280); try { sh(`xcrun simctl io ${d.udid} screenshot capturas/${mapa}-${n}.png`, 60000); } catch (e) { /* sin foto */ } contar(n);
+    await listo(150); try { sh(`xcrun simctl io ${d.udid} screenshot capturas/${mapa}-${n}.png`, 60000); } catch (e) { /* sin foto */ } contar(n);
   }
 }
 async function enMac() {
