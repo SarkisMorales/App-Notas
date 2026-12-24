@@ -125,8 +125,10 @@ function texEstandarte(eq) {
     c.closePath(); c.stroke(); c.fill();
   });
 }
+// Blanco sobre negro: lo claro es lo que se ve (alphaMap). Con blanco transparente, Safari llenaba las nubes de puntitos de colores.
 function texNube() {
-  return lienzo(256, 128, (c) => {
+  const t = lienzo(256, 128, (c) => {
+    c.fillStyle = '#000'; c.fillRect(0, 0, 256, 128);
     const r = mulberry32(21);
     for (let i = 0; i < 26; i++) {
       const x = 50 + r() * 156, y = 74 - r() * 26 * Math.sin(((x - 50) / 156) * Math.PI), R = 18 + r() * 24;
@@ -134,6 +136,8 @@ function texNube() {
       c.fillStyle = g; c.fillRect(0, 0, 256, 128);
     }
   });
+  t.colorSpace = '';
+  return t;
 }
 function texMata(pal) {
   return lienzo(128, 128, (c) => {
@@ -438,7 +442,7 @@ export class Escenario {
     // nubes
     const tn = this.texNube = texNube(), r = this.rnd;
     this.nubes = [];
-    const mn = this.matNube = new MeshBasicMaterial({ map: tn, transparent: true, depthWrite: false, fog: false, color: C.gris ? '#59626e' : '#ffffff', opacity: C.gris ? 0.85 : 0.9 });
+    const mn = this.matNube = new MeshBasicMaterial({ alphaMap: tn, transparent: true, depthWrite: false, fog: false, color: C.gris ? '#59626e' : '#ffffff', opacity: C.gris ? 0.85 : 0.9 });
     const gn = new PlaneGeometry(1, 0.5);
     for (let i = 0; i < Math.round(15 * C.nubes); i++) {
       const n = new Mesh(gn, mn), s = 22 + r() * 26;
