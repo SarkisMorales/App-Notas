@@ -3,6 +3,7 @@
 import {
   Group, Mesh, InstancedMesh, BufferGeometry, BufferAttribute, PlaneGeometry, BoxGeometry, CylinderGeometry, ConeGeometry, SphereGeometry, IcosahedronGeometry, TorusGeometry,
   MeshLambertMaterial, MeshBasicMaterial, ShaderMaterial, CanvasTexture, Color, Matrix4, Euler, Quaternion, Vector3, Vector2, SRGBColorSpace, RepeatWrapping, DoubleSide, BackSide,
+  WebGLRenderTarget, OrthographicCamera, Scene, CustomBlending, ZeroFactor, OneFactor, LinearFilter, LinearMipmapLinearFilter,
 } from './vendor/tres.min.js';
 import { W, H, RIO_A, RIO_B, MEDIO, PUENTES, CARRILES, TORRES, posicionesTorres } from './config.js';
 import { mulberry32 } from './motor.js';
@@ -11,7 +12,7 @@ import { EQUIPOS } from './dibujo.js';
 
 export const wx = (x) => x - W / 2;
 export const wz = (y) => y - MEDIO;
-const TAU = Math.PI * 2;
+const TAU = Math.PI * 2, FUERA = 64; // FUERA: hasta dónde llegan las sombras del terreno de alrededor
 const PIEDRA = '#b7b3c6', PIEDRA_O = '#8b86a0', PIEDRA_L = '#d8d5e3', ORO = '#ffd34a', MADERA = '#8a5a34';
 
 export const CIELOS = {
@@ -57,6 +58,18 @@ export class Piezas {
     const m = new Mesh(g, mat);
     m.castShadow = sombra; m.receiveShadow = recibe;
     return m;
+  }
+  // Lo mismo pero cortado en zonas: lo que queda a tu espalda no se dibuja
+  zonas(mat, ax = 14, az = 14) {
+    const partes = new Map(), { p, n, c, u } = this, g = new Group();
+    for (let i = 0; i < p.length; i += 9) {
+      const k = `${Math.round((p[i] + p[i + 3] + p[i + 6]) / 3 / ax)},${Math.round((p[i + 2] + p[i + 5] + p[i + 8]) / 3 / az)}`;
+      let q = partes.get(k); if (!q) partes.set(k, q = new Piezas(!!u));
+      for (let j = i; j < i + 9; j++) { q.p.push(p[j]); q.n.push(n[j]); q.c.push(c[j]); }
+      if (u) for (let j = (i / 3) * 2, m = j + 6; j < m; j++) q.u.push(u[j]);
+    }
+    for (const q of partes.values()) g.add(q.malla(mat));
+    return g;
   }
 }
 
@@ -189,39 +202,94 @@ export class Escenario {
     this.torres = new Map();
   }
 
+  // El piso se pinta una vez al cargar: el dibujo queda en los colores de una textura y la sombra que le cae, en su transparencia.
+  // En cada cuadro solo se lee eso: ni luces ni sombras que calcular en lo que más pantalla ocupa.
   suelo(px) {
-    const cv = document.createElement('canvas');
-    const pintar = this.pintarPiso = () => { cv.width = W * px; cv.height = H * px; pintarSuelo3D(cv.getContext('2d'), px, this.pal); };
-    pintar();
-    const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.anisotropy = this.liviano ? 2 : 4;
-    t.onUpdate = () => { cv.width = cv.height = 1; }; // ya está en la placa: se libera la memoria del lienzo
-    const det = { value: texDetalle() };
-    const conDetalle = (m, esc, fuerza) => {
+    this.pxSuelo = px;
+    const RT = (w, h) => { const t = new WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, colorSpace: SRGBColorSpace }); t.texture.anisotropy = this.liviano ? 1 : 4; return t; };
+    this.rtSuelo = RT(W * px, H * px); this.rtFuera = RT(1024, 1024); this.rtFuera.texture.anisotropy = 1;
+    this.luzSombra = { value: new Color() }; this.luzSol = { value: new Color() };
+    const det = { value: texDetalle() }; this.texDet = det.value;
+    const piso = (map, esc, fuerza, uv = '') => {
+      const m = new MeshBasicMaterial({ map });
       m.onBeforeCompile = (s) => {
-        s.uniforms.detalle = det;
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDet;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvDet=(modelMatrix*vec4(position,1.)).xz*${esc};`);
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDet; uniform sampler2D detalle;')
-          .replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.rgb*=1.+(texture2D(detalle,vDet).r-.5)*${fuerza};`);
+        Object.assign(s.uniforms, { detalle: det, luzSombra: this.luzSombra, luzSol: this.luzSol });
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDet;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvec2 pw=(modelMatrix*vec4(position,1.)).xz; vDet=pw*${esc}; ${uv}`);
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDet; uniform sampler2D detalle; uniform vec3 luzSombra,luzSol;')
+          .replace('#include <map_fragment>', `vec4 tx=texture2D(map,vMapUv); diffuseColor.rgb=tx.rgb*(luzSombra+luzSol*tx.a)*(1.+(texture2D(detalle,vDet).r-.5)*${fuerza});`);
       };
-      m.customProgramCacheKey = () => `det${esc}${fuerza}`;
-      return conSombra(m);
+      m.customProgramCacheKey = () => `piso${esc}${fuerza}`;
+      return m;
     };
-    const mat = conDetalle(new MeshLambertMaterial({ map: t }), '0.55', '0.75');
+    const mat = piso(this.rtSuelo.texture, '0.55', '0.75');
     for (const lado of [0, 1]) {
       const a = lado ? RIO_B : 0, b = lado ? H : RIO_A;
       const geo = new PlaneGeometry(W, b - a); geo.rotateX(-Math.PI / 2);
       const uv = geo.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (a + (1 - uv.getY(i)) * (b - a)) / H);
-      const m = new Mesh(geo, mat); m.position.set(0, 0, wz((a + b) / 2)); m.receiveShadow = true;
+      const m = new Mesh(geo, mat); m.position.set(0, 0, wz((a + b) / 2));
       this.g.add(m);
     }
-    this.texSuelo = t;
-    const fuera = conDetalle(new MeshLambertMaterial({ color: this.pal.fondoL }), '0.3', '0.9');
+    const fuera = piso(this.rtFuera.texture, '0.3', '0.9', `vMapUv=vec2(pw.x,-pw.y)/${FUERA}.+.5;`);
     for (const lado of [-1, 1]) {
       const geo = new PlaneGeometry(220, 109); geo.rotateX(-Math.PI / 2);
-      const m = new Mesh(geo, fuera); m.position.set(0, -0.06, lado * (1 + 54.5)); m.receiveShadow = true;
+      const m = new Mesh(geo, fuera); m.position.set(0, -0.06, lado * (1 + 54.5));
       this.g.add(m);
     }
+  }
+
+  // Pasa el dibujo y las sombras a la placa. Con zona { x, z } (cayó una torre) solo rehace la sombra de ahí alrededor.
+  hornear(r, sol, zona = null) {
+    const mapa = sol.shadow.map && sol.shadow.map.depthTexture;
+    if (!mapa) return false;
+    const H0 = this.horno || (this.horno = this.armarHorno()), { esc, cam, hoja, U } = H0;
+    U.som.value = mapa; U.M.value = sol.shadow.matrix;
+    const antes = [r.getRenderTarget(), r.autoClear, r.shadowMap.enabled];
+    r.autoClear = false; r.shadowMap.enabled = false;
+    const pasar = (rt, mat, w, h, y, x0 = 0, z0 = 0, R = 0) => {
+      hoja.material = mat; U.lado.value.set(w, h); U.y.value = y;
+      rt.scissorTest = R > 0; if (R) rt.scissor.set(Math.floor(((x0 - R) / w + 0.5) * rt.width), Math.floor((0.5 - (z0 + R) / h) * rt.height), Math.ceil((2 * R / w) * rt.width), Math.ceil((2 * R / h) * rt.height));
+      r.setRenderTarget(rt); r.render(esc, cam); rt.scissorTest = false;
+    };
+    if (!zona) {
+      const cv = document.createElement('canvas'), px = this.pxSuelo; cv.width = W * px; cv.height = H * px;
+      pintarSuelo3D(cv.getContext('2d'), px, this.pal);
+      const tex = new CanvasTexture(cv); tex.colorSpace = SRGBColorSpace; tex.generateMipmaps = false; tex.minFilter = LinearFilter;
+      tex.onUpdate = () => { cv.width = cv.height = 1; }; // ya está en la placa: se libera la memoria del lienzo
+      U.dib.value = tex;
+      const a = H0.mat({ DIBUJO: 1, N: 2 }), b = H0.mat({ N: 2 });
+      pasar(this.rtSuelo, a, W, H, 0); pasar(this.rtFuera, b, FUERA, FUERA, -0.06);
+      U.dib.value = null; tex.dispose(); a.dispose(); b.dispose();
+      zona = { x: 0, z: 0, R: 0.1 }; // y de paso queda listo el que se usa en plena partida
+    }
+    const R = zona.R || 5; // la sombra cae para el lado de +x, +z
+    pasar(this.rtSuelo, H0.sombra, W, H, 0, zona.x + 1.3, zona.z + 1, R); pasar(this.rtFuera, H0.sombra, FUERA, FUERA, -0.06, zona.x + 1.3, zona.z + 1, R);
+    r.setRenderTarget(antes[0]); r.autoClear = antes[1]; r.shadowMap.enabled = antes[2];
+    return true;
+  }
+  armarHorno() {
+    const U = { som: { value: null }, M: { value: null }, col: { value: new Color(this.pal.fondoL) }, dib: { value: null }, lado: { value: new Vector2() }, y: { value: 0 } };
+    const mat = (defines, o = {}) => new ShaderMaterial({
+      uniforms: U, depthTest: false, depthWrite: false, defines, ...o,
+      vertexShader: 'uniform mat4 M; uniform vec2 lado; uniform float y; varying vec2 vU; varying vec3 vS; void main(){ vU=uv; vec4 q=M*vec4((uv.x-.5)*lado.x,y,(.5-uv.y)*lado.y,1.); vS=q.xyz/q.w; gl_Position=vec4(position.xy,0.,1.); }',
+      fragmentShader: `precision highp sampler2DShadow; uniform sampler2DShadow som; uniform sampler2D dib; uniform vec3 col; varying vec2 vU; varying vec3 vS;
+        void main(){ float a=0.; for(int i=-N;i<=N;i++) for(int j=-N;j<=N;j++){ vec3 c=vS+vec3(vec2(float(i),float(j))*(.0008/float(N)),-.0012); a+=c.x<0.||c.x>1.||c.y<0.||c.y>1.||c.z>1.?1.:texture(som,c); }
+          #ifdef DIBUJO
+            vec3 c=texture2D(dib,vU).rgb;
+          #else
+            vec3 c=col;
+          #endif
+          gl_FragColor=vec4(c,a/float((2*N+1)*(2*N+1))); }`,
+    });
+    const hoja = new Mesh(new PlaneGeometry(2, 2)), esc = new Scene(); hoja.frustumCulled = false; esc.add(hoja);
+    // solo cambia la transparencia (la sombra), sin tocar los colores
+    const sombra = mat({ N: 1 }, { transparent: true, blending: CustomBlending, blendSrc: ZeroFactor, blendDst: OneFactor, blendSrcAlpha: OneFactor, blendDstAlpha: ZeroFactor });
+    return { U, mat, hoja, esc, sombra, cam: new OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+  }
+  // La luz que le llega al piso: en la sombra solo la del cielo; al sol se le suma la del sol
+  luces(hemi, sol) {
+    this.luzSombra.value.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI);
+    this.luzSol.value.copy(sol.color).multiplyScalar((sol.intensity * V1.copy(sol.position).normalize().y) / Math.PI);
   }
 
   agua() {
@@ -430,8 +498,8 @@ export class Escenario {
     const mc = cerros.malla(new MeshLambertMaterial({ vertexColors: true, fog: false }), false, false);
     this.g.add(mc);
     this.matCerros = mc.material;
-    this.g.add(pz.malla(this.mat));
-    if (lad.p.length) this.g.add(lad.malla(this.matLad));
+    this.g.add(pz.zonas(this.mat));
+    if (lad.p.length) this.g.add(lad.zonas(this.matLad));
   }
 
   cieloArmar() {
@@ -444,8 +512,8 @@ export class Escenario {
         void main(){ vec3 d=normalize(vD); float k=pow(clamp(d.y*1.5+.02,0.,1.),.62); vec3 c=mix(b,a,k);
           float s=max(0.,dot(d,normalize(vec3(-.5,.62,-.35))));
           c+=sol*(pow(s,700.)*2.5+pow(s,18.)*.22)*(1.-gris)*(1.-noche);
-          vec3 n=mix(vec3(.03,.035,.11),vec3(.005,.008,.04),k); vec2 q=d.xz/max(.12,d.y+.35)*60., g=floor(q); float az=h(g), e=step(.975,az)*smoothstep(.2+.12*az,.05,length(fract(q)-.5))*step(.08,d.y)*(1.-gris);
-          c=mix(c,n+e*.8,noche*.92); c+=rayo*.6;
+          if(noche>.01){ vec3 n=mix(vec3(.03,.035,.11),vec3(.005,.008,.04),k); vec2 q=d.xz/max(.12,d.y+.35)*60., g=floor(q); float az=h(g), e=step(.975,az)*smoothstep(.2+.12*az,.05,length(fract(q)-.5))*step(.08,d.y)*(1.-gris);
+          c=mix(c,n+e*.8,noche*.92); } c+=rayo*.6;
           gl_FragColor=vec4(c,1.);
           #include <colorspace_fragment>
         }`,
@@ -459,7 +527,7 @@ export class Escenario {
     this.nubes = [];
     const mn = this.matNube = new MeshBasicMaterial({ alphaMap: tn, transparent: true, depthWrite: false, fog: false, color: C.gris ? '#59626e' : '#ffffff', opacity: C.gris ? 0.85 : 0.9 });
     const gn = new PlaneGeometry(1, 0.5);
-    for (let i = 0; i < Math.round(15 * C.nubes); i++) {
+    for (let i = 0; i < Math.round((this.liviano ? 7 : 10) * C.nubes); i++) {
       const n = new Mesh(gn, mn), s = 22 + r() * 26;
       n.userData = { a: r() * TAU, R: 70 + r() * 20, y: 20 + r() * 26, v: 0.003 + r() * 0.005 };
       n.scale.set(s, s, 1); n.renderOrder = -4;
@@ -645,6 +713,6 @@ export class Escenario {
       if (o.material && !vistos.has(o.material)) { vistos.add(o.material); if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
       if (o.isInstancedMesh) o.dispose();
     });
-    this.ladrillo.dispose(); this.texPorton.dispose(); for (const t of this.texEst) t.dispose();
+    if (this.horno) { this.horno.sombra.dispose(); this.horno.hoja.geometry.dispose(); } this.rtSuelo.dispose(); this.rtFuera.dispose(); this.texDet.dispose(); this.ladrillo.dispose(); this.texPorton.dispose(); for (const t of this.texEst) t.dispose();
   }
 }

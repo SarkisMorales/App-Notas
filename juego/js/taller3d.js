@@ -8,11 +8,17 @@ const TAU = Math.PI * 2;
 const M = new Matrix4(), E = new Euler(), Q = new Quaternion(), P = new Vector3(), S = new Vector3(), CA = new Color(), CB = new Color();
 const EQ = { EQ: 1, EQL: 2, EQO: 3 }; // colores del equipo: normal, claro, oscuro
 
+// Con cuánto detalle se arman las piezas: 1 de cerca, menos para los que se ven de lejos (ahí no se nota y la placa trabaja mucho menos)
+let detalle = 1;
+export function conDetalle(k, hacer) { detalle = k; try { return hacer(); } finally { detalle = 1; } }
+const lados = (n, min) => (detalle < 1 ? Math.min(n, Math.max(min, Math.round(n * detalle))) : n);
+
 let esferas = {};
 const esfera = (n) => esferas[n] || (esferas[n] = new SphereGeometry(1, n, Math.round(n * 0.7)));
 
 // Caja con los bordes redondeados
 function cajaRedonda(w, h, d, r) {
+  if (detalle < 1) return new BoxGeometry(w, h, d);
   r = Math.min(r, w / 2, h / 2, d / 2);
   const g = new BoxGeometry(1, 1, 1, 3, 3, 3), p = g.attributes.position, n = g.attributes.normal;
   const L = [w / 2, h / 2, d / 2], v = [0, 0, 0], c = [0, 0, 0];
@@ -125,12 +131,12 @@ export class Obra {
   }
 
   // elipsoide · caja redondeada · cilindro/cono · aro · torneado · tubo · placa
-  e(h, c, x, y, z, rx, ry = rx, rz = rx, o = {}) { return this.mete(esfera(o.n || (Math.max(rx, ry, rz) < 0.07 ? 8 : 14)), h, c, x, y, z, { ...o, s: [rx, ry, rz] }); }
+  e(h, c, x, y, z, rx, ry = rx, rz = rx, o = {}) { return this.mete(esfera(lados(o.n || (Math.max(rx, ry, rz) < 0.07 ? 8 : 14), Math.max(rx, ry, rz) < 0.07 ? 4 : 6)), h, c, x, y, z, { ...o, s: [rx, ry, rz] }); }
   k(h, c, x, y, z, w, al, d, o = {}) { return this.mete(cajaRedonda(w, al, d, o.b ?? Math.min(w, al, d) * 0.3), h, c, x, y, z, o); }
-  l(h, c, x, y, z, arriba, abajo, al, o = {}) { return this.mete(new CylinderGeometry(Math.max(0.001, arriba), Math.max(0.001, abajo), al, o.n || 12), h, c, x, y, z, o); }
-  t(h, c, x, y, z, R, r, o = {}) { return this.mete(new TorusGeometry(R, r, 7, o.n || 18, o.arco || TAU), h, c, x, y, z, o); }
-  g(h, c, x, y, z, perfil, o = {}) { return this.mete(torneado(perfil, o.n), h, c, x, y, z, o); }
-  u(h, c, pts, r0, r1, o = {}) { return this.mete(tubo(pts, r0, r1, o.n, o.sub), h, c, 0, 0, 0, o); }
+  l(h, c, x, y, z, arriba, abajo, al, o = {}) { return this.mete(new CylinderGeometry(Math.max(0.001, arriba), Math.max(0.001, abajo), al, lados(o.n || 12, 5)), h, c, x, y, z, o); }
+  t(h, c, x, y, z, R, r, o = {}) { return this.mete(new TorusGeometry(R, r, lados(7, 4), lados(o.n || 18, 7), o.arco || TAU), h, c, x, y, z, o); }
+  g(h, c, x, y, z, perfil, o = {}) { return this.mete(torneado(perfil, lados(o.n || 14, 7)), h, c, x, y, z, o); }
+  u(h, c, pts, r0, r1, o = {}) { return this.mete(tubo(pts, r0, r1, lados(o.n || 8, 4), lados(o.sub || 3, 1)), h, c, 0, 0, 0, o); }
   f(h, c, x, y, z, pts, grosor, o = {}) { return this.mete(placa(pts, grosor), h, c, x, y, z, o); }
 
   geo() {
@@ -198,6 +204,8 @@ export class Muneco {
   }
   // el contorno negro solo de cerca: de lejos no se nota y cuesta el doble
   contorno(si) { if (this.b.visible !== si) this.b.visible = si; }
+  // de lejos se usa la versión con menos piezas (mismos huesos y colores)
+  lejos(si) { const g = si ? this.mod.lejos : this.mod.geo; if (this.a.geometry !== g) this.a.geometry = this.b.geometry = g; }
   // lleva la pose a la placa de video
   aplicar() { this.pose.calcular(this.piel.hs); this.piel.cuerpo.uniformsNeedUpdate = this.piel.borde.uniformsNeedUpdate = true; }
   soltar() { this.piel.cuerpo.dispose(); this.piel.borde.dispose(); }

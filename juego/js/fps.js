@@ -35,7 +35,7 @@ const HTML = `
   <div class="fps-botones">
     <button class="fps-b cambiar"><span>🔄</span><small>Cambiar</small></button>
     <button class="fps-b esquivar"><span>💨</span><small>Esquivar</small><i></i></button>
-    <button class="fps-b especial"><span>⭐</span><small>Especial</small><i></i></button>
+    <button class="fps-b especial"><span>⭐</span><small>Especial</small><i></i></button><u class="fps-brillo"></u>
     <button class="fps-b atacar"><span>⚔️</span><i></i></button>
   </div>
   <div class="fps-efectos"></div>
@@ -143,7 +143,8 @@ export class PrimeraPersona {
     this.seguirYo(dt);
     this.poner(dt);
     this.mundo.dibujar(this.B, this.alpha, dt * vel, this.oculto(), { ocultarTorre: this.yo && this.yo.clase === 'torre' ? this.yo : null, manos: this.manos() });
-    this.pintarHud(dt);
+    this.dtHud = (this.dtHud || 0) + dt;
+    if (!this.mundo.alivio || (this.par = !this.par)) { this.pintarHud(this.dtHud); this.dtHud = 0; }
     this.domHud();
     if (this.finEn && ahora >= this.finEn) { this.finEn = 0; this.op.alTerminar({ B: this.B, marca: this.marca, usadas: this.usadas || {} }); }
   }
@@ -162,8 +163,15 @@ export class PrimeraPersona {
       return;
     }
     if (!V.bajas) { V.antes = medio; V.dpr0 = M.dpr; }
-    if (V.bajas >= 3 && medio > V.antes * 0.88) { V.listo = true; M.ponerDpr(V.dpr0); if (!M.ultra) anotarTope(V.dpr0, true); return; }
-    if (M.ponerDpr(M.dpr * 0.85)) { V.bajas++; V.salta = true; V.anotado = false; } else if (V.bajas && medio > V.antes * 0.88) { V.listo = true; M.ponerDpr(V.dpr0); if (!M.ultra) anotarTope(V.dpr0, true); } else if (!V.anotado && !M.ultra) { V.anotado = true; anotarTope(M.dpr, true); }
+    if (V.bajas >= 3 && medio > V.antes * 0.88) { this.rendirse(V, M, medio); return; }
+    if (M.ponerDpr(M.dpr * 0.85)) { V.bajas++; V.salta = true; V.anotado = false; } else if (V.bajas && medio > V.antes * 0.88) this.rendirse(V, M, medio); else if (!V.anotado && !M.ultra) { V.anotado = true; anotarTope(M.dpr, true); }
+  }
+
+  // Bajar la definición no sirvió: vuelve a como estaba. Si no es el tope de 30 del modo ahorro, lo que pesa es otra cosa,
+  // así que se dibujan menos contornos, menos detalle de lejos y los carteles un cuadro sí y uno no.
+  rendirse(V, M, medio) {
+    V.listo = true; M.ponerDpr(V.dpr0); if (!M.ultra) anotarTope(V.dpr0, true);
+    if (Math.abs(medio - 0.0333) > 0.0012) { M.alivio = true; this.medir(); }
   }
 
   intro(ahora) {
@@ -678,7 +686,7 @@ export class PrimeraPersona {
     this.w = this.cont.clientWidth || innerWidth; this.h = this.cont.clientHeight || innerHeight;
     this.apaisado = this.arma.apaisado = this.w > this.h;
     this.cont.classList.toggle('apaisado', this.apaisado);
-    this.dpr = Math.min(2, window.devicePixelRatio || 1); // los carteles y barras no necesitan más
+    const M = this.mundo; this.dpr = Math.min(M.ultra ? 2 : M.liviano || M.alivio ? 1.35 : 1.6, window.devicePixelRatio || 1); // los carteles y barras no necesitan más (y Safari paga por cada punto)
     this.dom.hud.width = Math.round(this.w * this.dpr); this.dom.hud.height = Math.round(this.h * this.dpr);
     this.mundo.medir();
     const r = this.caja = this.cont.getBoundingClientRect(), caja = this.dom.mano.getBoundingClientRect();
@@ -701,6 +709,9 @@ export class PrimeraPersona {
     D.atacar.firstElementChild.textContent = u.dano > 0 ? (lejos ? '🎯' : '⚔️') : '✋';
   }
 
+  // La torta que se vacía en cada botón: de a saltitos, y solo se toca si cambió (cada cambio hace repintar el botón)
+  reloj360(el, k) { const v = Math.ceil(k * 24) / 24; if (el._k !== v) { el._k = v; el.style.setProperty('--k', v.toFixed(3)); } }
+
   domHud() {
     const D = this.dom, B = this.B, j = B.jug[0], u = this.yo;
     if (this.pistaT && this.t > this.pistaT) { this.pistaT = 0; D.pista.classList.remove('ver'); }
@@ -716,22 +727,22 @@ export class PrimeraPersona {
     }
     for (let i = 0; i < 4; i++) D.mano.children[i].firstElementChild.classList.toggle('cara', B.costoDe(0, j.mano[i]) > j.elixir || !!(this.yo1p && this.red.vista.slotsPendientes.has(i)));
     const ent = Math.floor(j.elixir);
-    const an = Math.round(j.elixir * 20) / 2; if (an !== this.anElixir) { this.anElixir = an; D.relleno.style.width = an + '%'; }
+    const an = Math.round(j.elixir * 20) / 2; if (an !== this.anElixir) { this.anElixir = an; D.relleno.style.transform = `translateX(${an - 100}%)`; }
     if (ent !== this.ent) { this.ent = ent; D.num.textContent = ent; }
     const ver = u || this.muerte?.u;
     if (ver) {
       const k = lim(u ? this.hpBarra : 0, 0, 1), hp = Math.max(0, Math.ceil(ver.hp));
-      const av = Math.round(k * 200) / 2; if (av !== this.anVida) { this.anVida = av; D.vidaI.style.width = av + '%'; } D.vida.classList.toggle('poca', k < 0.3 && k > 0);
+      const av = Math.round(k * 200) / 2; if (av !== this.anVida) { this.anVida = av; D.vidaI.style.transform = `translateX(${av - 100}%)`; } D.vida.classList.toggle('poca', k < 0.3 && k > 0);
       if (this.hpTxt !== hp) { this.hpTxt = hp; D.vidaB.textContent = hp; }
     }
     if (u && u.ctrl) {
-      D.esquivar.style.setProperty('--k', u.clase === 'torre' ? 1 : lim(u.ctrl.tEsq / 3.2, 0, 1).toFixed(3));
+      this.reloj360(D.esquivar, u.clase === 'torre' ? 1 : lim(u.ctrl.tEsq / 3.2, 0, 1));
       D.esquivar.classList.toggle('apagado', u.clase === 'torre' || u.ctrl.tEsq > 0);
       const falta = faltaEspecial(B, u);
-      D.especial.style.setProperty('--k', falta.toFixed(3)); D.especial.classList.toggle('lista', falta <= 0);
+      this.reloj360(D.especial, falta); D.especial.classList.toggle('lista', falta <= 0);
       if (this.espVisto > 0 && falta <= 0) { sonido.play('esp-listo'); D.especial.classList.remove('avisa'); void D.especial.offsetWidth; D.especial.classList.add('avisa'); }
       this.espVisto = falta;
-      D.atacar.style.setProperty('--k', (1 - this.arma.listo).toFixed(3));
+      this.reloj360(D.atacar, 1 - this.arma.listo);
       D.atacar.classList.toggle('en-mira', !!this.blanco);
     }
     // lo que tenés encima
