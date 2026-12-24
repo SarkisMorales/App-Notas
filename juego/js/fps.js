@@ -1,6 +1,7 @@
 // Modo Primera persona: sos uno de tus personajes. Tirás una carta desde la torre, te metés en ella y peleás con tus manos.
 // Acá está todo lo del jugador: dedos, cámara, a quién maneja, lo que se ve en pantalla y el bucle de la partida.
 
+import { Carteles } from './carteles1p.js';
 import { anotarTope } from './app.js';
 import { W, H, RIO_A, RIO_B, PUENTES, TORRES, posicionesTorres } from './config.js';
 import { CARTAS } from './cartas.js';
@@ -24,7 +25,8 @@ const OJO_TORRE = 5.5;
 const guardado = (k, d) => { const v = localStorage.getItem('fortines-fps-' + k); return v === null ? d : v; };
 
 const HTML = `
-  <canvas class="fps-hud"></canvas>
+  <div class="fps-hud"></div>
+  <canvas class="fps-mapa"></canvas>
   <div class="fps-toques"></div>
   <div class="fps-arriba">
     <button class="fps-pausa" aria-label="Pausa"><i></i><i></i></button>
@@ -63,11 +65,11 @@ export class PrimeraPersona {
     cont.innerHTML = HTML;
     const q = (s) => cont.querySelector(s);
     this.dom = {
-      hud: q('.fps-hud'), toques: q('.fps-toques'), pausa: q('.fps-pausa'), reloj: q('.fps-reloj'), cor: [q('.az'), q('.ro')], aviso: q('.aviso'), cuenta: q('.cuenta'), pista: q('.fps-pista'),
+      hud: q('.fps-hud'), mapa: q('.fps-mapa'), toques: q('.fps-toques'), pausa: q('.fps-pausa'), reloj: q('.fps-reloj'), cor: [q('.az'), q('.ro')], aviso: q('.aviso'), cuenta: q('.cuenta'), pista: q('.fps-pista'),
       cambiar: q('.cambiar'), esquivar: q('.esquivar'), especial: q('.especial'), atacar: q('.atacar'), medalla: q('.fps-medalla'), efectos: q('.fps-efectos'), caos: q('.caos'), modsRival: q('.mods-fila.rival'), modsYo: q('.mods-fila.yo'), abajo: q('.fps-abajo'), yo: q('.fps-yo'), cara: q('.fps-cara'), nombre: q('.fps-vida small'), vida: q('.fps-vida div'),
       vidaI: q('.fps-vida i'), vidaB: q('.fps-vida b'), mano: q('.fps-mano'), gota: q('.fps-elixir .gota'), num: q('.fps-elixir span'), relleno: q('.fps-elixir .relleno'), menu: q('.fps-menu'), emo: q('.fps-emo'), emos: q('.fps-emos'), globo: q('.fps-globo'), lag: q('.fps-lag'), ping: q('.fps-ping'), botones: q('.fps-botones'),
     };
-    this.ctx = this.dom.hud.getContext('2d');
+    this.car = new Carteles(this.dom.hud);
     this.mundo = new Mundo3D(cont, op.paleta, { liviano: op.liviano });
     this.mundo.alTrueno = () => sonido.play('trueno');
     this.sens = parseFloat(guardado('sens', '1')) || 1;
@@ -143,8 +145,7 @@ export class PrimeraPersona {
     this.seguirYo(dt);
     this.poner(dt);
     this.mundo.dibujar(this.B, this.alpha, dt * vel, this.oculto(), { ocultarTorre: this.yo && this.yo.clase === 'torre' ? this.yo : null, manos: this.manos() });
-    this.dtHud = (this.dtHud || 0) + dt;
-    if (!this.mundo.alivio || (this.par = !this.par)) { this.pintarHud(this.dtHud); this.dtHud = 0; }
+    this.pintarHud(dt);
     this.domHud();
     if (this.finEn && ahora >= this.finEn) { this.finEn = 0; this.op.alTerminar({ B: this.B, marca: this.marca, usadas: this.usadas || {} }); }
   }
@@ -168,10 +169,10 @@ export class PrimeraPersona {
   }
 
   // Bajar la definición no sirvió: vuelve a como estaba. Si no es el tope de 30 del modo ahorro, lo que pesa es otra cosa,
-  // así que se dibujan menos contornos, menos detalle de lejos y los carteles un cuadro sí y uno no.
+  // así que se dibujan menos contornos y menos detalle de lejos.
   rendirse(V, M, medio) {
     V.listo = true; M.ponerDpr(V.dpr0); if (!M.ultra) anotarTope(V.dpr0, true);
-    if (Math.abs(medio - 0.0333) > 0.0012) { M.alivio = true; this.medir(); }
+    if (Math.abs(medio - 0.0333) > 0.0012) M.alivio = true;
   }
 
   intro(ahora) {
@@ -686,8 +687,7 @@ export class PrimeraPersona {
     this.w = this.cont.clientWidth || innerWidth; this.h = this.cont.clientHeight || innerHeight;
     this.apaisado = this.arma.apaisado = this.w > this.h;
     this.cont.classList.toggle('apaisado', this.apaisado);
-    const M = this.mundo; this.dpr = Math.min(M.ultra ? 2 : M.liviano || M.alivio ? 1.35 : 1.6, window.devicePixelRatio || 1); // los carteles y barras no necesitan más (y Safari paga por cada punto)
-    this.dom.hud.width = Math.round(this.w * this.dpr); this.dom.hud.height = Math.round(this.h * this.dpr);
+    this.car.medir(this.w, this.h);
     this.mundo.medir();
     const r = this.caja = this.cont.getBoundingClientRect(), caja = this.dom.mano.getBoundingClientRect();
     this.radio = this.apaisado ? 52 : 58;
@@ -802,80 +802,82 @@ export class PrimeraPersona {
   }
 
   pintarHud(dt) {
-    const c = this.ctx, w = this.w, h = this.h, M = this.mundo, B = this.B, u = this.yo;
-    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    c.clearRect(0, 0, w, h);
+    const C = this.car, w = this.w, h = this.h, M = this.mundo, B = this.B, u = this.yo;
     const cy = h * M.centro; // el medio de la mirada
-    this.barras(c);
+    C.empezar();
+    this.barras(C);
     // textos sueltos del mundo y números de daño
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    const texto = (t, x, y, tam, col, al = 1) => { c.globalAlpha = al; c.font = `${tam}px Lilita, sans-serif`; c.lineWidth = tam * 0.24; c.strokeStyle = '#1b1030'; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); c.globalAlpha = 1; };
-    for (const t of M.textos) { const p = M.proyectar(t.x, t.y, t.z); if (p) texto(t.txt, p.x, p.y, lim((t.tam * 9) / p.d, 11, t.tam * 1.3), t.color, Math.min(1, t.t * 2.5)); }
+    for (const t of M.textos) { const p = M.proyectar(t.x, t.y, t.z); if (p) C.texto(t, t.txt, p.x, p.y, lim((t.tam * 9) / p.d, 11, t.tam * 1.3), t.color, Math.min(1, t.t * 2.5)); }
     for (let i = this.numeros.length - 1; i >= 0; i--) {
       const n = this.numeros[i]; n.t -= dt;
       if (n.t <= 0) { this.numeros.splice(i, 1); continue; }
       const p = M.proyectar(n.x, n.y, n.z), q = 1 - n.t / 0.95;
-      if (p) texto(`${Math.round(n.cant)}${n.sub === 'marulo' ? '!' : ''}`, p.x + n.dx * (0.5 + q), p.y - 34 * q - 6, lim(150 / p.d, 17, 32) * (q < 0.12 ? 1.35 - q * 3 : 1) * (n.sub ? 1.35 : 1), n.sub === 'marulo' ? '#ff6a5a' : n.sub ? '#ffb23a' : '#fff3a0', Math.min(1, n.t * 3));
+      if (p) C.texto(n, `${Math.round(n.cant)}${n.sub === 'marulo' ? '!' : ''}`, p.x + n.dx * (0.5 + q), p.y - 34 * q - 6, lim(150 / p.d, 17, 32) * (q < 0.12 ? 1.35 - q * 3 : 1) * (n.sub ? 1.35 : 1), n.sub === 'marulo' ? '#ff6a5a' : n.sub ? '#ffb23a' : '#fff3a0', Math.min(1, n.t * 3));
     }
     // lo que se puede agarrar, para verlo de lejos
-    for (const q of B.cosas || []) { const p = M.proyectar(q.x, q.y, 2.2); if (p && p.d > 4.5) { c.globalAlpha = 0.95; c.font = `${lim(260 / p.d, 15, 30)}px sans-serif`; c.fillText(COSAS[q.sub].i, p.x, p.y + Math.sin(this.t * 3) * 3); c.globalAlpha = 1; } }
-    this.bordes(c, w, h, u);
+    for (const q of B.cosas || []) { const p = M.proyectar(q.x, q.y, 2.2); if (p && p.d > 4.5) C.texto(`cosa${q.sub}${q.x}${q.y}`, COSAS[q.sub].i, p.x, p.y + Math.sin(this.t * 3) * 3, lim(260 / p.d, 15, 30), '#fff', 0.95, 0); }
+    this.bordes(C, w, h, u);
     // rojo en los bordes cuando te pegan (y latiendo si te queda poca vida)
     const poca = u && u.clase === 'tropa' && u.hp < u.hpMax * 0.3 ? 0.3 + 0.16 * Math.sin(this.t * 6) : 0;
-    const r = Math.max(this.rojo * 0.75, poca);
-    if (r > 0.02) { const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.32, w / 2, h / 2, Math.max(w, h) * 0.62); g.addColorStop(0, 'rgba(220,20,30,0)'); g.addColorStop(1, `rgba(200,10,25,${r})`); c.fillStyle = g; c.fillRect(0, 0, w, h); }
-    if (u && u.lentoT > 0 && (u.lentoF < 1)) { const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.6); g.addColorStop(0, 'rgba(150,230,255,0)'); g.addColorStop(1, `rgba(170,235,255,${u.lentoF === 0 ? 0.6 : 0.35})`); c.fillStyle = g; c.fillRect(0, 0, w, h); if (u.lentoF === 0) texto(u.efecto === 'helada' ? '¡Congelado!' : '¡Aturdido!', w / 2, h * 0.36, 26, '#dff6ff'); }
-    if (u && u.venT > 0) { c.fillStyle = 'rgba(110,220,50,0.1)'; c.fillRect(0, 0, w, h); }
-    if (u && (!this.tr || this.tr.k > 0.7)) this.mira(c, w / 2, cy);
+    C.halo('rojo', '200,10,25', Math.max(this.rojo * 0.75, poca), 0.32);
+    const lento = u && u.lentoT > 0 && u.lentoF < 1;
+    C.halo('frio', '170,235,255', lento ? (u.lentoF === 0 ? 0.6 : 0.35) : 0, 0.3, 0.6);
+    if (lento && u.lentoF === 0) C.texto('lento', u.efecto === 'helada' ? '¡Congelado!' : '¡Aturdido!', w / 2, h * 0.36, 26, '#dff6ff');
+    C.halo('veneno', '110,220,50', u && u.venT > 0 ? 0.1 : 0, 0);
+    if (u && (!this.tr || this.tr.k > 0.7)) this.mira(C, w / 2, cy);
     // de dónde viene el golpe
     for (let i = this.golpes.length - 1; i >= 0; i--) {
       const g = this.golpes[i]; g.t -= dt; if (g.t <= 0) { this.golpes.splice(i, 1); continue; }
-      const a = dif(Math.atan2(g.y - this.vista.y, g.x - this.vista.x), this.vista.ang), R = Math.min(w, h) * 0.3;
-      c.save(); c.translate(w / 2, cy); c.rotate(a); c.globalAlpha = Math.min(1, g.t * 1.6) * 0.9;
-      c.beginPath(); c.arc(0, 0, R, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3); c.lineWidth = 9; c.strokeStyle = 'rgba(30,5,15,0.6)'; c.stroke(); c.lineWidth = 5; c.strokeStyle = '#ff4a4a'; c.stroke();
-      c.restore();
+      const a = dif(Math.atan2(g.y - this.vista.y, g.x - this.vista.x), this.vista.ang), R = Math.min(w, h) * 0.3, m = R * 0.978; // m: el medio del arco, para que gire alrededor de la mira
+      C.poner(g, `golpe${R}`, R * 0.62 + 12, 24, (c) => { c.translate(0, m); c.beginPath(); c.arc(0, 0, R, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3); c.lineWidth = 9; c.strokeStyle = 'rgba(30,5,15,0.6)'; c.stroke(); c.lineWidth = 5; c.strokeStyle = '#ff4a4a'; c.stroke(); }, w / 2 + Math.sin(a) * m, cy - Math.cos(a) * m, Math.min(1, g.t * 1.6) * 0.9, 1, a);
     }
-    if (this.nombreEsp) { const n = this.nombreEsp; n.t -= dt; if (n.t <= 0) this.nombreEsp = null; else texto(n.txt, w / 2, cy - (this.apaisado ? 46 : 56) - (0.9 - n.t) * 10, 24, '#fff0a0', Math.min(1, n.t * 3)); }
-    for (let i = (this.sueltos || []).length - 1; i >= 0; i--) { const q = this.sueltos[i]; q.t -= dt; if (q.t <= 0) { this.sueltos.splice(i, 1); continue; } texto(q.txt, w / 2, h - (this.apaisado ? 96 : 190) - (1.4 - q.t) * 26, 19, q.col, Math.min(1, q.t * 2)); }
+    if (this.nombreEsp) { const n = this.nombreEsp; n.t -= dt; if (n.t <= 0) this.nombreEsp = null; else C.texto('especial', n.txt, w / 2, cy - (this.apaisado ? 46 : 56) - (0.9 - n.t) * 10, 24, '#fff0a0', Math.min(1, n.t * 3)); }
+    for (let i = (this.sueltos || []).length - 1; i >= 0; i--) { const q = this.sueltos[i]; q.t -= dt; if (q.t <= 0) { this.sueltos.splice(i, 1); continue; } C.texto(q, q.txt, w / 2, h - (this.apaisado ? 96 : 190) - (1.4 - q.t) * 26, 19, q.col, Math.min(1, q.t * 2)); }
     // a quién bajaste
     let yy = cy + (this.apaisado ? 44 : 64);
-    for (let i = this.bajasTxt.length - 1; i >= 0; i--) { const b = this.bajasTxt[i]; b.t -= dt; if (b.t <= 0) { this.bajasTxt.splice(i, 1); continue; } texto(`Bajaste a ${CARTAS[b.carta]?.nombre || 'uno'}${b.n > 1 ? ` x${b.n}` : ''}`, w / 2, yy, 17, '#ffe27a', Math.min(1, b.t * 2)); yy += 22; }
-    // el mapa chico se redibuja uno de cada tres cuadros
-    const L = this.lienzoMapa || (this.lienzoMapa = document.createElement('canvas')), km = this.apaisado ? 3.5 : 4.4, mw = Math.ceil(W * km + 16), mh = Math.ceil(H * km + 16), mx = this.w - mw, my = this.sa.arriba - 6;
+    for (let i = this.bajasTxt.length - 1; i >= 0; i--) { const b = this.bajasTxt[i]; b.t -= dt; if (b.t <= 0) { this.bajasTxt.splice(i, 1); continue; } C.texto(b, `Bajaste a ${CARTAS[b.carta]?.nombre || 'uno'}${b.n > 1 ? ` x${b.n}` : ''}`, w / 2, yy, 17, '#ffe27a', Math.min(1, b.t * 2)); yy += 22; }
+    // el mapa chico tiene su lienzo y se redibuja uno de cada tres cuadros
+    const L = this.dom.mapa, km = this.apaisado ? 3.5 : 4.4, mw = Math.ceil(W * km + 16), mh = Math.ceil(H * km + 16), mx = w - mw, my = this.sa.arriba - 6, k = C.dpr, sitio = `${mw},${mh},${mx},${my},${k}`;
     this.vezMapa = (this.vezMapa || 0) + 1;
-    if (L.width !== Math.round(mw * this.dpr) || L.height !== Math.round(mh * this.dpr)) { L.width = Math.round(mw * this.dpr); L.height = Math.round(mh * this.dpr); this.vezMapa = 0; }
-    if (this.vezMapa % 3 === 0 || !dt) { const x = L.getContext('2d'); x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); x.clearRect(0, 0, mw, mh); x.translate(-mx, -my); this.mapita(x); }
-    c.drawImage(L, mx, my, mw, mh);
+    if (sitio !== this.sitioMapa) { this.sitioMapa = sitio; L.width = Math.round(mw * k); L.height = Math.round(mh * k); L.style.cssText = `width:${mw}px;height:${mh}px;left:${mx}px;top:${my}px`; this.vezMapa = 0; }
+    if (this.vezMapa % 3 === 0 || !dt) { const x = L.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, mw, mh); x.translate(-mx, -my); this.mapita(x); }
     // palanca
     const d = [...this.dedos.values()].find((q) => q.rol === 'mover');
     const caja = this.caja, R = this.radio;
     const x0 = d ? d.x0 - caja.left : this.apaisado ? 118 : 84, y0 = d ? d.y0 - caja.top : this.apaisado ? this.h * 0.6 : this.base - 96;
     if (!(u && u.clase === 'torre' && !d)) {
-      c.globalAlpha = d ? 0.85 : 0.4; c.beginPath(); c.arc(x0, y0, R, 0, TAU); c.fillStyle = 'rgba(15,12,40,0.32)'; c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,0.65)'; c.stroke();
-      const kx = d ? lim(d.x - d.x0, -R, R) : 0, ky = d ? lim(d.y - d.y0, -R, R) : 0;
-      c.beginPath(); c.arc(x0 + kx, y0 + ky, R * 0.45, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.85)'; c.fill(); c.strokeStyle = '#1b1030'; c.stroke(); c.globalAlpha = 1;
+      const al = d ? 0.85 : 0.4, kx = d ? lim(d.x - d.x0, -R, R) : 0, ky = d ? lim(d.y - d.y0, -R, R) : 0;
+      C.poner('palanca', `p${R}`, R * 2 + 6, R * 2 + 6, (c) => { c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fillStyle = 'rgba(15,12,40,0.32)'; c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,0.65)'; c.stroke(); }, x0, y0, al);
+      C.poner('perilla', `p${R}`, R * 0.9 + 6, R * 0.9 + 6, (c) => { c.beginPath(); c.arc(0, 0, R * 0.45, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.85)'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#1b1030'; c.stroke(); }, x0 + kx, y0 + ky, al);
     }
-    if (this.preview && this.preview.id) texto(this.preview.cancela ? 'Soltá acá para guardarla' : `Soltá para tirar ${CARTAS[this.preview.id].nombre}`, w / 2, cy + 46, 17, this.preview.cancela ? '#ffb0a8' : '#fff');
-    if (B.fase !== 'fin' && this.muerte) texto('💀', w / 2, h * 0.42, 54, '#fff', Math.min(1, this.muerte.t * 3));
+    if (this.preview && this.preview.id) C.texto('soltar', this.preview.cancela ? 'Soltá acá para guardarla' : `Soltá para tirar ${CARTAS[this.preview.id].nombre}`, w / 2, cy + 46, 17, this.preview.cancela ? '#ffb0a8' : '#fff');
+    if (B.fase !== 'fin' && this.muerte) C.texto('muerte', '💀', w / 2, h * 0.42, 54, '#fff', Math.min(1, this.muerte.t * 3));
+    C.terminar();
   }
 
   // Bordes de la pantalla según lo que tenés encima, y rayas de velocidad cuando salís volando
-  bordes(c, w, h, u) {
-    if (!u || !u.ctrl) return;
-    const t = this.B.t, halo = (col, a) => { const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.36, w / 2, h / 2, Math.max(w, h) * 0.62); g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(1, `rgba(${col},${a})`); c.fillStyle = g; c.fillRect(0, 0, w, h); };
-    if (u.furiaHasta > t) halo('255,110,20', 0.34 + 0.1 * Math.sin(this.t * 11));
-    if (u.oculto) halo('60,40,110', 0.75);
-    if (u.reflejoHasta > t) halo('255,214,90', 0.3);
-    if (u.ctrl.imp || u.ctrl.torb) {
-      const cy = h * this.mundo.centro, R = Math.hypot(w, h) * 0.62;
-      c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineCap = 'round';
-      for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU + Math.random() * 0.2 + (u.ctrl.torb ? this.t * 9 : 0), r0 = R * (0.52 + Math.random() * 0.22); c.lineWidth = 1 + Math.random() * 2.6; c.beginPath(); if (u.ctrl.torb) c.arc(w / 2, cy, r0, a, a + 0.22); else { c.moveTo(w / 2 + Math.cos(a) * r0, cy + Math.sin(a) * r0); c.lineTo(w / 2 + Math.cos(a) * R, cy + Math.sin(a) * R); } c.stroke(); }
+  bordes(C, w, h, u) {
+    const t = this.B.t, si = u && u.ctrl;
+    C.halo('furia', '255,110,20', si && u.furiaHasta > t ? 0.34 + 0.1 * Math.sin(this.t * 11) : 0);
+    C.halo('oculto', '60,40,110', si && u.oculto ? 0.75 : 0);
+    C.halo('reflejo', '255,214,90', si && u.reflejoHasta > t ? 0.3 : 0);
+    if (!si || !(u.ctrl.imp || u.ctrl.torb)) return;
+    // las rayas se pintan una vez y se mueven girando y agrandándose
+    const R = Math.hypot(w, h) * 0.62, torb = !!u.ctrl.torb, q = Math.floor(this.t * 20);
+    for (let i = 0; i < 26; i++) {
+      const az = (n) => { const x = Math.sin((i * 12.9 + q * 78.2 + n * 37.7)) * 43758.5; return x - Math.floor(x); }; // al azar, distinto cada 50 ms
+      const a = (i / 26) * TAU + az(1) * 0.2 + (torb ? this.t * 9 : 0), r0 = R * (0.52 + az(2) * 0.22), largo = torb ? r0 * 0.22 : R - r0, m = torb ? r0 : (r0 + R) / 2;
+      C.poner(`raya${i}`, 'raya', 240, 4, (c) => { c.lineCap = 'round'; c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.moveTo(-118, 0); c.lineTo(118, 0); c.stroke(); }, w / 2 + Math.cos(a) * m, h * this.mundo.centro + Math.sin(a) * m, 0.5 + az(3) * 0.5, largo / 240, torb ? a + Math.PI / 2 : a);
     }
   }
 
   // La mira: se pone roja con un enemigo a tiro, se llena mientras cargás y marca cuando le pegás
-  mira(c, x, y) {
-    const e = this.blanco, col = e ? '#ff5148' : '#ffffff', a = this.arma, ab = 7 + a.mov * 3 + a.golpe * 7;
+  mira(C, x, y) {
+    const e = this.blanco, col = e ? '#ff5148' : '#ffffff', a = this.arma, ab = Math.round((7 + a.mov * 3 + a.golpe * 7) * 2) / 2;
+    const cabeza = !!(this.yo.ctrl && this.yo.ctrl.cabeza), listo = a.listo < 1 && this.yo.cadencia > 0.7 ? Math.round(a.listo * 40) / 40 : 1, k = this.marcaT > 0 ? Math.ceil((this.marcaT / 0.22) * 12) / 12 : 0;
+    C.poner('mira', `${col}${ab}${cabeza}${listo}|${k}${this.marcaMata}${this.marcaSub}`, 72, 72, (c) => this.pintarMira(c, 0, 0, { col, ab, cabeza, listo, k }), x, y);
+  }
+  pintarMira(c, x, y, { col, ab, cabeza, listo, k }) {
     c.lineCap = 'round';
     for (const [lw, st] of [[5, 'rgba(20,10,35,0.75)'], [2.5, col]]) {
       c.lineWidth = lw; c.strokeStyle = st; c.beginPath();
@@ -883,17 +885,17 @@ export class PrimeraPersona {
       c.stroke();
     }
     c.fillStyle = col; c.beginPath(); c.arc(x, y, 2, 0, TAU); c.fill();
-    if (this.yo.ctrl && this.yo.ctrl.cabeza) { c.lineWidth = 4.5; c.strokeStyle = 'rgba(20,10,35,0.7)'; c.beginPath(); c.arc(x, y, 11.5, 0, TAU); c.stroke(); c.lineWidth = 2.4; c.strokeStyle = '#ffe14a'; c.stroke(); } // justo en la cabeza
-    if (a.listo < 1 && this.yo.cadencia > 0.7) { c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,0.75)'; c.beginPath(); c.arc(x, y, 21, -Math.PI / 2, -Math.PI / 2 + a.listo * TAU); c.stroke(); }
-    if (this.marcaT > 0) {
-      const k = this.marcaT / 0.22, r = 9 + (1 - k) * 6, L = this.marcaMata || this.marcaSub ? 12 : 8;
+    if (cabeza) { c.lineWidth = 4.5; c.strokeStyle = 'rgba(20,10,35,0.7)'; c.beginPath(); c.arc(x, y, 11.5, 0, TAU); c.stroke(); c.lineWidth = 2.4; c.strokeStyle = '#ffe14a'; c.stroke(); } // justo en la cabeza
+    if (listo < 1) { c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,0.75)'; c.beginPath(); c.arc(x, y, 21, -Math.PI / 2, -Math.PI / 2 + listo * TAU); c.stroke(); }
+    if (k > 0) {
+      const r = 9 + (1 - k) * 6, L = this.marcaMata || this.marcaSub ? 12 : 8;
       for (const [lw, st] of [[6, 'rgba(20,10,35,0.7)'], [3.2, this.marcaMata ? '#ff3b3b' : this.marcaSub ? '#ffb23a' : '#ffffff']]) { c.globalAlpha = Math.min(1, k * 2); c.lineWidth = lw; c.strokeStyle = st; c.beginPath(); for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { c.moveTo(x + sx * r, y + sy * r); c.lineTo(x + sx * (r + L), y + sy * (r + L)); } c.stroke(); }
       c.globalAlpha = 1;
     }
   }
 
   // Barra de vida arriba de cada uno
-  barras(c) {
+  barras(C) {
     const M = this.mundo, v = this.vista, l = [];
     for (const e of this.B.ents) {
       if (!e.viva || e === this.yo || (e.oculto && e.team === 1)) continue;
@@ -908,21 +910,20 @@ export class PrimeraPersona {
     l.sort((a, b) => b[0] - a[0]);
     for (const [d, e, p, riv] of l) {
       const torre = e.clase === 'torre', k = lim(e.hp / e.hpMax, 0, 1), mio = e.team === 0;
-      const an = torre ? lim(560 / d, 34, 92) : riv ? lim(300 / d, 40, 80) : lim(230 / d, 17, 64), al = torre ? lim(80 / d, 5, 11) : lim(36 / d, 4, 8);
-      const y = lim(p.y, this.sa.arriba + 6, this.h);
-      const x = p.x - an / 2;
-      if (!torre && e.modN && d < 15) { const q = potenciadorN(e.modN); if (q) { c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.font = `${lim(120 / d, 13, 24)}px sans-serif`; c.fillText(q.i, p.x, y - (k >= 1 && mio ? 12 : riv || e === this.blanco ? al + 21 : al + 6)); } }
-      if (!torre && k >= 1 && mio) { c.fillStyle = '#1b1030'; c.beginPath(); c.moveTo(p.x - 7, y - 9); c.lineTo(p.x + 7, y - 9); c.lineTo(p.x, y + 1); c.fill(); c.fillStyle = '#5ab0ff'; c.beginPath(); c.moveTo(p.x - 4, y - 7); c.lineTo(p.x + 4, y - 7); c.lineTo(p.x, y - 1.5); c.fill(); continue; }
-      c.globalAlpha = d > 13 && !torre && !riv ? 0.75 : 1;
-      c.fillStyle = '#1b1030'; c.beginPath(); c.roundRect(x - 2, y - al - 2, an + 4, al + 4, 4); c.fill();
-      c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x, y - al, an, al);
-      c.fillStyle = mio ? '#4aa0ff' : '#ff4f4f'; c.fillRect(x, y - al, an * k, al); c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(x, y - al, an * k, al * 0.35);
-      if (torre || riv || e === this.blanco) {
-        c.textAlign = 'center'; c.textBaseline = 'alphabetic'; const tam = torre ? lim(200 / d, 11, 17) : 13;
-        c.font = `${tam}px Lilita, sans-serif`; c.lineWidth = 3.5; c.lineJoin = 'round'; c.strokeStyle = '#1b1030'; c.fillStyle = riv ? '#ffe14a' : torre ? '#fff' : '#ffd9d4';
-        const t = riv ? `${this.red ? '👁' : '👑'} ${this.otro}` : torre ? Math.ceil(e.hp) : CARTAS[e.carta].nombre; c.strokeText(t, p.x, y - al - 4); c.fillText(t, p.x, y - al - 4);
-      }
-      c.globalAlpha = 1;
+      const par = (n) => Math.round(n / 2) * 2; // de a saltitos, para no pintarla en cada paso
+      const an = par(torre ? lim(560 / d, 34, 92) : riv ? lim(300 / d, 40, 80) : lim(230 / d, 17, 64)), al = Math.round(torre ? lim(80 / d, 5, 11) : lim(36 / d, 4, 8));
+      const y = lim(p.y, this.sa.arriba + 6, this.h), dice = torre || riv || e === this.blanco;
+      if (!torre && e.modN && d < 15) { const q = potenciadorN(e.modN), tam = lim(120 / d, 13, 24); if (q) C.texto(`mod${e.id}`, q.i, p.x, y - tam * 0.36 - (k >= 1 && mio ? 12 : riv || e === this.blanco ? al + 21 : al + 6), tam, '#fff', 1, 0); }
+      if (!torre && k >= 1 && mio) { C.poner(`barra${e.id}`, 'punta', 14, 10, (c) => { c.translate(0, 4); c.fillStyle = '#1b1030'; c.beginPath(); c.moveTo(-7, -9); c.lineTo(7, -9); c.lineTo(0, 1); c.fill(); c.fillStyle = '#5ab0ff'; c.beginPath(); c.moveTo(-4, -7); c.lineTo(4, -7); c.lineTo(0, -1.5); c.fill(); }, p.x, y - 4); continue; }
+      const t = !dice ? '' : riv ? `${this.red ? '👁' : '👑'} ${this.otro}` : torre ? `${Math.ceil(e.hp)}` : CARTAS[e.carta].nombre, tam = !dice ? 0 : torre ? Math.round(lim(200 / d, 11, 17)) : 13;
+      const lleno = Math.round(an * k * 2) / 2, alto = al + 4 + (dice ? tam * 1.3 + 4 : 0), ancho = Math.max(an + 4, dice ? C.ancho(t) * tam + 6 : 0);
+      C.poner(`barra${e.id}`, `${an},${al},${lleno},${mio},${riv},${t},${tam}`, ancho, alto, (c, w, h) => {
+        c.translate(0, h / 2 - 2); const x = -an / 2;
+        c.fillStyle = '#1b1030'; c.beginPath(); c.roundRect(x - 2, -al - 2, an + 4, al + 4, 4); c.fill();
+        c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x, -al, an, al);
+        c.fillStyle = mio ? '#4aa0ff' : '#ff4f4f'; c.fillRect(x, -al, lleno, al); c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(x, -al, lleno, al * 0.35);
+        if (dice) { c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.font = `${tam}px Lilita, sans-serif`; c.lineWidth = 3.5; c.lineJoin = 'round'; c.strokeStyle = '#1b1030'; c.fillStyle = riv ? '#ffe14a' : torre ? '#fff' : '#ffd9d4'; c.strokeText(t, 0, -al - 4); c.fillText(t, 0, -al - 4); }
+      }, p.x, y + 2 - Math.ceil(alto) / 2, d > 13 && !torre && !riv ? 0.75 : 1);
     }
   }
 
