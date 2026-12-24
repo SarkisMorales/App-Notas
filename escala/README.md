@@ -1,6 +1,6 @@
 # Escala
 
-App de motivación para iPhone. Cada tarjeta trae **un dato real**, **lo que significa para vos** y **algo para hacer hoy**.
+App de motivación para iPhone. Cada tarjeta trae **un dato real**, **un tip con nombre** que sale de ese dato y **cómo usarlo hoy**.
 Ciencia, cosmos, avances, filosofía y gente que no se rindió, siempre con su fuente.
 Igual que Notas, es una *web app instalable*: gratis, sin App Store y funciona sin internet.
 
@@ -59,15 +59,18 @@ Para sumar una tarjeta, copiá una existente y completá:
 | `a` | Autor y obra (solo frases) |
 | `ver` | `true` si la frase es real, `false` si es falsa (solo Verificado) |
 | `f` | El dato |
-| `v` | Para vos |
-| `h` | Hoy: una acción concreta |
+| `n` | Nombre del tip, corto y fácil de recordar |
+| `v` | El tip: qué hacer y por qué sirve, en una o dos frases |
+| `h` | Hacelo hoy: una acción concreta, de pocos minutos |
 | `d` | Profundizar |
+| `p` | De dónde sale el tip: el estudio o el libro (opcional) |
 | `s` | Fuente |
 
 Las efemérides (`efemerides`) llevan `f` (mes-día, por ejemplo `"12-02"`), `a` (año), `c` (categoría, para el color),
-`t`, `d` (qué pasó), `v` (para vos) y `s` (fuente). Si dos caen el mismo día, se alternan por año.
+`t`, `d` (qué pasó), `n` y `v` (el tip) y `s` (fuente). Si dos caen el mismo día, se alternan por año.
 
-Regla de la casa: **cada dato con su fuente**. Si algo es una metáfora y no una ley, se aclara.
+Regla de la casa: **cada dato con su fuente** y **ninguna moraleja**. El tip tiene que salir del dato y decir
+qué hacer; si termina en una frase linda que no se puede usar, va de nuevo. Si algo es una metáfora y no una ley, se aclara.
 Cada categoría usa el color de una línea real del espectro (por ejemplo, Humanos = Hα, 656,3 nm).
 
 ## Publicarla e instalarla

@@ -281,6 +281,8 @@ main { position: relative; flex: 1; min-height: 0; pointer-events: none; }
   width: 100%; max-width: 34rem; margin: 0 auto; /* la profundidad al deslizar la pone app.js (paralaje) */
 }
 .card-in { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+/* Sin encogerse: el recuadro de la acción se aplastaba, cortaba el texto y el ajuste no se enteraba */
+.card-in > * { flex-shrink: 0; }
 .card-in > :first-child { margin-top: auto; }
 .card-in > :last-child { margin-bottom: auto; }
 .meta {
@@ -308,6 +310,11 @@ main { position: relative; flex: 1; min-height: 0; pointer-events: none; }
 .autor { margin: -6px 0 0; font: 500 12px/1.4 var(--f-mono); letter-spacing: 0.02em; color: var(--c); }
 .dato { margin: 0; max-width: 60ch; font-size: 16.5px; line-height: 1.55; color: var(--mist); text-wrap: pretty; }
 .vos p { margin: 0; font-size: 17.5px; line-height: 1.42; font-weight: 500; color: var(--star); text-wrap: pretty; }
+
+.tip-n {
+  margin: 0 0 5px; font-family: var(--f-display); font-weight: 500; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em;
+  color: color-mix(in srgb, var(--c) 78%, var(--star)); text-wrap: balance;
+}
 .vos .lbl { color: color-mix(in srgb, var(--c) 55%, var(--dust)); }
 .hoy-box {
   position: relative; overflow: hidden;
@@ -411,7 +418,8 @@ main { position: relative; flex: 1; min-height: 0; pointer-events: none; }
 }
 .card.c1 .efem-anio { font-size: clamp(52px, 15vw, 70px); }
 .card.c2 .efem-anio { font-size: 48px; }
-.card.c4 .efem-anio { font-size: 40px; }
+.card.c3 .efem-cuando { flex-direction: row; align-items: baseline; margin: 0; }
+.card.c3 .efem-anio { font-size: 26px; }
 
 .cielo-card .meta .cat { color: var(--c); }
 .luna-caja { display: grid; place-items: center; margin: -4px 0 -2px; }
@@ -428,7 +436,7 @@ main { position: relative; flex: 1; min-height: 0; pointer-events: none; }
 .cielo-datos dt { min-width: 0; font-size: 14px; line-height: 1.3; color: var(--mist); }
 .cielo-datos dd { margin: 0; flex: none; font: 500 13.5px/1.3 var(--f-mono); letter-spacing: -0.01em; color: var(--star); text-align: right; white-space: nowrap; }
 .card.cielo-card.c1 .luna { width: min(40vw, 168px); }
-.card.cielo-card.c2 .dato { display: block; }
+.card.cielo-card.c5 .dato { display: block; }
 .card.cielo-card.c2 .vos { display: none; }
 .card.cielo-card.c2 .luna { width: min(32vw, 132px); }
 .card.cielo-card.c3 .luna { width: 104px; }
@@ -455,17 +463,29 @@ main { position: relative; flex: 1; min-height: 0; pointer-events: none; }
 .card.c1 .titulo { font-size: clamp(25px, 6.8vw, 33px); }
 .card.c1 .dato { font-size: 15px; line-height: 1.45; }
 .card.c1 .vos p { font-size: 15.5px; }
+.card.c1 .tip-n { font-size: 20px; margin-bottom: 3px; }
 .card.c1 .hoy-box { padding: 10px 10px 10px 16px; }
 .card.c1 .hoy-box p { font-size: 14.5px; }
 .card.c1 .acciones { padding-top: 8px; gap: 8px; }
-.card.c2 .dato { display: none; }
+.card.c2 .card-in { gap: 10px; }
+.card.c2 .titulo { font-size: clamp(23px, 6.2vw, 30px); }
+.card.c2 .vos .lbl { display: none; }
+.card.c2 .fuente { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.c3 .fuente { display: none; }
-.card.c3 .titulo { font-size: clamp(22px, 6vw, 28px); }
-.card.c4 .card-in { gap: 9px; }
-.card.c4 .vos .lbl, .card.c4 .autor { display: none; }
-.card.c4 .titulo { font-size: 21px; }
-.card.c4 .vos p { font-size: 14.5px; }
+.card.c3 .titulo { font-size: clamp(21px, 5.7vw, 27px); }
+.card.c3 .dato { font-size: 14.5px; line-height: 1.4; }
+.card.c3 .vos p { font-size: 15px; line-height: 1.38; }
+.card.c4 .card-in { gap: 8px; }
+.card.c4 .autor { display: none; }
+.card.c4 .titulo { font-size: 20px; }
+.card.c4 .dato { font-size: 13.5px; line-height: 1.36; }
+.card.c4 .vos p { font-size: 14px; }
+.card.c4 .tip-n { font-size: 17.5px; margin-bottom: 2px; }
+.card.c4 .hoy-box { padding: 7px 8px 7px 14px; }
 .card.c4 .hoy-box p { font-size: 13.5px; }
+.card.c5 .dato { display: none; }
+.card.c5 .card-in { gap: 6px; }
+.card.c5 .hoy-box .lbl { display: none; }
 
 /* Teléfonos angostos */
 @media (max-width: 359px) {
@@ -1087,7 +1107,8 @@ body.con-hoja .barra-tit, body[data-vista="hoy"] .barra-tit, body[data-vista="es
 
 /* ---------- Menos movimiento ---------- */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  /* "none" y no "0.01ms": con una duración, por chica que sea, el ajuste de las tarjetas mide el tamaño viejo de la letra */
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .r, .w, .card .sello { opacity: 1 !important; transform: none !important; filter: none !important; }
   .card .sello { transform: rotate(-3deg) !important; }
   .splash { display: none; }

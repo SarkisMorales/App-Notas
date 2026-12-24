@@ -622,7 +622,7 @@
   /* ---------- Un día como hoy ---------- */
   const EFEM = (C.efemerides || []).map((e) => {
     const [mes, dia] = e.f.split('-').map(Number);
-    return { id: `ef-${e.f}-${e.a}`, ef: true, c: e.c, t: e.t, f: e.d, v: e.v, s: e.s, anio: e.a, mes, dia };
+    return { id: `ef-${e.f}-${e.a}`, ef: true, c: e.c, t: e.t, f: e.d, n: e.n, v: e.v, s: e.s, anio: e.a, mes, dia };
   });
   EFEM.forEach((e) => { POR_ID[e.id] = e; });
   const fechaEf = (e) => `${e.dia} de ${MESES[e.mes - 1]} de ${e.anio}`;
@@ -663,7 +663,7 @@
         <div class="efem-cuando r" style="--t:70ms"><span class="efem-fecha">${e.dia} de ${MESES[e.mes - 1]} de</span><span class="efem-anio">${e.anio}</span></div>
         <h2 class="titulo">${palabras(e.t, ini)}</h2>
         <p class="dato r" style="--t:${b}ms">${esc(e.f)}</p>
-        <div class="vos r" style="--t:${b + 80}ms"><span class="lbl">Para vos</span><p>${esc(e.v)}</p></div>
+        <div class="vos r" style="--t:${b + 80}ms">${tipHTML(e)}</div>
       </div>
       <footer class="acciones">
         <p class="fuente r" style="--t:${b + 150}ms">${fuenteHTML(e.s)}</p>
@@ -774,14 +774,17 @@
         <h2 class="r" style="--t:0ms">Escala</h2>
         <ol>
           <li class="r" style="--t:160ms;--c:${k.ciencia.col}"><i></i>Un dato real.</li>
-          <li class="r" style="--t:260ms;--c:${k.filosofia.col}"><i></i>Lo que significa para vos.</li>
-          <li class="r" style="--t:360ms;--c:${k.avances.col}"><i></i>Algo para hacer hoy.</li>
+          <li class="r" style="--t:260ms;--c:${k.filosofia.col}"><i></i>Un tip que sale de ese dato.</li>
+          <li class="r" style="--t:360ms;--c:${k.avances.col}"><i></i>Cómo usarlo hoy.</li>
         </ol>
         <p class="nota r" style="--t:480ms">Cada dato tiene su fuente. Si una frase famosa es falsa, te lo decimos.</p>
         <span class="desliza r" style="--t:600ms">${ICON.flecha}Deslizá hacia arriba</span>
       </div>
     </article>`;
   }
+
+  // El tip: un nombre para acordárselo y cómo se usa
+  const tipHTML = (t) => `<span class="lbl">El tip</span><h3 class="tip-n">${esc(t.n)}</h3><p>${esc(t.v)}</p>`;
 
   function tarjetaHTML(t, i, total, primera, nueva) {
     const k = CATS[t.c];
@@ -800,9 +803,9 @@
         <h2 class="titulo">${palabras(tt)}</h2>
         ${t.a ? `<p class="autor r" style="--t:${b}ms">${esc(t.a)}</p>` : ''}
         <p class="dato r" style="--t:${b + 70}ms">${esc(t.f)}</p>
-        <div class="vos r" style="--t:${b + 150}ms"><span class="lbl">Para vos</span><p>${esc(t.v)}</p></div>
+        <div class="vos r" style="--t:${b + 150}ms">${tipHTML(t)}</div>
         <div class="hoy-box r${hecha ? ' hecha' : ''}" style="--t:${b + 230}ms">
-          <div><span class="lbl">Hoy <span class="ya">· hecho</span></span><p>${esc(t.h)}</p></div>
+          <div><span class="lbl">Hacelo hoy <span class="ya">· hecho</span></span><p>${esc(t.h)}</p></div>
           <button class="check" type="button" data-acc="hecho" aria-pressed="${hecha}" aria-label="Lo hice">${ICON.check}</button>
         </div>
       </div>
@@ -824,7 +827,7 @@
       .join('');
   }
 
-  // Si el texto no entra en la pantalla, la tarjeta se compacta (c1 → c2 → c3)
+  // Si el texto no entra en la pantalla, la tarjeta se compacta de a poco (c1 → c5). El dato es lo último que se va: sin él, el tip no se entiende
   function sobra(card) {
     const ci = card.firstElementChild;
     if (!ci || !ci.clientHeight) return false;
@@ -840,8 +843,8 @@
   }
   function ajustarTodas() { medirEncabezado(); ajustar($$('.card', feed).filter((c) => c._armada)); }
   function ajustar(pend) {
-    pend.forEach((c) => c.classList.remove('c1', 'c2', 'c3', 'c4'));
-    for (const cls of ['c1', 'c2', 'c3', 'c4']) {
+    pend.forEach((c) => c.classList.remove('c1', 'c2', 'c3', 'c4', 'c5'));
+    for (const cls of ['c1', 'c2', 'c3', 'c4', 'c5']) {
       pend = pend.filter(sobra);          // primero se mide todo…
       pend.forEach((c) => c.classList.add(cls)); // …después se cambia (un solo recálculo por ronda)
       if (!pend.length) break;
@@ -863,7 +866,7 @@
   function vaciar(c) {
     if (!c._armada) return;
     c.textContent = ''; c._armada = false;
-    c.classList.remove('c1', 'c2', 'c3', 'c4');
+    c.classList.remove('c1', 'c2', 'c3', 'c4', 'c5');
   }
   function ventana() {
     const H = feed.clientHeight;
@@ -1015,11 +1018,12 @@
       ${t.a ? `<p class="autor">${esc(t.a)}</p>` : ''}
       <p class="det-f">${esc(t.f)}</p>
       ${t.d ? `<div class="bloque"><span class="lbl">Profundizar</span><p class="det-d">${esc(t.d)}</p></div>` : ''}
-      <div class="vos"><span class="lbl">Para vos</span><p>${esc(t.v)}</p></div>
+      <div class="vos">${tipHTML(t)}</div>
       ${t.h ? `<div class="hoy-box${hecha ? ' hecha' : ''}">
-        <div><span class="lbl">Hoy <span class="ya">· hecho</span></span><p>${esc(t.h)}</p></div>
+        <div><span class="lbl">Hacelo hoy <span class="ya">· hecho</span></span><p>${esc(t.h)}</p></div>
         <button class="check" type="button" data-acc="hecho" aria-pressed="${hecha}" aria-label="Lo hice">${ICON.check}</button>
       </div>` : ''}
+      ${t.p ? `<div class="bloque"><span class="lbl">De dónde sale el tip</span><p class="det-d">${esc(t.p)}</p></div>` : ''}
       <p class="fuente">${fuenteHTML(t.s)}</p>
       <div class="botones">
         <button class="accion" type="button" data-acc="guardar" aria-pressed="${guardada}">${ICON.guardar}<span>${guardada ? 'Guardada' : 'Guardar'}</span></button>
@@ -1195,7 +1199,9 @@
       const lAutor = t.a ? partir(x, t.a, W - 2 * M) : [];
       x.font = `500 44px ${sans}`;
       const lVos = partir(x, t.v, W - 2 * M);
-      const alto = (t.c === 'verificado' ? 130 : 0) + (t.ef ? 170 : 0) + lTitulo.length * tam * 1.13 + (lAutor.length ? 70 + (lAutor.length - 1) * 44 : 0) + 118 + lVos.length * 62;
+      x.font = `500 54px ${serif}`;
+      const lTip = partir(x, t.n, W - 2 * M);
+      const alto = (t.c === 'verificado' ? 130 : 0) + (t.ef ? 170 : 0) + lTitulo.length * tam * 1.13 + (lAutor.length ? 70 + (lAutor.length - 1) * 44 : 0) + 130 + lTip.length * 60 + lVos.length * 62;
       const disponible = H - 360 - (y + 60);
       y += 60 + Math.max(0, (disponible - alto) * 0.42);
 
@@ -1233,10 +1239,13 @@
         lAutor.forEach((l, i) => { if (i) y += 44; x.fillText(l, M, y); });
       }
 
-      // Para vos
+      // El tip
       y += 110;
       x.font = `500 26px ${mono}`; x.fillStyle = '#8d96b2';
-      x.fillText('PARA VOS', M, y);
+      x.fillText('EL TIP', M, y);
+      y += 12;
+      x.font = `500 54px ${serif}`; x.fillStyle = k.col;
+      for (const l of lTip) { y += 60; x.fillText(l, M, y); }
       x.font = `500 44px ${sans}`; x.fillStyle = '#c2c9dc';
       y += 8;
       for (const l of lVos) { y += 62; x.fillText(l, M, y); }
@@ -1255,14 +1264,14 @@
       x.font = `italic 500 66px ${serif}`; x.fillStyle = '#eef1fb';
       x.fillText('Escala', M + 80, H - 150);
       x.font = `400 25px ${mono}`; x.fillStyle = '#8d96b2';
-      x.fillText('Un dato real. Lo que significa para vos. Algo para hacer hoy.', M, H - 96);
+      x.fillText('Un dato real. Un tip para usarlo hoy.', M, H - 96);
 
       return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('sin imagen'))), 'image/png'));
     }
 
     function textoDe(t) {
       const cab = (t.ef ? fechaEf(t) + '\n' : '') + (esCita(t) ? `«${t.t}»\n${t.a || ''}` : t.t);
-      return `${cab}\n\n${t.f}\n\nPara vos: ${t.v}${t.h ? `\nHoy: ${t.h}` : ''}\n\nFuente: ${t.s}\n\nEscala`;
+      return `${cab}\n\n${t.f}\n\n${t.n}: ${t.v}${t.h ? `\n\nPara hoy: ${t.h}` : ''}\n\nFuente: ${t.s}\n\nEscala`;
     }
 
     async function abrir(t) {
