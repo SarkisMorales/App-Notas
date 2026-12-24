@@ -733,3 +733,25 @@ details.aj-reglas .reglas { margin-top: 6px; }
 .d-bot { display: flex; gap: 13px; margin-top: 13px; }
 .d-bot button { flex: 1; font-size: 20px; padding: 9px 8px 11px; } .d-bot .d-si { flex: 1.5; font-size: 23px; }
 @media (max-width: 350px) { .am-fila { gap: 7px; padding-left: 8px; } .am-ver { gap: 9px; } .am-codigo b { font-size: 28px; } .am-fila .btn-chico { padding: 6px 9px 8px !important; } }
+
+/* ================================================================ JUGARLO COMO APP */
+#evInstalar { position: absolute; right: 9px; top: 60px; z-index: 2; }
+#lobby .hay-nueva { position: absolute; z-index: 20; left: 50%; bottom: calc(var(--sa-bot) + 96px); transform: translateX(-50%); display: flex; align-items: center; gap: 11px; padding: 8px 9px 8px 17px; border: 0; border-radius: 18px; white-space: nowrap; color: #fff; font: 800 14.5px var(--nun); background: linear-gradient(#4c58b4, #272e78); box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.3), 0 0 0 2.5px var(--tinta), 0 9px 20px rgba(4,4,24,0.5); }
+.hay-nueva b { font-weight: 900; color: #3b1500; background: linear-gradient(#ffe98a, #ffb91f); border-radius: 11px; padding: 6px 11px; }
+.ap-pasos { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.ap-pasos li { display: flex; gap: 13px; padding: 12px 13px 13px 12px; border-radius: 18px; background: var(--hueco); }
+.ap-pasos li > i { flex: none; width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; font-style: normal; font-size: 19px; color: #3b1500; background: linear-gradient(#ffe98a, #ffb91f); box-shadow: 0 0 0 2px var(--tinta); }
+.ap-pasos li > div { min-width: 0; flex: 1; display: flex; flex-direction: column; align-items: flex-start; }
+.ap-pasos b { font-weight: normal; font-size: 18px; line-height: 1.2; text-shadow: var(--tit); }
+.ap-pasos small, .ap-dos small { font: 800 13.5px/1.35 var(--nun); color: #cfd6fa; margin-top: 3px; } .ap-pasos small b { font: inherit; color: #ffe07a; text-shadow: none; }
+.ap-pasos .btn-chico { margin-top: 10px; } .ap-bajar { display: inline-block; text-decoration: none; }
+.ap-comp { width: 25px; height: 25px; vertical-align: -5px; color: #7fc4ff; }
+.ap-dos { display: flex; flex-direction: column; gap: 11px; margin-top: 13px; }
+.ap-dos > div { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 13px 14px 16px; border-radius: 18px; background: var(--hueco); }
+.ap-dos > div > b { font-weight: normal; font-size: 19px; text-shadow: var(--tit); } .ap-dos .btn-chico { margin-top: 11px; }
+.ap-nota { font: 800 13.5px/1.35 var(--nun); color: #a9ff93; text-align: center; margin-top: 9px; } .ap-nota:empty { display: none; } .ap-nota.mal { color: #ffb3a8; }
+.btn-chico.hecho { filter: saturate(0.5) brightness(1.1); }
+.campo.ap-texto { height: 92px; resize: none; font: 700 13px/1.35 ui-monospace, Menlo, monospace; text-align: left; word-break: break-all; font-size: 16px; }
+.ap-cuenta { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px 16px; margin: 13px 0 6px; padding: 14px; border-radius: 18px; background: var(--hueco); font: 800 15.5px var(--nun); }
+.ap-cuenta > b { flex-basis: 100%; text-align: center; font: normal 25px Lilita, sans-serif; text-shadow: var(--tit); }
+.ap-ok { font: 900 13.5px var(--nun); color: #a9ff93; }

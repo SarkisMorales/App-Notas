@@ -264,6 +264,8 @@ y se instala igual (Safari → Compartir → Agregar a pantalla de inicio). Func
 | `juego/js/ia.js` | El rival (defiende, contraataca, usa hechizos) |
 | `juego/js/cartas.js`, `juego/js/config.js` | Estadísticas de cartas y torres |
 | `juego/js/render.js`, `dibujo.js`, `arena.js`, `efectos.js` | Dibujos, arena y efectos |
+| `juego/js/app.js`, `ventanaapp.js`, `juego/sw.js` | Instalarlo como app, pasar la cuenta, guardarlo en el celular y actualizarse |
+| `android/` | La app de Android: abre el juego sin navegador. Se arma con `android/armar.sh` y queda en `juego/app/fortines.apk` |
 | `juego/js/audio.js` | Sonidos y música (generados por código, sin archivos) |
 | `juego/js/perfil.js`, `juego/js/main.js` | Progreso, cofres, menús y controles |
 | `juego/js/red.js`, `juego/js/online.js` | Partidas con amigos: salas, conexión y sincronización |
