@@ -1,0 +1,17 @@
+name: Medir en iPhone
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['pruebas/**', '.github/workflows/medir-iphone.yml']
+permissions: { contents: read }
+jobs:
+  medir:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { mapa: [arena, villa] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: node pruebas/iphone.cjs ${{ matrix.mapa }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'capturas-${{ matrix.mapa }}', path: capturas }
