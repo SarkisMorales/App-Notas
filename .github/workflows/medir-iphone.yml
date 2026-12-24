@@ -7,11 +7,14 @@ permissions: { contents: read }
 jobs:
   medir:
     runs-on: macos-latest
-    timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { mapa: [arena, villa] } }
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { mapa: [arena, villa], donde: [iphone, mac] } }
     steps:
       - uses: actions/checkout@v4
-      - run: node pruebas/iphone.cjs ${{ matrix.mapa }}
+      - run: git fetch --depth 1 origin main && git worktree add v39 FETCH_HEAD
+      - if: matrix.donde == 'mac'
+        run: cd /tmp && npm i playwright@latest && npx playwright install webkit
+      - run: NODE_PATH=/tmp/node_modules node pruebas/iphone.cjs ${{ matrix.mapa }} ${{ matrix.donde }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'capturas-${{ matrix.mapa }}', path: capturas }
+        with: { name: 'capturas-${{ matrix.mapa }}-${{ matrix.donde }}', path: capturas }

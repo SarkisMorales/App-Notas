@@ -3,7 +3,7 @@
 // Una carta nueva: agregar su función en HACER (y sus manos en MANOS, en manos3d.js).
 
 import { BufferGeometry, BufferAttribute } from './vendor/tres.min.js';
-import { Obra } from './taller3d.js';
+import { Obra, conDetalle } from './taller3d.js';
 import { ALTURA_SPRITE } from './dibujo.js';
 import { pieza, METAL, ORO, PALO, NEGRO, CUERO } from './piezas3d.js';
 
@@ -540,13 +540,13 @@ export const hayModelo = (carta) => !!HACER[carta];
 export function modelo(carta) {
   let m = hechos.get(carta);
   if (m) return m;
-  const o = new Obra(); (HACER[carta] || HACER.torreta)(o);
-  const geo = o.geo(), alto = ALTURA_SPRITE[carta] || 1.3;
-  m = { carta, geo, huesos: o.huesos, num: o.num, k: PERSONAS.has(carta) ? alto / 1.42 : TALLE[carta] || 1, giros: o.giros || {}, persona: PERSONAS.has(carta), jinete: !!o.jinete };
+  const armar = () => { const o = new Obra(); (HACER[carta] || HACER.torreta)(o); return o; };
+  const o = armar(), geo = o.geo(), lejos = conDetalle(0.5, armar).geo(), alto = ALTURA_SPRITE[carta] || 1.3;
+  m = { carta, geo, lejos, huesos: o.huesos, num: o.num, k: PERSONAS.has(carta) ? alto / 1.42 : TALLE[carta] || 1, giros: o.giros || {}, persona: PERSONAS.has(carta), jinete: !!o.jinete };
   hechos.set(carta, m);
   return m;
 }
-export function soltarModelos() { for (const m of hechos.values()) m.geo.dispose(); hechos.clear(); }
+export function soltarModelos() { for (const m of hechos.values()) { m.geo.dispose(); m.lejos.dispose(); } hechos.clear(); }
 export const CARTAS_3D = Object.keys(HACER);
 
 // ================================================================ lo que vuela por el aire (para adelante es +z)

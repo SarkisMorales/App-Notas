@@ -7,7 +7,7 @@
   localStorage.setItem('fortines-graficos', q.get('g') || 'auto'); localStorage.removeItem('fortines-tope3d');
   (async () => {
     const t0 = performance.now();
-    while (!(window.__juego && __juego.primera && __juego.primera.B.t > 0.2)) { await esp(100); if (performance.now() - t0 > 90000) return d('fin', 'no arrancó'); }
+    while (!(window.__juego && __juego.primera && __juego.primera.B.t > 0.2)) { await esp(100); if (performance.now() - t0 > 200000) return d('fin', 'no arrancó: ' + (window.__juego && __juego.pantalla)); }
     d('entrada', Math.round(performance.now() - t0) + ' ms hasta pelear, mapa ' + __juego.primera.mundo.esc.id);
     const F = __juego.primera, W = F.mundo, B = F.B, R = W.r, H = F.dom.hud;
     F.vigilar = () => {}; F.op.ia = null; F.op.rival = null;
@@ -42,8 +42,9 @@
       c.sort((x, y) => x - y);
       (res[k] = res[k] || []).push([+(c.reduce((x, y) => x + y, 0) / c.length).toFixed(1), Object.keys(T).map((x) => x + ' ' + (T[x] / n).toFixed(1)).join(' ')]);
       P[k][1]();
+      if (v === 0) d('van', k + ' ' + res[k][0].join(' | '));
     }
-    const o = {}; for (const k in res) { const s = res[k].slice().sort((x, y) => x[0] - y[0]); o[k] = 'ms ' + s.map((x) => x[0]).join('/') + ' | ' + s[s.length >> 1][1]; }
+    const armar = () => { const o = {}; for (const k in res) { const s = res[k].slice().sort((x, y) => x[0] - y[0]); o[k] = 'ms ' + s.map((x) => x[0]).join('/') + ' | ' + s[s.length >> 1][1]; } return o; }; const o = armar();
     o.def = dpr + ' ' + R.domElement.width + 'x' + R.domElement.height; o.dibujos = R.info.render.calls + ' ' + R.info.render.triangles;
     d('fin', o);
   })();

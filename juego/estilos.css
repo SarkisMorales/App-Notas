@@ -522,6 +522,10 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 /* ================================================================ PRIMERA PERSONA */
 #fps { isolation: isolate; overflow: hidden; background: #0d1430; touch-action: none; -webkit-user-select: none; user-select: none; }
 #fps > * { position: absolute; }
+/* en plena pelea nada se repinta porque sí: estos brillos obligaban a Safari a redibujar las cartas y la barra en cada cuadro */
+#fps .carta::before, #fps .carta::after, #mano .carta::before, #mano .carta::after { animation: none !important; }
+#fps .relleno, #batalla .relleno { animation: none; background: linear-gradient(#ff8af2, #d02fe3 50%, #9616c7); }
+#fps .fps-mano .carta { transition: transform 0.12s; }
 .fps-gl, .fps-hud { inset: 0; width: 100% !important; height: 100% !important; display: block; }
 .fps-hud { pointer-events: none; }
 .fps-toques { inset: 0; touch-action: none; }
@@ -574,7 +578,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .fps-elixir { grid-column: 1 / -1; display: flex; align-items: center; margin-top: 2px; }
 .fps-elixir .gota { width: 34px; height: 34px; } .fps-elixir .gota span { font-size: 17px; }
 .fps-elixir .barra { height: 19px; }
-.fps-elixir .relleno { transition: width 0.1s linear; }
+.fps-elixir .relleno { transition: none; }
 .fps-menu { inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(4,8,26,0.6); padding: 14px; }
 .fps-menu.oculto { display: none; }
 .reglas.fps-reglas { margin: 8px 0 10px; gap: 5px; }

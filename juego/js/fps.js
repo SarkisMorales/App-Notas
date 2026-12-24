@@ -701,6 +701,9 @@ export class PrimeraPersona {
     D.atacar.firstElementChild.textContent = u.dano > 0 ? (lejos ? '🎯' : '⚔️') : '✋';
   }
 
+  // La torta que se vacía en cada botón: de a saltitos, y solo se toca si cambió (cada cambio hace repintar el botón)
+  reloj360(el, k) { const v = Math.ceil(k * 24) / 24; if (el._k !== v) { el._k = v; el.style.setProperty('--k', v.toFixed(3)); } }
+
   domHud() {
     const D = this.dom, B = this.B, j = B.jug[0], u = this.yo;
     if (this.pistaT && this.t > this.pistaT) { this.pistaT = 0; D.pista.classList.remove('ver'); }
@@ -725,13 +728,13 @@ export class PrimeraPersona {
       if (this.hpTxt !== hp) { this.hpTxt = hp; D.vidaB.textContent = hp; }
     }
     if (u && u.ctrl) {
-      D.esquivar.style.setProperty('--k', u.clase === 'torre' ? 1 : lim(u.ctrl.tEsq / 3.2, 0, 1).toFixed(3));
+      this.reloj360(D.esquivar, u.clase === 'torre' ? 1 : lim(u.ctrl.tEsq / 3.2, 0, 1));
       D.esquivar.classList.toggle('apagado', u.clase === 'torre' || u.ctrl.tEsq > 0);
       const falta = faltaEspecial(B, u);
-      D.especial.style.setProperty('--k', falta.toFixed(3)); D.especial.classList.toggle('lista', falta <= 0);
+      this.reloj360(D.especial, falta); D.especial.classList.toggle('lista', falta <= 0);
       if (this.espVisto > 0 && falta <= 0) { sonido.play('esp-listo'); D.especial.classList.remove('avisa'); void D.especial.offsetWidth; D.especial.classList.add('avisa'); }
       this.espVisto = falta;
-      D.atacar.style.setProperty('--k', (1 - this.arma.listo).toFixed(3));
+      this.reloj360(D.atacar, 1 - this.arma.listo);
       D.atacar.classList.toggle('en-mira', !!this.blanco);
     }
     // lo que tenés encima

@@ -4,7 +4,7 @@
 import { definicion, anotarTope, graficos } from './app.js';
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Vector2, Vector3, Group, Mesh, LineSegments, BufferGeometry, BufferAttribute, PlaneGeometry, RingGeometry,
-  CylinderGeometry, SphereGeometry, TorusGeometry, ConeGeometry, BoxGeometry, MeshBasicMaterial, MeshLambertMaterial, CanvasTexture, DirectionalLight, HemisphereLight, PointLight, SRGBColorSpace, NoToneMapping, PCFShadowMap, DoubleSide, DynamicDrawUsage,
+  CylinderGeometry, SphereGeometry, TorusGeometry, ConeGeometry, BoxGeometry, MeshBasicMaterial, MeshLambertMaterial, CanvasTexture, DirectionalLight, HemisphereLight, PointLight, SRGBColorSpace, NoToneMapping, PCFShadowMap, DoubleSide, DynamicDrawUsage, AdditiveBlending,
 } from './vendor/tres.min.js';
 import { RIO_A, RIO_B, PUENTES } from './config.js';
 import { CARTAS } from './cartas.js';
@@ -78,6 +78,7 @@ export class Mundo3D {
     this.escena.add(this.hemi, this.sol, this.sol.target);
     this.foco = new PointLight('#ffb35a', 0, 9, 1.6); this.foco.visible = false; this.escena.add(this.foco); // prendida solo mientras hay un fogonazo
     this.focoT = 0; this.focoK = 0;
+    this.resplandor = this.armarResplandor();
     this.part = new Particulas(); this.escena.add(this.part.obj);
     this.unidades = new Map(); this.caidos = [];
     this.gUn = new Group(); this.escena.add(this.gUn);
@@ -122,8 +123,7 @@ export class Mundo3D {
   // Volvió la placa de video: el piso y las sombras se dibujan de nuevo
   volver() {
     this.perdido = 0;
-    this.esc.pintarPiso(); this.esc.texSuelo.needsUpdate = true;
-    this.r.shadowMap.needsUpdate = true;
+    this.r.shadowMap.needsUpdate = true; this.piso = 'todo';
     this.medir();
   }
 
@@ -193,6 +193,17 @@ export class Mundo3D {
     const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
   }
 
+  // Lo que un fogonazo ilumina del piso: una mancha de luz que se suma
+  armarResplandor() {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (const [k, v] of [[0, 1], [0.15, 0.72], [0.35, 0.34], [0.6, 0.11], [1, 0]]) { const q = Math.round(255 * v); g.addColorStop(k, `rgb(${q},${q},${q})`); }
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    const m = new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: this.texHalo = new CanvasTexture(c), transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    m.visible = false; m.renderOrder = 0.5; this.escena.add(m);
+    return m;
+  }
+
   armarLluvia() {
     const n = this.liviano ? 220 : 420, g = new BufferGeometry();
     const p = new Float32Array(n * 6);
@@ -258,6 +269,7 @@ export class Mundo3D {
       try {
         const mu = new Muneco(modelo(id), this.comun, this.eq[0]); mu.aplicar();
         esc.add(mu.g); this.r.render(esc, cam);
+        mu.lejos(true); this.r.render(esc, cam); mu.lejos(false);
         esc.remove(mu.g); (this.guarda = this.guarda || []).push(mu); // se quedan a mano para que no haya que preparar todo otra vez
       } catch (e) { console.error(id, e); }
       await new Promise((r) => setTimeout(r));
@@ -270,7 +282,7 @@ export class Mundo3D {
   // Todo lo que aparece recién durante la partida (tiros, fogonazos, cosas para agarrar) se prepara antes: si no, la primera vez da un tirón
   precargar() {
     if (this.perdido) return;
-    const g = new Group(), mu = (this.guarda || [])[0], ver = [this.marca.visible, this.foco.visible];
+    const g = new Group(), mu = (this.guarda || [])[0], ver = [this.marca.visible, this.foco.visible]; this.resplandor.visible = true;
     g.scale.setScalar(0.001);
     if (mu) { for (const p of this.pielTiro) g.add(new Mesh(mu.a.geometry, p.cuerpo), new Mesh(mu.a.geometry, p.borde)); g.add(mu.g); }
     const suelto = [new MeshBasicMaterial({ transparent: true, side: DoubleSide }), new MeshBasicMaterial({ transparent: true }), new MeshBasicMaterial({ map: this.texSombra[0], transparent: true, side: DoubleSide, fog: false }), new MeshBasicMaterial({ map: this.texSombra[0], transparent: true })];
@@ -428,7 +440,7 @@ export class Mundo3D {
     G.position.set(x, y, z); G.rotation.y = f.rot; G.scale.set(K * sx, K * sy, K * sx);
     f.x = x; f.y = y; f.z = z;
     G.visible = this.seVe(x, y + alto * 0.5, z, Math.max(alto, u.r * 2) * 0.8);
-    if (G.visible) { animar(f.mu, st); f.mu.aplicar(); f.mu.contorno(D < (this.liviano ? 11 : this.ultra ? 40 : 24)); }
+    if (G.visible) { animar(f.mu, st); f.mu.aplicar(); f.mu.contorno(D < (this.liviano ? 11 : this.ultra ? 40 : 20)); f.mu.lejos(D > (this.liviano ? 8 : this.ultra ? 17 : 11)); }
     const R = Math.max(u.r * 2.7, 0.9) * (1 - Math.min(0.6, caida * 0.15));
     f.s.visible = !nada; f.s.position.set(x, 0.02 + (u.id % 7) * 0.0015, z); f.s.scale.set(R, 1, R);
     // colores según lo que le pasa
@@ -712,12 +724,14 @@ export class Mundo3D {
     this.esc.matCerros.color.setScalar(1 - N * 0.85);
     this.sacudon = Math.max(0, this.sacudon - dt * 2.6);
     if (this.focoT > 0) { this.focoT -= dt; this.foco.intensity = this.focoK * Math.max(0, this.focoT / this.focoD); } else { this.foco.intensity = 0; if (this.foco.visible && (this.focoVa -= dt) <= 0) this.foco.visible = false; }
+    const H = this.resplandor; H.visible = this.foco.intensity > 0.3;
+    if (H.visible) { const y = Math.max(0.4, this.foco.position.y), R = 9 + y * 2; H.position.set(this.foco.position.x, 0.03, this.foco.position.z); H.scale.set(R, 1, R); H.material.color.copy(this.foco.color).multiplyScalar(Math.min(0.6, (this.foco.intensity * 0.017) / Math.pow(Math.max(1, y), 1.2))); }
     // torres
     for (const e of b.ents) {
       if (e.clase !== 'torre') continue;
       let o = this.esc.torres.get(e.id);
-      if (!o) { o = this.esc.torre(e); this.r.shadowMap.needsUpdate = true; }
-      if (!e.viva) { if (!o.cayo) { o.cayo = true; o.viva.visible = false; o.esc.visible = true; this.r.shadowMap.needsUpdate = true; } o.humo -= dt; if (o.humo <= 0) { o.humo = 0.35; this.part.humo(wx(e.x), 0.8, wz(e.y), 1, 1.3, '#5a5260', 0.4); } continue; }
+      if (!o) { o = this.esc.torre(e); this.r.shadowMap.needsUpdate = true; this.piso = 'todo'; }
+      if (!e.viva) { if (!o.cayo) { o.cayo = true; o.viva.visible = false; o.esc.visible = true; this.r.shadowMap.needsUpdate = true; if (this.piso !== 'todo') (this.piso = this.piso || []).push({ x: wx(e.x), z: wz(e.y) }); } o.humo -= dt; if (o.humo <= 0) { o.humo = 0.35; this.part.humo(wx(e.x), 0.8, wz(e.y), 1, 1.3, '#5a5260', 0.4); } continue; }
       o.arma.visible = e !== ocultarTorre;
       const mira = e.activa || e.tipoTorre !== 'rey' ? e.mira : e.team === 0 ? -Math.PI / 2 : Math.PI / 2;
       let da = -mira - o.arma.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); o.arma.rotation.y += da * Math.min(1, dt * 12);
@@ -752,7 +766,12 @@ export class Mundo3D {
     const esc = (this.h * this.dpr) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     this.part.paso(dt, esc, this.escena.fog.color, this.near, this.far);
     if (!this.hayPlaca()) return;
+    this.esc.luces(this.hemi, this.sol);
     this.r.render(this.escena, this.cam);
+    // recién ahí están las sombras nuevas: se pasan al piso
+    if (this.piso) {
+      if (this.piso === 'todo') { if (this.esc.hornear(this.r, this.sol)) { this.piso = null; this.r.render(this.escena, this.cam); } } else { for (const q of this.piso) this.esc.hornear(this.r, this.sol, q); this.piso = null; }
+    }
     if (manos) this.manos.dibujar(this.r, manos.id, manos.a, this.w, this.h, manos.base, manos.esc);
   }
 
@@ -793,7 +812,7 @@ export class Mundo3D {
     this.part.geo.dispose(); this.part.mat.dispose();
     this.sol.shadow.dispose?.();
     this.escena.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-    for (const t of this.texSombra) t.dispose();
+    for (const t of this.texSombra) t.dispose(); this.texHalo.dispose();
     this.r.domElement.remove();
     this.r.renderLists.dispose();
   }
