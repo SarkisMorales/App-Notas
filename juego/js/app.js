@@ -102,6 +102,8 @@ export function guardarEnElCelular(haber) {
     if (reg.waiting && sw.controller) llego(reg.waiting);
     mirar(reg.installing);
     reg.addEventListener('updatefound', () => mirar(reg.installing));
+    // al abrir se pregunta si hay algo nuevo: si no, el navegador recién mira cuando se cierra del todo
+    if (sw.controller) reg.update().catch(() => {});
     // una app queda días abierta de fondo: al volver se fija si hay algo nuevo
     ultimaVez = Date.now();
     document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ultimaVez > 600000) { ultimaVez = Date.now(); reg.update().catch(() => {}); } });
