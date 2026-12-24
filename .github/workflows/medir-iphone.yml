@@ -6,9 +6,9 @@ on:
 permissions: { contents: read }
 jobs:
   medir:
-    runs-on: macos-latest
+    runs-on: ${{ matrix.so }}
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { mapa: [arena, villa], donde: [iphone] } }
+    strategy: { fail-fast: false, matrix: { so: [macos-latest, macos-15, macos-14], mapa: [villa], donde: [iphone] } }
     steps:
       - uses: actions/checkout@v4
       - run: git fetch --depth 1 origin 843a0456862ed9498b153bf95e6ad4fa5e0c5be5 && git worktree add v39 FETCH_HEAD && git fetch --depth 1 origin f0017a963ed4436f7f1b9186dcb7471691ae8dc6 && git worktree add v310 FETCH_HEAD
@@ -17,4 +17,4 @@ jobs:
       - run: NODE_PATH=/tmp/node_modules node pruebas/iphone.cjs ${{ matrix.mapa }} ${{ matrix.donde }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'capturas-${{ matrix.mapa }}-${{ matrix.donde }}', path: capturas }
+        with: { name: 'capturas-${{ matrix.mapa }}-${{ matrix.so }}', path: capturas }
