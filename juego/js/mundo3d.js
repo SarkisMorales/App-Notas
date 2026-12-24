@@ -76,7 +76,7 @@ export class Mundo3D {
     const s = this.sol.shadow; s.mapSize.set(2048, 2048); s.bias = -0.0008; s.normalBias = 0.03;
     Object.assign(s.camera, { left: -21, right: 21, top: 21, bottom: -21, near: 1, far: 70 });
     this.escena.add(this.hemi, this.sol, this.sol.target);
-    this.foco = new PointLight('#ffb35a', 0, 9, 1.6); this.escena.add(this.foco);
+    this.foco = new PointLight('#ffb35a', 0, 9, 1.6); this.foco.visible = false; this.escena.add(this.foco); // prendida solo mientras hay un fogonazo
     this.focoT = 0; this.focoK = 0;
     this.part = new Particulas(); this.escena.add(this.part.obj);
     this.unidades = new Map(); this.caidos = [];
@@ -262,8 +262,24 @@ export class Mundo3D {
       } catch (e) { console.error(id, e); }
       await new Promise((r) => setTimeout(r));
     }
+    this.precargar();
     this.r.setScissorTest(false);
     if (vivo()) await this.fotos([...b.jug[0].mano, ...b.jug[0].cola], vivo);
+  }
+
+  // Todo lo que aparece recién durante la partida (tiros, fogonazos, cosas para agarrar) se prepara antes: si no, la primera vez da un tirón
+  precargar() {
+    if (this.perdido) return;
+    const g = new Group(), mu = (this.guarda || [])[0], ver = [this.marca.visible, this.foco.visible];
+    g.scale.setScalar(0.001);
+    if (mu) { for (const p of this.pielTiro) g.add(new Mesh(mu.a.geometry, p.cuerpo), new Mesh(mu.a.geometry, p.borde)); g.add(mu.g); }
+    const suelto = [new MeshBasicMaterial({ transparent: true, side: DoubleSide }), new MeshBasicMaterial({ transparent: true }), new MeshBasicMaterial({ map: this.texSombra[0], transparent: true, side: DoubleSide, fog: false }), new MeshBasicMaterial({ map: this.texSombra[0], transparent: true })];
+    for (const m of suelto) g.add(new Mesh(this.geoSombra, m));
+    g.traverse((o) => { o.frustumCulled = false; });
+    this.escena.add(g); this.marca.visible = true;
+    for (const luz of [true, false]) { this.foco.visible = luz; this.r.render(this.escena, this.cam); }
+    this.escena.remove(g); [this.marca.visible, this.foco.visible] = ver;
+    for (const m of suelto) m.dispose();
   }
 
   // Las cartas de tu mano, con los personajes en 3D
@@ -318,7 +334,7 @@ export class Mundo3D {
   }
 
   sacudir(f) { this.sacudon = Math.min(1.6, this.sacudon + f); }
-  destello(x, y, z, color, fuerza = 14, dur = 0.3) { this.foco.position.set(x, y, z); this.foco.color.set(color); this.focoK = fuerza; this.focoT = this.focoD = dur; }
+  destello(x, y, z, color, fuerza = 14, dur = 0.3) { this.foco.position.set(x, y, z); this.foco.color.set(color); this.focoK = fuerza; this.focoT = this.focoD = dur; this.foco.visible = true; this.focoVa = 1.5; }
 
   anillo(x, z, radio, color, dur = 0.5, alto = 0.06) {
     let a = this.anillos.find((q) => q.t <= 0);
@@ -695,7 +711,7 @@ export class Mundo3D {
     this.esc.matCielo.uniforms.rayo.value = ry * 0.55;
     this.esc.matCerros.color.setScalar(1 - N * 0.85);
     this.sacudon = Math.max(0, this.sacudon - dt * 2.6);
-    if (this.focoT > 0) { this.focoT -= dt; this.foco.intensity = this.focoK * Math.max(0, this.focoT / this.focoD); } else this.foco.intensity = 0;
+    if (this.focoT > 0) { this.focoT -= dt; this.foco.intensity = this.focoK * Math.max(0, this.focoT / this.focoD); } else { this.foco.intensity = 0; if (this.foco.visible && (this.focoVa -= dt) <= 0) this.foco.visible = false; }
     // torres
     for (const e of b.ents) {
       if (e.clase !== 'torre') continue;
@@ -758,9 +774,12 @@ export class Mundo3D {
     else if (Math.random() < 0.1) this.part.p(c.x + al(16), 0.4 + Math.random() * 1.8, c.z + al(16), al(0.6), 0.15, al(0.6), 3, 0.07, '#fff6b0', { alfa: 0.9 });
   }
 
-  bajarCalidad() {
-    if (this.dpr <= (this.ultra ? 2 : 1.01)) return false; // en Ultra manda el que lo eligió: nunca se ve peor que en Auto
-    this.dpr = Math.max(this.ultra ? 2 : 1, this.dpr - 0.35); this.medir();
+  // La definición mínima. En Ultra manda el que lo eligió: nunca se ve peor que en Auto
+  get dprMin() { return this.ultra ? Math.min(2, this.dpr) : 1; }
+  ponerDpr(d) {
+    d = Math.max(this.dprMin, d);
+    if (Math.abs(d - this.dpr) < 0.02) return false;
+    this.dpr = d; this.medir();
     return true;
   }
 

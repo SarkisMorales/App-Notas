@@ -1,6 +1,6 @@
 // Parámetros generales de la batalla. Todas las medidas están en "casillas" (la arena mide 18 x 32).
 
-export const VERSION_APP = 'fortines-v32'; // igual que VERSION en sw.js: con esto el juego sabe si hay algo más nuevo
+export const VERSION_APP = 'fortines-v33'; // igual que VERSION en sw.js: con esto el juego sabe si hay algo más nuevo
 export const W = 18;
 export const H = 32;
 export const MEDIO = 16;

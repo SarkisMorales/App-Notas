@@ -126,10 +126,11 @@ export function graficos() {
 // En Auto, si el celular no llega, se baja y queda anotado para la próxima.
 export function definicion(en3d = false) {
   const pantalla = window.devicePixelRatio || 1, g = graficos();
-  const tope = Math.min(3, pantalla, +localStorage.getItem(en3d ? 'fortines-tope3d' : 'fortines-tope') || 3);
-  if (g === 'alta') return tope;
-  if (g === 'ligera' || en3d || !instalado()) return Math.min(2, pantalla);
+  const guardado = +localStorage.getItem(en3d ? 'fortines-tope3d' : 'fortines-tope') || 3, tope = Math.min(3, pantalla, guardado);
+  if (g === 'alta') return Math.max(Math.min(2, pantalla), tope);
+  if (en3d) return Math.min(2, pantalla, guardado * 1.12); // un poquito más que la última vez, por si ahora el celular está más descansado
+  if (g === 'ligera' || !instalado()) return Math.min(2, pantalla);
   return tope;
 }
-export function anotarTope(d, en3d = false) { try { localStorage.setItem(en3d ? 'fortines-tope3d' : 'fortines-tope', String(Math.max(2, d))); } catch (e) { /* sin espacio */ } }
+export function anotarTope(d, en3d = false) { try { localStorage.setItem(en3d ? 'fortines-tope3d' : 'fortines-tope', String(+Math.max(en3d ? 1 : 2, d).toFixed(2))); } catch (e) { /* sin espacio */ } }
 export function olvidarTopes() { localStorage.removeItem('fortines-tope'); localStorage.removeItem('fortines-tope3d'); }

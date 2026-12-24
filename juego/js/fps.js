@@ -1,7 +1,7 @@
 // Modo Primera persona: sos uno de tus personajes. Tirás una carta desde la torre, te metés en ella y peleás con tus manos.
 // Acá está todo lo del jugador: dedos, cámara, a quién maneja, lo que se ve en pantalla y el bucle de la partida.
 
-import { definicion } from './app.js';
+import { anotarTope } from './app.js';
 import { W, H, RIO_A, RIO_B, PUENTES, TORRES, posicionesTorres } from './config.js';
 import { CARTAS } from './cartas.js';
 import { EQUIPOS } from './dibujo.js';
@@ -80,7 +80,7 @@ export class PrimeraPersona {
     this.yo = null; this.muerte = null; this.tr = null; this.vista = { x: 9, y: 37, h: 13, ang: NORTE, pitch: -0.45, roll: 0 };
     this.arma = { golpe: 0, listo: 1, mov: 0, anda: 0, vai: 0, giraX: 0, giraY: 0, gira: 0, baja: 1, combo: 0, t: 0, fuego: false, eq: EQUIPOS[0], incl: 0 };
     this.numeros = []; this.bajasTxt = []; this.marcaT = 0; this.marcaMata = false; this.golpes = []; this.rojo = 0;
-    this.manoVista = []; this.cola = null; this.finEn = 0; this.lentos = [0, 0];
+    this.manoVista = []; this.cola = null; this.finEn = 0;
     this.esc = []; // cosas para desconectar al salir
     this.controles();
     this.minimapa();
@@ -148,11 +148,22 @@ export class PrimeraPersona {
     if (this.finEn && ahora >= this.finEn) { this.finEn = 0; this.op.alTerminar({ B: this.B, marca: this.marca, usadas: this.usadas || {} }); }
   }
 
+  // Regulador: si los cuadros no llegan, baja la definición de a poco hasta que lleguen, y se acuerda para la próxima.
+  // Si bajar no cambia nada (modo ahorro de batería, por ejemplo) la deja como estaba.
   vigilar(real) {
-    this.lentos[0]++; if (real > 0.024) this.lentos[1]++;
-    if (this.lentos[0] < 110) return;
-    if (this.lentos[1] > 45 && this.B.t > 1) this.mundo.bajarCalidad();
-    this.lentos = [0, 0];
+    const V = this.vig || (this.vig = { n: 0, s: 0, bajas: 0, antes: 0, dpr0: 0, listo: false });
+    if (this.introHasta && this.introHasta - this.ultimo > 1700) return; // recién entra: todavía está acomodando todo
+    if (V.listo || real > 0.12 || real <= 0) return;
+    V.s += real; if (++V.n < 40) return;
+    const medio = V.s / V.n, M = this.mundo; V.n = V.s = 0;
+    if (V.salta) { V.salta = false; return; } // el rato después de cambiar no cuenta
+    if (medio < 0.0188) {
+      if (V.bajas && !V.anotado && !M.ultra) { V.anotado = true; anotarTope(M.dpr, true); }
+      return;
+    }
+    if (!V.bajas) { V.antes = medio; V.dpr0 = M.dpr; }
+    if (V.bajas >= 3 && medio > V.antes * 0.88) { V.listo = true; M.ponerDpr(V.dpr0); if (!M.ultra) anotarTope(V.dpr0, true); return; }
+    if (M.ponerDpr(M.dpr * 0.85)) { V.bajas++; V.salta = true; V.anotado = false; } else if (V.bajas && medio > V.antes * 0.88) { V.listo = true; M.ponerDpr(V.dpr0); if (!M.ultra) anotarTope(V.dpr0, true); } else if (!V.anotado && !M.ultra) { V.anotado = true; anotarTope(M.dpr, true); }
   }
 
   intro(ahora) {
@@ -667,10 +678,10 @@ export class PrimeraPersona {
     this.w = this.cont.clientWidth || innerWidth; this.h = this.cont.clientHeight || innerHeight;
     this.apaisado = this.arma.apaisado = this.w > this.h;
     this.cont.classList.toggle('apaisado', this.apaisado);
-    this.dpr = definicion(true);
+    this.dpr = Math.min(2, window.devicePixelRatio || 1); // los carteles y barras no necesitan más
     this.dom.hud.width = Math.round(this.w * this.dpr); this.dom.hud.height = Math.round(this.h * this.dpr);
     this.mundo.medir();
-    const r = this.cont.getBoundingClientRect(), caja = this.dom.mano.getBoundingClientRect();
+    const r = this.caja = this.cont.getBoundingClientRect(), caja = this.dom.mano.getBoundingClientRect();
     this.radio = this.apaisado ? 52 : 58;
     this.base = this.apaisado ? this.h + 6 : caja.height ? caja.top - r.top - 8 : this.h - 150;
     const p = this.dom.pausa.getBoundingClientRect();
@@ -705,12 +716,12 @@ export class PrimeraPersona {
     }
     for (let i = 0; i < 4; i++) D.mano.children[i].firstElementChild.classList.toggle('cara', B.costoDe(0, j.mano[i]) > j.elixir || !!(this.yo1p && this.red.vista.slotsPendientes.has(i)));
     const ent = Math.floor(j.elixir);
-    D.relleno.style.width = j.elixir * 10 + '%';
+    const an = Math.round(j.elixir * 20) / 2; if (an !== this.anElixir) { this.anElixir = an; D.relleno.style.width = an + '%'; }
     if (ent !== this.ent) { this.ent = ent; D.num.textContent = ent; }
     const ver = u || this.muerte?.u;
     if (ver) {
       const k = lim(u ? this.hpBarra : 0, 0, 1), hp = Math.max(0, Math.ceil(ver.hp));
-      D.vidaI.style.width = k * 100 + '%'; D.vida.classList.toggle('poca', k < 0.3 && k > 0);
+      const av = Math.round(k * 200) / 2; if (av !== this.anVida) { this.anVida = av; D.vidaI.style.width = av + '%'; } D.vida.classList.toggle('poca', k < 0.3 && k > 0);
       if (this.hpTxt !== hp) { this.hpTxt = hp; D.vidaB.textContent = hp; }
     }
     if (u && u.ctrl) {
@@ -818,10 +829,15 @@ export class PrimeraPersona {
     // a quién bajaste
     let yy = cy + (this.apaisado ? 44 : 64);
     for (let i = this.bajasTxt.length - 1; i >= 0; i--) { const b = this.bajasTxt[i]; b.t -= dt; if (b.t <= 0) { this.bajasTxt.splice(i, 1); continue; } texto(`Bajaste a ${CARTAS[b.carta]?.nombre || 'uno'}${b.n > 1 ? ` x${b.n}` : ''}`, w / 2, yy, 17, '#ffe27a', Math.min(1, b.t * 2)); yy += 22; }
-    this.mapita(c);
+    // el mapa chico se redibuja uno de cada tres cuadros
+    const L = this.lienzoMapa || (this.lienzoMapa = document.createElement('canvas')), km = this.apaisado ? 3.5 : 4.4, mw = Math.ceil(W * km + 16), mh = Math.ceil(H * km + 16), mx = this.w - mw, my = this.sa.arriba - 6;
+    this.vezMapa = (this.vezMapa || 0) + 1;
+    if (L.width !== Math.round(mw * this.dpr) || L.height !== Math.round(mh * this.dpr)) { L.width = Math.round(mw * this.dpr); L.height = Math.round(mh * this.dpr); this.vezMapa = 0; }
+    if (this.vezMapa % 3 === 0 || !dt) { const x = L.getContext('2d'); x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); x.clearRect(0, 0, mw, mh); x.translate(-mx, -my); this.mapita(x); }
+    c.drawImage(L, mx, my, mw, mh);
     // palanca
     const d = [...this.dedos.values()].find((q) => q.rol === 'mover');
-    const caja = this.cont.getBoundingClientRect(), R = this.radio;
+    const caja = this.caja, R = this.radio;
     const x0 = d ? d.x0 - caja.left : this.apaisado ? 118 : 84, y0 = d ? d.y0 - caja.top : this.apaisado ? this.h * 0.6 : this.base - 96;
     if (!(u && u.clase === 'torre' && !d)) {
       c.globalAlpha = d ? 0.85 : 0.4; c.beginPath(); c.arc(x0, y0, R, 0, TAU); c.fillStyle = 'rgba(15,12,40,0.32)'; c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,0.65)'; c.stroke();
