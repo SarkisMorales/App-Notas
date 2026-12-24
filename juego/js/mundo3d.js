@@ -440,7 +440,7 @@ export class Mundo3D {
     G.position.set(x, y, z); G.rotation.y = f.rot; G.scale.set(K * sx, K * sy, K * sx);
     f.x = x; f.y = y; f.z = z;
     G.visible = this.seVe(x, y + alto * 0.5, z, Math.max(alto, u.r * 2) * 0.8);
-    if (G.visible) { animar(f.mu, st); f.mu.aplicar(); f.mu.contorno(D < (this.liviano ? 11 : this.ultra ? 40 : 20)); f.mu.lejos(D > (this.liviano ? 8 : this.ultra ? 17 : 11)); }
+    if (G.visible) { animar(f.mu, st); f.mu.aplicar(); f.mu.contorno(D < (this.alivio ? 7 : this.liviano ? 11 : this.ultra ? 40 : 20)); f.mu.lejos(D > (this.alivio ? 5 : this.liviano ? 8 : this.ultra ? 18 : 13)); }
     const R = Math.max(u.r * 2.7, 0.9) * (1 - Math.min(0.6, caida * 0.15));
     f.s.visible = !nada; f.s.position.set(x, 0.02 + (u.id % 7) * 0.0015, z); f.s.scale.set(R, 1, R);
     // colores según lo que le pasa

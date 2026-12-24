@@ -143,7 +143,8 @@ export class PrimeraPersona {
     this.seguirYo(dt);
     this.poner(dt);
     this.mundo.dibujar(this.B, this.alpha, dt * vel, this.oculto(), { ocultarTorre: this.yo && this.yo.clase === 'torre' ? this.yo : null, manos: this.manos() });
-    this.pintarHud(dt);
+    this.dtHud = (this.dtHud || 0) + dt;
+    if (!this.mundo.alivio || (this.par = !this.par)) { this.pintarHud(this.dtHud); this.dtHud = 0; }
     this.domHud();
     if (this.finEn && ahora >= this.finEn) { this.finEn = 0; this.op.alTerminar({ B: this.B, marca: this.marca, usadas: this.usadas || {} }); }
   }
@@ -162,8 +163,15 @@ export class PrimeraPersona {
       return;
     }
     if (!V.bajas) { V.antes = medio; V.dpr0 = M.dpr; }
-    if (V.bajas >= 3 && medio > V.antes * 0.88) { V.listo = true; M.ponerDpr(V.dpr0); if (!M.ultra) anotarTope(V.dpr0, true); return; }
-    if (M.ponerDpr(M.dpr * 0.85)) { V.bajas++; V.salta = true; V.anotado = false; } else if (V.bajas && medio > V.antes * 0.88) { V.listo = true; M.ponerDpr(V.dpr0); if (!M.ultra) anotarTope(V.dpr0, true); } else if (!V.anotado && !M.ultra) { V.anotado = true; anotarTope(M.dpr, true); }
+    if (V.bajas >= 3 && medio > V.antes * 0.88) { this.rendirse(V, M, medio); return; }
+    if (M.ponerDpr(M.dpr * 0.85)) { V.bajas++; V.salta = true; V.anotado = false; } else if (V.bajas && medio > V.antes * 0.88) this.rendirse(V, M, medio); else if (!V.anotado && !M.ultra) { V.anotado = true; anotarTope(M.dpr, true); }
+  }
+
+  // Bajar la definición no sirvió: vuelve a como estaba. Si no es el tope de 30 del modo ahorro, lo que pesa es otra cosa,
+  // así que se dibujan menos contornos, menos detalle de lejos y los carteles un cuadro sí y uno no.
+  rendirse(V, M, medio) {
+    V.listo = true; M.ponerDpr(V.dpr0); if (!M.ultra) anotarTope(V.dpr0, true);
+    if (Math.abs(medio - 0.0333) > 0.0012) M.alivio = true;
   }
 
   intro(ahora) {
