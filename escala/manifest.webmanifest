@@ -1,7 +1,7 @@
 {
   "name": "Escala",
   "short_name": "Escala",
-  "description": "Un dato real, lo que significa para vos y algo para hacer hoy.",
+  "description": "Un dato real y un tip para usarlo hoy.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Escala</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="Un dato real, lo que significa para vos y algo para hacer hoy. Ciencia, cosmos, avances y filosofía, con fuentes.">
+<meta name="description" content="Un dato real y un tip para usarlo hoy. Ciencia, cosmos, avances y filosofía, con fuentes.">
 <meta name="theme-color" content="#05070f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,12 +16,12 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&display=swap" crossorigin media="print" onload="this.media='all'">
 <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
 <!--INICIO-->
-<div class="nebulosa" aria-hidden="true"><i></i><i></i></div>
+<canvas class="nebulosa" id="nebulosa" aria-hidden="true"></canvas>
 <canvas id="cielo" aria-hidden="true"></canvas>
 <div class="grano" id="grano" aria-hidden="true"></div>
 <canvas id="escala-cv" hidden aria-label="Zoom de escala: deslizá hacia arriba para ir a lo grande y hacia abajo para lo pequeño"></canvas>
@@ -41,7 +41,7 @@
     <circle class="sp-nucleo" cx="120" cy="120" r="5.5"/>
   </svg>
   <p class="sp-marca" id="sp-marca">Escala</p>
-  <p class="sp-lema">Un dato real · Para vos · Para hoy</p>
+  <p class="sp-lema">Un dato real · Un tip · Para hoy</p>
 </div>
 
 <div class="app" id="app">
@@ -55,7 +55,7 @@
             <p class="fecha" id="fecha"></p>
           </div>
           <button class="btn-persp" id="abrir-persp" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="currentColor" fill-opacity=".25"/><g transform="rotate(-24 12 12)"><ellipse cx="12" cy="12" rx="10" ry="4.2" stroke-opacity=".6"/><circle class="planeta" r="1.7" fill="currentColor" stroke="none"><animateMotion dur="6s" repeatCount="indefinite" path="M22 12a10 4.2 0 1 1-20 0a10 4.2 0 1 1 20 0"/></circle></g></svg>
+            <span class="orbita" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="2.6" fill="currentColor" fill-opacity=".25"/><ellipse cx="12" cy="12" rx="10" ry="4.2" stroke-opacity=".6" transform="rotate(-24 12 12)"/></svg><i class="o-plano"><i class="o-x"><i class="o-y"><i class="o-pto"></i></i></i></i></span>
             Perspectiva
           </button>
         </div>
@@ -121,7 +121,7 @@
             <input type="range" id="anios" name="anios" min="60" max="100" step="1" value="80">
           </div>
         </div>
-        <p class="ejemplo" id="sem-ejemplo">Ejemplo: alguien de 30 años. Poné tu fecha de nacimiento para ver la tuya. Queda guardada solo en tu iPhone.</p>
+        <p class="ejemplo" id="sem-ejemplo"><b>Ejemplo:</b> alguien de 30 años. Poné tu fecha de nacimiento para ver la tuya. Queda guardada solo en tu iPhone.</p>
         <div class="stats" id="sem-stats"></div>
         <p class="sem-extra" id="sem-extra"></p>
         <div class="grilla" id="grilla">
@@ -213,6 +213,7 @@
 
 <div class="velo velo-arr" aria-hidden="true"></div>
 <div class="velo velo-abj" aria-hidden="true"></div>
+<button class="barra-tit" id="barra-tit" type="button" tabindex="-1" aria-hidden="true"><span id="barra-tit-txt"></span></button>
 
 <nav class="tabs" id="tabs" aria-label="Secciones">
   <span class="tab-ind" aria-hidden="true"></span>
