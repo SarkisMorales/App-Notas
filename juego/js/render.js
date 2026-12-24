@@ -3,7 +3,7 @@
 import { definicion } from './app.js';
 import { W, H, RIO_A, RIO_B, BOLSILLO, PUENTES } from './config.js';
 import { CARTAS, statsCarta } from './cartas.js';
-import { EQUIPOS, dibujarSprite, setTinte, torreLateral, torreRey, escombros, ALTURA_SPRITE, VUELO, pintarChancleta } from './dibujo.js';
+import { EQUIPOS, dibujarSprite, setTinte, tinteActual, torreLateral, torreRey, escombros, ALTURA_SPRITE, VUELO, pintarChancleta } from './dibujo.js';
 import { pintarArena, pintarOlas, PALETAS, rrPath } from './arena.js';
 import { Efectos } from './efectos.js';
 import { fraseDe } from './voces.js';
@@ -53,8 +53,7 @@ export class Render {
     this.fondo = document.createElement('canvas');
     this.fx = new Efectos();
     this.amb = new Ambiente();
-    const hc = document.createElement('canvas');
-    this.hoja = { cv: hc, ctx: hc.getContext('2d'), ax: 0, ay: 0, grad: null };
+    this.libres = []; // lienzos chicos para reusar
     this.conVolumen = true;
     this.vista = new Map();
     this.fantasmas = [];
@@ -87,17 +86,7 @@ export class Render {
     const f = this.fondo.getContext('2d');
     f.setTransform(dpr, 0, 0, dpr, 0, 0);
     pintarArena(f, this.L, this.paleta, 7 + paletaId.length);
-    // hoja para dibujar cada tropa con volumen (luz arriba a la izquierda, sombra abajo a la derecha)
-    const sMax = (T / 32) * K * 1.3;
-    const hoja = this.hoja.cv;
-    hoja.width = Math.ceil(150 * sMax * dpr);
-    hoja.height = Math.ceil(190 * sMax * dpr);
-    this.hoja.ax = 75 * sMax;
-    this.hoja.ay = 150 * sMax;
-    const g = this.hoja.ctx.createLinearGradient(-0.45, -0.95, 0.45, 0.05);
-    g.addColorStop(0, 'rgba(255,248,225,0.24)'); g.addColorStop(0.38, 'rgba(255,248,225,0)');
-    g.addColorStop(0.6, 'rgba(25,10,45,0)'); g.addColorStop(1, 'rgba(25,10,45,0.34)');
-    this.hoja.grad = g;
+    this.soltarTodos();
     this.amb.preparar(this.L, this.paleta, paletaId.length);
     this.cache = {};
   }
@@ -110,7 +99,7 @@ export class Render {
   }
 
   reiniciar() {
-    this.fx.limpiar(); this.vista.clear(); this.fantasmas = []; this.nivelNoche = 0; this.globitos = [];
+    this.soltarTodos(); this.fx.limpiar(); this.vista.clear(); this.fantasmas = []; this.nivelNoche = 0; this.globitos = [];
     this.vidas = new Map(); this.cam = null; this.frenoPedido = 0; this.ultimaTorre = null;
   }
 
@@ -298,6 +287,7 @@ export class Render {
 
     if (extra.mando) this.marcasMando(b, extra.mando, alpha);
 
+    this.muchas = b.ents.length > 26; // con multitud, los dibujos se renuevan un poco menos seguido
     // terrestres y torres, ordenados por profundidad
     const tierra = [], aire = [];
     for (const e of b.ents) {
@@ -330,6 +320,8 @@ export class Render {
       ctx.restore();
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // las que ya no están devuelven su lienzo
+    if (this.t - (this.limpieza || 0) > 1 || this.t < this.limpieza) { this.limpieza = this.t; for (const v of this.vista.values()) if (v.dibujo && this.t - v.dibujo.visto > 0.6) this.soltarDibujo(v); }
     this.seguirVida(b);
     if (this.fx.destelloPantalla > 0) {
       ctx.fillStyle = `rgba(255,255,235,${this.fx.destelloPantalla * 2.2})`;
@@ -717,6 +709,73 @@ export class Render {
     }
   }
 
+  // El dibujo guardado de cada tropa. Moverla, inclinarla y aplastarla es gratis (lo hace la placa de video en cada cuadro);
+  // el dibujo en sí se rehace unas 20 veces por segundo, 30 si está pegando.
+  dibujoDe(u, v, a, s, flip, conLuz) {
+    const dpr = this.L.dpr, k = s * dpr;
+    const clave = `${u.carta}${u.team}${a.espalda}${flip}${conLuz}${a.nada}${k.toFixed(3)}`;
+    let d = v.dibujo;
+    const cada = (a.golpe > 0 || a.alza > 0 || a.grito ? 0.03 : 0.047) * (this.muchas ? 1.4 : 1);
+    if (d && d.clave === clave && this.t >= d.t && this.t - d.t < cada && !(a.golpe > d.golpe)) { d.visto = this.t; return d; }
+    if (!d) d = v.dibujo = { cv: this.libres.pop() || document.createElement('canvas'), n: 0 };
+    const alto = (ALTURA_SPRITE[u.carta] || 1.3) * 32;
+    const ax = Math.max(alto * 1.35, 42), ay = Math.max(alto * 1.6, 52), ab = Math.max(alto * 0.4, 16);
+    const w = Math.ceil(ax * 2 * k), h = Math.ceil((ay + ab) * k);
+    if (!d.c || d.w !== w || d.h !== h) { d.cv.width = w; d.cv.height = h; d.c = d.cv.getContext('2d'); }
+    // las que caen juntas no se redibujan todas en el mismo cuadro
+    d.visto = this.t;
+    d.t = d.clave ? this.t : this.t - Math.random() * cada;
+    d.clave = clave; d.golpe = a.golpe; d.n++;
+    d.w = w; d.h = h; d.ax = ax * s; d.ay = ay * s; d.lw = w / dpr; d.lh = h / dpr;
+    const c = d.c, tinte = tinteActual();
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    c.clearRect(0, 0, w, h);
+    c.save();
+    c.setTransform(k * flip, 0, 0, k, ax * k, ay * k);
+    setTinte(null); dibujarSprite(c, u.carta, a); setTinte(tinte);
+    c.restore();
+    if (conLuz) {
+      // luz y sombra encima, solo donde hay dibujo
+      c.save();
+      c.setTransform(k * alto, 0, 0, k * alto, ax * k, ay * k);
+      c.globalCompositeOperation = 'source-atop';
+      c.fillStyle = this.gradLuz(c);
+      c.fillRect(-1.4, -1.7, 2.8, 2.2);
+      c.restore();
+    }
+    return d;
+  }
+
+  // Luz arriba a la izquierda, sombra abajo a la derecha
+  gradLuz(c) {
+    if (this.grad) return this.grad;
+    const g = c.createLinearGradient(-0.45, -0.95, 0.45, 0.05);
+    g.addColorStop(0, 'rgba(255,248,225,0.24)'); g.addColorStop(0.38, 'rgba(255,248,225,0)');
+    g.addColorStop(0.6, 'rgba(25,10,45,0)'); g.addColorStop(1, 'rgba(25,10,45,0.34)');
+    return (this.grad = g);
+  }
+
+  // La silueta de un solo color (golpe, veneno, hielo…), sacada del dibujo guardado
+  tenido(d, color) {
+    if (!d.cvT) { d.cvT = this.libres.pop() || document.createElement('canvas'); d.cT = null; }
+    if (d.colorT === color && d.nT === d.n) return d.cvT;
+    if (!d.cT || d.cvT.width !== d.w || d.cvT.height !== d.h) { d.cvT.width = d.w; d.cvT.height = d.h; d.cT = d.cvT.getContext('2d'); }
+    const c = d.cT;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+    c.globalCompositeOperation = 'copy'; c.drawImage(d.cv, 0, 0);
+    c.globalCompositeOperation = 'source-in'; c.fillStyle = color; c.fillRect(0, 0, d.w, d.h);
+    d.colorT = color; d.nT = d.n;
+    return d.cvT;
+  }
+
+  soltarTodos() { for (const v of this.vista.values()) this.soltarDibujo(v); }
+
+  soltarDibujo(v) {
+    const d = v.dibujo; if (!d) return;
+    v.dibujo = null;
+    for (const cv of [d.cv, d.cvT]) if (cv) { if (this.libres.length < 24) this.libres.push(cv); else cv.width = cv.height = 0; }
+  }
+
   parametrosAnim(b, u) {
     let alza = 0;
     if (u.estado === 'ataque' && u.desplegando <= 0) {
@@ -786,50 +845,28 @@ export class Render {
       if (edad >= 0.28 && edad < 0.52) { const k = Math.sin(((edad - 0.28) / 0.24) * Math.PI) * 0.2; sqx *= 1 + k; sqy *= 1 - k; }
     }
     const cuerpo = u.clase === 'tropa' && !u.proyectil && u.alcance < 1.5 && u.carta !== 'abejas' && u.carta !== 'globo' && u.carta !== 'patrullero' && u.carta !== 'bondi';
-    // con volumen: se dibuja en una hoja aparte, se le pone luz y sombra encima y se copia
-    const H = this.hoja;
-    const pintar = (conTrazo = false, volumen = false) => {
-      const c = volumen ? H.ctx : ctx;
-      const dpr = this.L.dpr;
-      // solo se trabaja sobre el rectángulo de esta tropa (en píxeles de la hoja)
-      const hs = (ALTURA_SPRITE[u.carta] || 1.3) * 32 * s * (u.clase === 'edificio' ? 1 : 1.05);
-      let rx = 0, ry = 0, rw = 0, rh = 0;
-      if (volumen) {
-        rx = Math.max(0, Math.floor((H.ax - hs * 1.35) * dpr));
-        ry = Math.max(0, Math.floor((H.ay - hs * 1.6) * dpr));
-        rw = Math.min(H.cv.width - rx, Math.ceil(hs * 2.7 * dpr));
-        rh = Math.min(H.cv.height - ry, Math.ceil(hs * 2.0 * dpr));
+    const edif = u.clase === 'edificio', conLuz = this.conVolumen && !u.oculto && altoDe(u) >= 0.9 && tam <= 1.25;
+    const pintar = (conTrazo = false) => {
+      const flip = edif ? 1 : v.flip;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.scale(sqx, sqy);
+      ctx.rotate(rot * flip);
+      ctx.translate(dx * s * flip, dy * s);
+      if (nada) { ctx.beginPath(); ctx.rect(-60 * s, -120 * s, 120 * s, 112 * s); ctx.clip(); }
+      if (enMoto) { ctx.scale(s * flip, s); dibujarSprite(ctx, u.carta, a); } else {
+        const d = this.dibujoDe(u, v, a, (T / 32) * K * tam, flip, conLuz), tinte = tinteActual();
+        ctx.drawImage(tinte ? this.tenido(d, tinte) : d.cv, 0, 0, d.w, d.h, -d.ax * escala, -d.ay * escala, d.lw * escala, d.lh * escala);
+        ctx.scale(s * flip, s);
       }
-      c.save();
-      if (volumen) {
-        c.setTransform(1, 0, 0, 1, 0, 0);
-        c.clearRect(rx, ry, rw, rh);
-        c.setTransform(dpr, 0, 0, dpr, H.ax * dpr, H.ay * dpr);
-      } else c.translate(sx, sy);
-      if (u.clase === 'edificio') c.scale(s * sqx, s * sqy);
-      else c.scale(s * v.flip * sqx, s * sqy);
-      c.rotate(rot);
-      c.translate(dx, dy);
-      if (nada) { c.beginPath(); c.rect(-60, -120, 120, 112); c.clip(); }
-      dibujarSprite(c, u.carta, a);
       // estela del golpe cuerpo a cuerpo
       if (conTrazo && cuerpo && golpe > 0.25) {
         const alto = (ALTURA_SPRITE[u.carta] || 1.3) * 32 * 0.55;
-        c.strokeStyle = `rgba(255,255,255,${(golpe - 0.25) * 1.1})`;
-        c.lineWidth = 3.2; c.lineCap = 'round';
-        c.beginPath(); c.arc(4, -alto, alto * 0.95 + 4, -1.25, 0.75 - (1 - golpe) * 0.8); c.stroke();
+        ctx.strokeStyle = `rgba(255,255,255,${(golpe - 0.25) * 1.1})`;
+        ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(4, -alto, alto * 0.95 + 4, -1.25, 0.75 - (1 - golpe) * 0.8); ctx.stroke();
       }
-      c.restore();
-      if (volumen && rw > 0 && rh > 0) {
-        c.save();
-        c.beginPath(); c.setTransform(1, 0, 0, 1, 0, 0); c.rect(rx, ry, rw, rh); c.clip();
-        c.setTransform(dpr * hs, 0, 0, dpr * hs, H.ax * dpr, H.ay * dpr);
-        c.globalCompositeOperation = 'source-atop';
-        c.fillStyle = H.grad;
-        c.fillRect(-1.4, -1.7, 2.8, 2.1);
-        c.restore();
-        ctx.drawImage(H.cv, rx, ry, rw, rh, sx - H.ax + rx / dpr, sy - H.ay + ry / dpr, rw / dpr, rh / dpr);
-      }
+      ctx.restore();
     };
     if (u.clase === 'edificio') a.ang = u.mira;
     if (u.clon) ctx.globalAlpha = 0.72;
@@ -841,12 +878,12 @@ export class Render {
       ctx.globalAlpha = 1; setTinte(null);
     }
     if (u.oculto) ctx.globalAlpha = u.team === 0 ? 0.42 : 0.07 + 0.05 * Math.sin(this.t * 5 + v.semilla);
-    pintar(true, this.conVolumen && !enMoto && !u.oculto && altoDe(u) >= 0.9 && tam <= 1.25);
+    pintar(true);
     if (u.oculto) { ctx.globalAlpha = 1; if (u.team === 1) return; }
-    if (u.inmune > 0) { setTinte('#ffe27a'); ctx.globalAlpha = 0.45 + 0.2 * Math.sin(this.t * 14); pintar(); ctx.globalAlpha = 1; setTinte(null); }
+    if (u.inmune > 0) { setTinte('#ffe27a'); ctx.globalAlpha = 0.6 + 0.2 * Math.sin(this.t * 14); pintar(); ctx.globalAlpha = 1; setTinte(null); }
     if (u.clon) {
       // copia del espejismo: celeste y transparente, como aire caliente
-      ctx.globalAlpha = 0.4 + 0.1 * Math.sin(this.t * 8 + v.semilla);
+      ctx.globalAlpha = 0.55 + 0.1 * Math.sin(this.t * 8 + v.semilla);
       setTinte('#a8ecff'); pintar(); setTinte(null);
       ctx.globalAlpha = 1;
     }
@@ -870,7 +907,7 @@ export class Render {
     }
     if (u.flash > 0) {
       setTinte('#ffffff');
-      ctx.globalAlpha = Math.min(1, u.flash / 0.12) * 0.7;
+      ctx.globalAlpha = Math.min(1, u.flash / 0.12) * 0.85;
       pintar();
       ctx.globalAlpha = 1; setTinte(null);
     }
@@ -1784,6 +1821,7 @@ export class Render {
         const v = this.vista.get(e.id);
         if (v) {
           if (this.fantasmas.length < 40) this.fantasmas.push({ carta: e.carta, team: e.team, x: e.x, y: e.y, flip: v.flip ?? 1, esp: v.esp, sem: v.semilla || 0, clase: e.clase, ang: e.mira, t: 0 });
+          if (v) this.soltarDibujo(v);
           this.vista.delete(e.id);
         }
         const z = e.aereo ? 1 : 0.3;
