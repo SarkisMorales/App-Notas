@@ -171,7 +171,7 @@ export class PrimeraPersona {
   // así que se dibujan menos contornos, menos detalle de lejos y los carteles un cuadro sí y uno no.
   rendirse(V, M, medio) {
     V.listo = true; M.ponerDpr(V.dpr0); if (!M.ultra) anotarTope(V.dpr0, true);
-    if (Math.abs(medio - 0.0333) > 0.0012) M.alivio = true;
+    if (Math.abs(medio - 0.0333) > 0.0012) { M.alivio = true; this.medir(); }
   }
 
   intro(ahora) {
@@ -686,7 +686,7 @@ export class PrimeraPersona {
     this.w = this.cont.clientWidth || innerWidth; this.h = this.cont.clientHeight || innerHeight;
     this.apaisado = this.arma.apaisado = this.w > this.h;
     this.cont.classList.toggle('apaisado', this.apaisado);
-    this.dpr = Math.min(2, window.devicePixelRatio || 1); // los carteles y barras no necesitan más
+    const M = this.mundo; this.dpr = Math.min(M.ultra ? 2 : M.liviano || M.alivio ? 1.35 : 1.6, window.devicePixelRatio || 1); // los carteles y barras no necesitan más (y Safari paga por cada punto)
     this.dom.hud.width = Math.round(this.w * this.dpr); this.dom.hud.height = Math.round(this.h * this.dpr);
     this.mundo.medir();
     const r = this.caja = this.cont.getBoundingClientRect(), caja = this.dom.mano.getBoundingClientRect();

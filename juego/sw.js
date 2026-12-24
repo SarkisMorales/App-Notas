@@ -2,7 +2,7 @@
    Cambiá VERSION (y VERSION_APP en js/config.js, que tiene que ser igual) cada vez que publiques cambios.
    Cada versión se baja completa en segundo plano y recién entra cuando la página lo pide (js/app.js):
    nunca se mezclan archivos de dos versiones. */
-const VERSION = 'fortines-v33';
+const VERSION = 'fortines-v34';
 const ARCHIVOS = [
   './',
   './index.html',
